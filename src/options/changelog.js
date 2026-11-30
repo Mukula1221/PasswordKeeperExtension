@@ -9,6 +9,24 @@
   const PK = (globalThis.PK ??= {});
   PK.changelog = [
     {
+      version: '1.22.1',
+      date: '2026-12-01',
+      items: {
+        zh_TW: [
+          '工具列圖示的鎖頭改到上下置中，原本有點偏下。',
+          '管理頁在寬螢幕上改成置中並加寬，右邊不會再空一大塊。「密碼」分頁的詳細資料也加寬，放在右半邊的中間，「先驗證身分」的畫面也放在中間。',
+        ],
+        en: [
+          'The lock in the toolbar icon is now vertically centered. It used to sit a little low.',
+          'On wide screens, the manager page is now centered and wider, so there\'s no large empty area on the right. The details on the "Passwords" tab are wider and centered in the right half, and the "Verify it\'s you" screen is centered too.',
+        ],
+        ja: [
+          'ツールバーのアイコンの鍵を上下の中央に配置しました。以前は少し下にずれていました。',
+          '広い画面では管理ページを中央に寄せて幅を広げたので、右側に大きな空白ができなくなりました。「パスワード」タブの詳細も幅を広げて右半分の中央に表示し、「本人確認」の画面も中央に表示します。',
+        ],
+      },
+    },
+    {
       version: '1.22.0',
       date: '2026-11-24',
       items: {

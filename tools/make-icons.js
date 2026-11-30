@@ -50,11 +50,12 @@ function inRoundedRect(x, y, x0, y0, x1, y1, r) {
 function shape(x, y) {
   // 回傳 [r, g, b, a]，用 4x4 超取樣在外層平均，所以這裡只管單點。
   if (!inRoundedRect(x, y, 0.02, 0.02, 0.98, 0.98, 0.22)) return [0, 0, 0, 0];
-  const body = inRoundedRect(x, y, 0.24, 0.47, 0.76, 0.86, 0.08);
-  const dx = x - 0.5, dy = y - 0.47;
+  // 鎖環頂端 0.41 - 0.21 = 0.20，鎖身底部 0.80，上下各留 0.20，鎖頭才會垂直置中
+  const body = inRoundedRect(x, y, 0.24, 0.41, 0.76, 0.80, 0.08);
+  const dx = x - 0.5, dy = y - 0.41;
   const dist = Math.sqrt(dx * dx + dy * dy);
-  const shackle = y <= 0.47 && dist >= 0.12 && dist <= 0.21;
-  const keyhole = (dx * dx + (y - 0.63) ** 2 <= 0.045 ** 2) || (Math.abs(dx) <= 0.025 && y >= 0.63 && y <= 0.76);
+  const shackle = y <= 0.41 && dist >= 0.12 && dist <= 0.21;
+  const keyhole = (dx * dx + (y - 0.57) ** 2 <= 0.045 ** 2) || (Math.abs(dx) <= 0.025 && y >= 0.57 && y <= 0.70);
   if ((body && !keyhole) || shackle) return [255, 255, 255, 255];
   return [37, 99, 235, 255];
 }
