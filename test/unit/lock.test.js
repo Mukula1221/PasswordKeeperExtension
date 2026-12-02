@@ -76,10 +76,11 @@ test('鎖上時正在寫的設定要先寫完，才清金鑰', async () => {
   assert.equal('vaultKey' in session(bg), false);
 });
 
-test('刪金鑰失敗時，錯誤要印出來、往外拋，帳號資料的寫入佇列不能卡住', async () => {
+test('刪金鑰失敗時，錯誤要印出來、往外拋，頁面和分頁照樣通知，帳號資料的寫入佇列不能卡住', async () => {
   const bg = await encryptedUnlocked();
   const realRemove = bg.chrome.storage.session.remove;
   bg.chrome.storage.session.remove = (keys) => (keys === 'vaultKey' ? Promise.reject(new Error('remove failed')) : realRemove.call(bg.chrome.storage.session, keys));
+  const sent = capture(bg, [1, 2]);
   const logged = [];
   const realError = console.error;
   console.error = (...args) => logged.push(args);
@@ -89,6 +90,8 @@ test('刪金鑰失敗時，錯誤要印出來、往外拋，帳號資料的寫�
     console.error = realError;
   }
   assert.ok(logged.some((args) => String(args[0]).includes('鎖定時刪除金鑰失敗')), '要印出錯誤');
+  assert.deepEqual(sent.pages, [{ type: 'lockChanged', locked: true, encrypted: true }], '開著的管理頁和小視窗要收到鎖上的通知');
+  assert.deepEqual(sent.tabs, [1, 2], '每個分頁都要收到 locked');
   bg.chrome.storage.session.remove = realRemove;
   await bg.chrome.storage.session.set({ locked: false });
   await bg.run(`modifyEntries((list) => { list.push(${ENTRY}); })`);
