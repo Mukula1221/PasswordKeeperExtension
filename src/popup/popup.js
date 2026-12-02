@@ -5,7 +5,7 @@
   const { t, tn } = PK.i18n;
   const pkWebAuthn = PK.webauthnClient;
 
-  const { $, el } = PK.page;
+  const { $, el, fromBackground } = PK.page;
   const { send, toast } = PK.page.pageHelpers({ noResponse: () => t('pop_no_response'), toastMs: 2000 });
 
   let tab = null;
@@ -521,8 +521,8 @@
   }
 
   // 加密的保護方式鎖上時整頁重新載入，解密過的帳號才不會留在小視窗裡。重新載入後 refreshLockUi() 看到鎖著，只顯示解鎖按鈕。
-  chrome.runtime.onMessage.addListener((msg) => {
-    if (msg && msg.type === 'lockChanged' && msg.locked && msg.encrypted) location.reload();
+  chrome.runtime.onMessage.addListener((msg, sender) => {
+    if (msg && msg.type === 'lockChanged' && msg.locked && msg.encrypted && fromBackground(sender)) location.reload();
   });
 
   (async function init() {

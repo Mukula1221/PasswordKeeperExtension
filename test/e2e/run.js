@@ -2866,6 +2866,53 @@ test('工具鎖定：自訂密碼加密鎖上時，管理頁和小視窗重新�
   await closePage(page);
 });
 
+// 在網頁裡小管家的 content script 執行。網頁的執行程序被攻破時，攻擊者也能從這裡送訊息。
+async function evalInContentScript(page, expression) {
+  const contexts = [];
+  b.cdp.on((m) => {
+    if (m.sessionId === page.sessionId && m.method === 'Runtime.executionContextCreated') contexts.push(m.params.context);
+  });
+  // 重新打開 Runtime，瀏覽器會把現有的執行環境再報一次
+  await page.send('Runtime.disable');
+  await page.send('Runtime.enable');
+  for (const c of contexts) {
+    if (!c.auxData || c.auxData.isDefault) continue;
+    const id = await page.send('Runtime.evaluate', { expression: 'chrome.runtime.id', contextId: c.id, returnByValue: true });
+    if (!id.result || id.result.value !== extId) continue;
+    const r = await page.send('Runtime.evaluate', { expression, contextId: c.id, awaitPromise: true, returnByValue: true });
+    if (r.exceptionDetails) throw new Error('content script eval 失敗：' + (r.exceptionDetails.exception?.description || r.exceptionDetails.text));
+    return r.result.value;
+  }
+  throw new Error('找不到小管家的 content script，現有：' + JSON.stringify(contexts.map((c) => c.name)));
+}
+
+// content script 送的訊息，擴充功能自己的頁面也收得到。lockChanged 只認背景程式送的，網頁不能讓管理頁和小視窗一直重新載入。
+test('工具鎖定：網頁裡送來的 lockChanged，管理頁和小視窗不理', async () => {
+  await seedEntry('right');
+  await setBackupPassword();
+  check((await setMode({ mode: 'password', setup: { password: MASTER } })) === 'ok', '換成自訂密碼加密');
+  const page = await open('chrome-extension://' + extId + '/src/options/options.html', 1200);
+  const popup = await openPage(b.cdp, 'about:blank', POPUP_STUB);
+  await popup.goto('chrome-extension://' + extId + '/src/popup/popup.html', 1200);
+  const target = await open(T + 'harness.html', 800);
+  // __got 記下收到幾次，確定訊息真的送到了，只是頁面不理
+  const mark = `window.__before = 1; window.__got = 0; chrome.runtime.onMessage.addListener((m) => { if (m && m.type === 'lockChanged') window.__got++; }); true`;
+  await page.eval(mark);
+  await popup.eval(mark);
+  await evalInContentScript(target, `chrome.runtime.sendMessage({ type: 'lockChanged', locked: true, encrypted: true }).then(() => true, () => true)`);
+  for (const [name, p] of [['管理頁', page], ['小視窗', popup]]) {
+    await until(() => safeEval(p, 'window.__before === undefined || window.__got === 1'), 3000);
+    // 收到之後重新載入要一點時間才生效
+    await sleep(500);
+    const st = await safeEval(p, `({ before: window.__before, got: window.__got, lockScreen: !document.getElementById('lockScreen').hidden })`);
+    check(st.before === 1 && !st.lockScreen, name + '不能重新載入：' + JSON.stringify(st));
+    check(st.got === 1, name + '要收到網頁送來的 lockChanged，不然測不到什麼：' + JSON.stringify(st));
+  }
+  await closePage(target);
+  await closePage(popup);
+  await closePage(page);
+});
+
 test('工具鎖定：自訂密碼加密鎖上時，網頁清掉小管家填的密碼，帳號和自己打的不動', async () => {
   await seedEntry('right');
   await setBackupPassword();
