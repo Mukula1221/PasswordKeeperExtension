@@ -63,9 +63,18 @@
   }
 
   // 只收這個 repo 自己的網址。GitHub 回的資料不對勁時，下載按鈕也不會指到別的地方。
+  // 要比對解析過的路徑：../、%2e%2e/、..\ 解析之後會往上跳到別的 repo，直接比原本的字串擋不住。
   function releaseUrl(raw, kind) {
-    const prefix = 'https://github.com/' + UPDATE_REPO + '/releases/' + kind + '/';
-    return typeof raw === 'string' && raw.startsWith(prefix) ? raw : '';
+    if (typeof raw !== 'string') return '';
+    let url;
+    try {
+      url = new URL(raw);
+    } catch {
+      // 不是網址就當成沒有
+      return '';
+    }
+    if (url.origin !== 'https://github.com' || url.username || url.password) return '';
+    return url.pathname.startsWith('/' + UPDATE_REPO + '/releases/' + kind + '/') ? url.href : '';
   }
 
   // GitHub 的 /releases/latest 只會回正式發布的版本，草稿和預先發行版不算

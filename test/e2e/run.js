@@ -4744,6 +4744,16 @@ test('檢查新版：存著的下載網址被換掉時，不顯示也不下載',
     const dl = await w.eval(`handlers['update.download']({}, ${fromOptions}).then(() => 'ok', (e) => e.message)`);
     check(dl === (await msgOf('bg_update_no_download')), '要拒絕下載：' + dl);
     check((await w.eval(`chrome.downloads.search({ urlRegex: 'evil' }).then((list) => list.length)`)) === 0, '不能開始下載');
+    // 開頭是本專案的 Releases，瀏覽器解析之後往上跳到別的 repo
+    for (const up of ['../', '%2e%2e/', '..\\']) {
+      const escaped = (kind) => JSON.stringify(GH_RELEASES + kind + '/' + up.repeat(4) + 'attacker/evil/releases/' + kind + '/v99.0.0/x.zip');
+      await w.eval(fakeInfo(escaped('tag'), escaped('download')));
+      const st2 = await w.eval(`handlers['update.status']({}, ${fromOptions})`);
+      check(st2.latest.pageUrl === '' && st2.latest.zipUrl === '', up + ' 跳到別的 repo 的網址要換成空的：' + JSON.stringify(st2.latest));
+      const dl2 = await w.eval(`handlers['update.download']({}, ${fromOptions}).then(() => 'ok', (e) => e.message)`);
+      check(dl2 === (await msgOf('bg_update_no_download')), up + ' 要拒絕下載：' + dl2);
+    }
+    check((await w.eval(`chrome.downloads.search({ urlRegex: 'attacker' }).then((list) => list.length)`)) === 0, '跳到別的 repo 的網址不能開始下載');
     // 本專案的網址照常留著
     await w.eval(fakeInfo(`'https://github.com/' + UPDATE_REPO + '/releases/tag/v99.0.0'`, `'https://github.com/' + UPDATE_REPO + '/releases/download/v99.0.0/x.zip'`));
     const good = await w.eval(`handlers['update.status']({}, ${fromOptions})`);
