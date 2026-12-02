@@ -2918,6 +2918,18 @@ test('工具鎖定：自訂密碼加密鎖上時，網頁清掉小管家填的�
   check(await until(async () => (await value(page, 'p1')) === '' && (await value(page, 'p2')) === ''), '「產生強密碼」填的兩欄都要清空');
   check((await unlockPassword(MASTER)) === 'ok', '打自訂密碼要解得開');
   await closePage(page);
+
+  // 使用者先按網站的「顯示密碼」，再從帳號清單選帳號：填的時候欄位已經是 type="text"，鎖上時一樣要清。
+  // 關掉自動填入，欄位才是空的，看得出是從清單填進去的
+  await noAutoFill();
+  page = await open(T + 'harness.html', 1000);
+  await page.eval(`document.getElementById('p').type = 'text'; true`);
+  await openAccountList(page);
+  await page.clickShadow('test-user@example.test', 'DIV');
+  check(await until(async () => (await value(page, 'p')) === 'right'), '從清單選帳號要填進切成明碼的密碼欄');
+  await w.eval('setLocked(true)');
+  check(await until(async () => (await value(page, 'p')) === ''), '先切成明碼再從清單選的密碼也要清空');
+  await closePage(page);
 });
 
 test('工具鎖定：帳號清單開著時鎖上，清單收起，再點欄位顯示已鎖定', async () => {
