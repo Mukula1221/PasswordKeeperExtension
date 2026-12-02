@@ -520,6 +520,11 @@
     });
   }
 
+  // 加密的保護方式鎖上時整頁重新載入，解密過的帳號才不會留在小視窗裡。重新載入後 refreshLockUi() 看到鎖著，只顯示解鎖按鈕。
+  chrome.runtime.onMessage.addListener((msg) => {
+    if (msg && msg.type === 'lockChanged' && msg.locked && msg.encrypted) location.reload();
+  });
+
   (async function init() {
     const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
     tab = tabs[0] || null;

@@ -2836,6 +2836,110 @@ test('工具鎖定：自訂密碼加密鎖上後，記憶體沒有金鑰和暫�
   check((await setMode({ mode: 'off', proof: { password: MASTER } })) === 'ok', '保護方式改回關閉');
 });
 
+// 加密的保護方式鎖上時，開著的頁面要丟掉解密過的資料。先在 window 放一個標記，整頁重新載入過標記就不見了。
+test('工具鎖定：自訂密碼加密鎖上時，管理頁和小視窗重新載入，回到驗證畫面', async () => {
+  await seedEntry('right');
+  await setBackupPassword();
+  check((await setMode({ mode: 'password', setup: { password: MASTER } })) === 'ok', '換成自訂密碼加密');
+  const page = await open('chrome-extension://' + extId + '/src/options/options.html', 1200);
+  const target = await open(T + 'harness.html', 800);
+  const popup = await openPage(b.cdp, 'about:blank', POPUP_STUB);
+  await popup.goto('chrome-extension://' + extId + '/src/popup/popup.html', 1200);
+  check(await page.eval(`!document.getElementById('pageMain').hidden && document.getElementById('lockScreen').hidden`), '沒鎖時管理頁要直接打開');
+  check(await popup.eval(`document.getElementById('lockScreen').hidden`), '沒鎖時小視窗不顯示解鎖按鈕');
+  await page.eval('window.__before = 1; true');
+  await popup.eval('window.__before = 1; true');
+  await w.eval('setLocked(true)');
+  check(await until(() => safeEval(page, `window.__before === undefined && !document.getElementById('lockScreen').hidden`)), '管理頁要重新載入，回到驗證畫面');
+  check(await until(() => safeEval(popup, `window.__before === undefined && !document.getElementById('lockScreen').hidden`)), '小視窗要重新載入，只剩解鎖按鈕');
+  await closePage(popup);
+  await closePage(target);
+  await closePage(page);
+});
+
+test('工具鎖定：自訂密碼加密鎖上時，網頁清掉小管家填的密碼，帳號和自己打的不動', async () => {
+  await seedEntry('right');
+  await setBackupPassword();
+  check((await setMode({ mode: 'password', setup: { password: MASTER } })) === 'ok', '換成自訂密碼加密');
+  const value = (page, id) => page.eval(`document.getElementById('${id}').value`);
+  const autoFilled = (page) => until(async () => (await value(page, 'p')) === 'right');
+
+  let page = await open(T + 'harness.html', 800);
+  check(await autoFilled(page), '要先自動填好');
+  // 小管家填好之後，模擬網站自己的程式記住密碼欄的值
+  await page.eval(`window.__mirror = 'not-cleared'; document.getElementById('p').addEventListener('input', (e) => { window.__mirror = e.target.value; }); true`);
+  await w.eval('setLocked(true)');
+  check(await until(() => page.eval(`document.getElementById('p').value === ''`)), '小管家填的密碼要清空');
+  check((await page.eval(`document.getElementById('u').value`)) === 'test-user@example.test', '帳號欄不動');
+  check((await page.eval('window.__mirror')) === '', '網站自己記的值也要跟著變空');
+  // 解鎖後背景程式廣播 unlocked，開了自動填入的網站再填一次
+  check((await unlockPassword(MASTER)) === 'ok', '打自訂密碼要解得開');
+  check(await autoFilled(page), '解鎖後密碼欄要再填回小管家存的密碼');
+  await closePage(page);
+
+  // 使用者自己改過的密碼欄不清。沒有東西會變，只能等一下再看
+  page = await open(T + 'harness.html', 800);
+  check(await autoFilled(page), '要先自動填好');
+  await page.eval(`(() => { const p = document.getElementById('p'); p.value = 'Test-Only-typed'; p.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+  await w.eval('setLocked(true)');
+  await sleep(1000);
+  check((await value(page, 'p')) === 'Test-Only-typed', '使用者自己改過的密碼欄不能清：' + (await value(page, 'p')));
+  check((await unlockPassword(MASTER)) === 'ok', '打自訂密碼要解得開');
+  await closePage(page);
+
+  // 網站的「顯示密碼」把欄位切成明碼之後，一樣要清
+  page = await open(T + 'harness.html', 800);
+  check(await autoFilled(page), '要先自動填好');
+  await page.eval(`document.getElementById('p').type = 'text'; true`);
+  await w.eval('setLocked(true)');
+  check(await until(() => page.eval(`document.getElementById('p').value === ''`)), '切成明碼顯示的密碼欄也要清空');
+  check((await unlockPassword(MASTER)) === 'ok', '打自訂密碼要解得開');
+  await closePage(page);
+
+  // 同網站的 iframe 在同一個行程裡，CDP 接不到另一個 target，從外層頁面讀 contentDocument
+  page = await open(ORIGIN + '/lock-frame', 800);
+  const framePass = () => page.eval(`document.getElementById('f').contentDocument.getElementById('p').value`);
+  check(await until(async () => (await framePass()) === 'right'), 'iframe 裡要先自動填好');
+  await w.eval('setLocked(true)');
+  check(await until(async () => (await framePass()) === ''), '同網站 iframe 裡小管家填的密碼也要清空');
+  check((await unlockPassword(MASTER)) === 'ok', '打自訂密碼要解得開');
+  await closePage(page);
+
+  // 「產生強密碼」填的新密碼也是小管家填的
+  page = await open(ORIGIN + '/lock-signup', 800);
+  const genFilled = await w.eval(`(async () => {
+    const [tab] = await chrome.tabs.query({ url: ${JSON.stringify(ORIGIN + '/lock-signup')} });
+    const res = await chrome.tabs.sendMessage(tab.id, { type: 'fill', generatedPassword: 'Test-Only-Gen-1!' });
+    return !!(res && res.ok);
+  })()`);
+  check(genFilled, '產生的密碼要填得進去');
+  check(await until(async () => (await value(page, 'p1')) === 'Test-Only-Gen-1!' && (await value(page, 'p2')) === 'Test-Only-Gen-1!'), '兩欄都要先填好');
+  await w.eval('setLocked(true)');
+  check(await until(async () => (await value(page, 'p1')) === '' && (await value(page, 'p2')) === ''), '「產生強密碼」填的兩欄都要清空');
+  check((await unlockPassword(MASTER)) === 'ok', '打自訂密碼要解得開');
+  await closePage(page);
+});
+
+test('工具鎖定：帳號清單開著時鎖上，清單收起，再點欄位顯示已鎖定', async () => {
+  await seedEntry('right');
+  await setBackupPassword();
+  check((await setMode({ mode: 'password', setup: { password: MASTER } })) === 'ok', '換成自訂密碼加密');
+  await noAutoFill();
+  // 網頁拿到的帳號會留 5 秒，要在 5 秒內再點，才看得出鎖上時有沒有丟掉。開頁之前先記時間
+  const openedAt = Date.now();
+  const page = await open(T + 'harness.html', 1000);
+  await openAccountList(page);
+  await w.eval('setLocked(true)');
+  check(await until(async () => !(await page.shadowTexts()).includes('test-user@example.test'), 3000), '鎖上時帳號清單要收起來');
+  await page.click('#u');
+  const elapsed = Date.now() - openedAt;
+  const lockedText = await msgOf('cs_dropdown_locked');
+  check(await until(async () => (await page.shadowTexts()).includes(lockedText), 3000), '再點欄位要顯示已鎖定');
+  check(!(await page.shadowTexts()).includes('test-user@example.test'), '不能再顯示舊的帳號');
+  if (elapsed >= 5000) console.log('  （再點時已經過了 ' + elapsed + 'ms，舊的帳號本來就過期了，這一次看不出來）');
+  await closePage(page);
+});
+
 test('自訂密碼加密：瀏覽器重開還沒解鎖時，自動備份照樣存', async () => {
   await seedEntry('right');
   await setBackupPassword();
@@ -2910,10 +3014,21 @@ test('系統驗證加密：虛擬驗證器給 PRF 秘密值，瀏覽器重開後
   await page.eval(`document.querySelector('#tab-settings > details.card').scrollIntoView()`);
   await page.screenshot(path.join(SHOTS, 'lock-mode-hello.png'));
 
+  // 加密的保護方式鎖上時管理頁會整頁重新載入，等新的一頁載好、叫得到系統驗證，才在這一頁解鎖
+  const reloaded = () => until(() => safeEval(page, "!document.getElementById('lockScreen').hidden && !!(window.PK && PK.webauthnClient)"));
+
+  // 系統驗證加密鎖上時記憶體的金鑰會刪掉，按系統驗證要用 PRF 秘密值再解開
+  await w.eval('setLocked(true)');
+  await reloaded();
+  check((await page.eval(`PK.webauthnClient.unlock().then(() => 'ok', (e) => e.message)`)) === 'ok', '系統驗證加密鎖上後，按系統驗證要解得開');
+  const afterRelock = await passwordsNow();
+  check(!afterRelock.locked && afterRelock.passwords[0] === 'right', '鎖上再解鎖後要讀得到帳密：' + JSON.stringify(afterRelock));
+
   // 改成自訂密碼加密：系統驗證的鑰匙一起刪掉，之後只能打自訂密碼
   check((await setMode({ mode: 'password', setup: { password: MASTER } })) === 'ok', '改成自訂密碼加密要成功');
   check(!(await w.eval(`chrome.storage.local.get('webauthn').then((x) => 'webauthn' in x)`)), '系統驗證的鑰匙要刪掉');
   await w.eval('setLocked(true)');
+  await reloaded();
   check((await page.eval(`PK.webauthnClient.unlock().then(() => 'ok', (e) => e.message)`)) !== 'ok', '系統驗證不能解開自訂密碼加密');
   check((await unlockPassword(MASTER)) === 'ok', '打自訂密碼要解得開');
   await closePage(page);
@@ -4787,6 +4902,11 @@ ${url.searchParams.has('shift') ? '<div class="item" onclick="hit(this)">A0</div
 <script>window.__clicks = 0;</script>
 <button onclick="window.__clicks++">送出</button>
 <button onclick="window.__clicks++">送出</button>`,
+  // 同網站的 iframe 裡開會自動填的測試頁，工具鎖定鎖上時 iframe 裡的密碼也要清
+  '/lock-frame': () => '<!doctype html><meta charset="utf-8"><title>lock frame</title><iframe id="f" width="700" height="400" src="/test/harness.html"></iframe>',
+  // 設新密碼的表單，兩欄都標了 new-password，「產生強密碼」會兩欄都填
+  '/lock-signup': () => `<!doctype html><meta charset="utf-8"><title>lock signup</title>
+<form><input id="p1" name="password" type="password" autocomplete="new-password"><input id="p2" name="confirm" type="password" autocomplete="new-password"><button>註冊</button></form>`,
 };
 
 (async () => {

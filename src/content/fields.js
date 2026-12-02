@@ -123,6 +123,8 @@
   const nativeValueSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
 
   const filledValue = new WeakMap();
+  // 小管家填過的密碼欄。網站的「顯示密碼」會把欄位切成 type="text"，鎖上時只找 type="password" 會漏掉，所以填的時候就記下來。
+  const filledPasswords = new Set();
 
   function setValue(el, value) {
     // React 會攔截 input.value 的 setter，直接設 el.value 它不會發現值變了，要用原生的 setter 再補發事件。
@@ -131,6 +133,7 @@
     el.dispatchEvent(new Event('change', { bubbles: true }));
     el.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true }));
     filledValue.set(el, value);
+    if (el.type === 'password') filledPasswords.add(el);
   }
 
   // force=false 時不覆蓋使用者自己打的字，只填空的或我們之前自動填的
@@ -138,5 +141,19 @@
     return force || !el.value || filledValue.get(el) === el.value;
   }
 
-  PK.contentFields = { attrText, canFill, detectGroups, isTextInput, isUsable, isVisible, seenByUser, setValue, usableInputs };
+  // 加密的保護方式鎖上時，清空小管家填的密碼欄。值跟填進去的不一樣，就是使用者改過，不動。
+  // 用 setValue 清，網站自己的程式才會知道值變了。
+  function clearFilledPasswords() {
+    let cleared = 0;
+    for (const el of filledPasswords) {
+      if (el.isConnected && el.value && el.value === filledValue.get(el)) {
+        setValue(el, '');
+        cleared++;
+      }
+    }
+    filledPasswords.clear();
+    return cleared;
+  }
+
+  PK.contentFields = { attrText, canFill, clearFilledPasswords, detectGroups, isTextInput, isUsable, isVisible, seenByUser, setValue, usableInputs };
 })();

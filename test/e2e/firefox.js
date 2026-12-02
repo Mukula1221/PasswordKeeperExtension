@@ -215,7 +215,10 @@ test('自動備份：用 blob 網址存到下載資料夾底下的子資料夾',
 test('工具鎖定：自訂密碼加密，鎖上之後打自訂密碼解開', async () => {
   const set = await send({ type: 'lock.setMode', mode: 'password', setup: { password: MASTER } });
   check(set.ok && set.data.mode === 'password', '換成自訂密碼加密：' + JSON.stringify(set));
-  const locked = await send({ type: 'lock.now' });
+  // 加密的保護方式鎖上時管理頁會整頁重新載入，送 lock.now 的這一頁收不到回覆。不等回覆，等新的一頁載好再問鎖定狀態
+  await options.eval(`(window.__before = 1, chrome.runtime.sendMessage({ type: 'lock.now' }), true)`);
+  await until(() => options.eval(`window.__before === undefined && !document.getElementById('lockScreen').hidden`));
+  const locked = await send({ type: 'lock.status' });
   check(locked.ok && locked.data.locked, '要鎖上：' + JSON.stringify(locked));
   const blocked = await send({ type: 'entries.all' });
   check(!blocked.ok, '鎖住時不能讀帳號');
