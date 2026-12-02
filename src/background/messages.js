@@ -591,7 +591,7 @@
     },
 
     async 'settings.set'({ patch }) {
-      return PK.settings.setSettings(patch || {});
+      return PK.settings.setSettings(allowedSettingsPatch(patch));
     },
 
     // 小視窗和管理頁問有沒有新版。版本號不是秘密，鎖住時也能問。
@@ -652,6 +652,25 @@
     },
 
   };
+
+  // 「改設定」只收管理頁會改的四個欄位。整包照收的話，網頁以外的程式送 { lock: ... } 就能關掉工具鎖定。
+  // 有一個欄位不合格就整個丟錯，不存任何東西。
+  function allowedSettingsPatch(patch) {
+    const reject = (key) => new Error(t('bg_setting_not_allowed', key));
+    if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw reject('patch');
+    const rules = {
+      autoFill: (v) => typeof v === 'boolean',
+      backupReminderDays: (v) => Number.isInteger(v) && v >= 0 && v <= 365,
+      clipboardClearSeconds: (v) => v === 0 || PK.clipboard.CLIPBOARD_CHOICES.includes(v),
+      healthIgnoreHttp: (v) => Array.isArray(v) && v.every((x) => typeof x === 'string'),
+    };
+    const clean = {};
+    for (const [key, value] of Object.entries(patch)) {
+      if (!Object.hasOwn(rules, key) || !rules[key](value)) throw reject(key);
+      clean[key] = key === 'healthIgnoreHttp' ? [...new Set(value)] : value;
+    }
+    return clean;
+  }
 
   async function dispatch(msg, sender) {
     await PK.locale.localeReady();

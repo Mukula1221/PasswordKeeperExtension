@@ -3138,5 +3138,9 @@
   },
   "bg_update_no_download": {
     "message": "新版沒有可以下載的 zip，到 GitHub 的 Releases 頁面看看。"
+  },
+  "bg_setting_not_allowed": {
+    "message": "這個設定不能從這裡改：$1",
+    "description": "$1 is a setting name. Only shown when a request to change settings was tampered with."
   }
 }

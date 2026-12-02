@@ -3512,5 +3512,9 @@
   },
   "bg_update_no_download": {
     "message": "У новой версии нет zip-архива для скачивания. Посмотрите страницу Releases на GitHub."
+  },
+  "bg_setting_not_allowed": {
+    "message": "Эту настройку нельзя изменить отсюда: $1",
+    "description": "$1 is a setting name. Only shown when a request to change settings was tampered with."
   }
 }

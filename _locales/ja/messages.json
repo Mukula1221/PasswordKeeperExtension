@@ -3138,5 +3138,9 @@
   },
   "bg_update_no_download": {
     "message": "新しいバージョンにはダウンロードできる zip がありません。GitHub の Releases ページを確認してください。"
+  },
+  "bg_setting_not_allowed": {
+    "message": "この設定はここからは変更できません：$1",
+    "description": "$1 is a setting name. Only shown when a request to change settings was tampered with."
   }
 }
