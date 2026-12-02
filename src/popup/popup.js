@@ -37,7 +37,7 @@
   }
 
   function fillInPage(entry) {
-    return sendToPage({ type: 'fill', entry });
+    return sendToPage({ type: 'fill', entry: PK.pageEntry.toPageEntry(entry) });
   }
 
   async function copyPassword(entry) {

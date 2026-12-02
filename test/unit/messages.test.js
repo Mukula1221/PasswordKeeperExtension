@@ -248,3 +248,18 @@ test('改設定：合格和不合格的欄位一起送，整個請求拒絕，�
   assert.equal(res.ok, false);
   assert.equal((await bg.run('getSettings()')).autoFill, true);
 });
+
+test('網頁拿到的帳號只有填入要用的五個欄位，小視窗照舊拿整筆', async () => {
+  const bg = loadBackground();
+  await bg.settle();
+  await saveFromOptions(bg, { url: 'https://x.example', username: 'alice', password: 'Test-Only-old', note: '部門共用' });
+  await saveFromOptions(bg, { url: 'https://x.example', username: 'alice', password: 'Test-Only-new', note: '部門共用' });
+  const fromPage = await ok(bg, { type: 'entries.forHost', host: 'x.example' }, page('https://x.example/login'));
+  const FIELDS = ['host', 'id', 'insecure', 'password', 'username'];
+  assert.deepEqual(Object.keys(fromPage.entries[0]).sort(), FIELDS);
+  assert.deepEqual(Object.keys(fromPage.autoFillEntry).sort(), FIELDS);
+  assert.equal(fromPage.entries[0].password, 'Test-Only-new');
+  const fromPopup = await ok(bg, { type: 'entries.forHost', host: 'x.example', url: 'https://x.example/login' }, POPUP);
+  assert.equal(fromPopup.entries[0].note, '部門共用');
+  assert.equal(fromPopup.entries[0].history.length, 1);
+});

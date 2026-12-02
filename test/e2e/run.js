@@ -138,6 +138,13 @@ test('自動按登入：密碼對照常登入', async () => {
   await closePage(page);
 });
 
+test('網頁拿到的帳號沒有舊密碼和備註', async () => {
+  await seedEntry('right');
+  await w.eval(`handlers['entries.save']({ entry: { host: '127.0.0.1', origin: 'http://127.0.0.1:${PORT}', username: 'test-user@example.test', password: 'right-2', note: 'Test-Only note' } }, ${fromOptions}).then(() => true)`);
+  const got = await w.eval(`handlers['entries.forHost']({ host: '127.0.0.1' }, { url: '${T}harness.html', frameId: 0, tab: { id: 1, url: '${T}harness.html' } })`);
+  check(Object.keys(got.entries[0]).sort().join() === 'host,id,insecure,password,username', '網頁拿到的帳號只有五個欄位：' + JSON.stringify(Object.keys(got.entries[0])));
+});
+
 test('自動按登入：猜不到表單外的 div 按鈕，不會送出', async () => {
   await seedEntry('right');
   await w.eval(`handlers['autoSubmit.set']({ host: '127.0.0.1', enabled: true })`);

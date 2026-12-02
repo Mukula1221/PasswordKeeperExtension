@@ -116,6 +116,10 @@
         autoFillEntry = entries.find((e) => e.username === pending.username) || null;
       }
       if (autoFillEntry && autoFillEntry.insecure) autoFillEntry = null;
+      // 網頁只拿填入要用的欄位。小視窗要顯示備註，照舊拿整筆。
+      if (!PK.callers.fromExtensionPage(sender)) {
+        return { entries: entries.map(PK.pageEntry.toPageEntry), autoFillEntry: autoFillEntry && PK.pageEntry.toPageEntry(autoFillEntry), ...flags, locked: false };
+      }
       return { entries, autoFillEntry, ...flags, locked: false };
     },
 
