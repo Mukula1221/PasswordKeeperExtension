@@ -45,14 +45,54 @@ test('鎖上之後把 locked 改回 false，還是鎖著', async () => {
   assert.equal(await bg.run('isLocked()'), true);
 });
 
+// 讓寫入卡在 mutator 裡：假 storage 只走 microtask，不卡住的話看不出「先寫完才清金鑰」的順序
+const openGate = (bg, name) => bg.run(`(() => { let open; globalThis.${name} = new Promise((r) => { open = r; }); return open; })()`);
+
 test('鎖上時正在寫的帳號資料要先寫完，才清金鑰', async () => {
   const bg = await encryptedUnlocked();
-  const write = bg.run(`modifyEntries((list) => { list.push(${ENTRY}); })`);
+  const open = await openGate(bg, '__gate');
+  const write = bg.run(`modifyEntries(async (list) => { await globalThis.__gate; list.push(${ENTRY}); })`);
   const lock = bg.run('setLocked(true)');
+  await bg.settle();
+  assert.equal(session(bg).vaultKey, KEY, '寫入還沒做完，金鑰不能先刪');
+  open();
   await write;
   await lock;
   assert.ok(bg.chrome.storage.local.data.vault, '帳號資料要寫進去');
   assert.equal('vaultKey' in session(bg), false);
+});
+
+test('鎖上時正在寫的設定要先寫完，才清金鑰', async () => {
+  const bg = await encryptedUnlocked();
+  const open = await openGate(bg, '__gate2');
+  const write = bg.run(`updateSettings(async () => { await globalThis.__gate2; return { neverSave: ['b.example.com'] }; })`);
+  const lock = bg.run('setLocked(true)');
+  await bg.settle();
+  assert.equal(session(bg).vaultKey, KEY, '設定還沒寫完，金鑰不能先刪');
+  open();
+  await write;
+  await lock;
+  assert.deepEqual(bg.chrome.storage.local.data.settings.neverSave, ['b.example.com']);
+  assert.equal('vaultKey' in session(bg), false);
+});
+
+test('刪金鑰失敗時，錯誤要印出來、往外拋，帳號資料的寫入佇列不能卡住', async () => {
+  const bg = await encryptedUnlocked();
+  const realRemove = bg.chrome.storage.session.remove;
+  bg.chrome.storage.session.remove = (keys) => (keys === 'vaultKey' ? Promise.reject(new Error('remove failed')) : realRemove.call(bg.chrome.storage.session, keys));
+  const logged = [];
+  const realError = console.error;
+  console.error = (...args) => logged.push(args);
+  try {
+    await assert.rejects(bg.run('setLocked(true)'), /remove failed/);
+  } finally {
+    console.error = realError;
+  }
+  assert.ok(logged.some((args) => String(args[0]).includes('鎖定時刪除金鑰失敗')), '要印出錯誤');
+  bg.chrome.storage.session.remove = realRemove;
+  await bg.chrome.storage.session.set({ locked: false });
+  await bg.run(`modifyEntries((list) => { list.push(${ENTRY}); })`);
+  assert.ok(bg.chrome.storage.local.data.vault, '後面的寫入還能執行');
 });
 
 test('鎖上後馬上解鎖，排在後面的清除不能刪掉新放回去的金鑰', async () => {

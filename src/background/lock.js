@@ -48,14 +48,29 @@
     await chrome.storage.session.set({ locked: !!locked });
     const encrypted = isEncryptedMode((await PK.settings.getSettings()).lock.mode);
     if (locked && encrypted) {
-      await PK.pending.clearAllPending();
+      // 刪金鑰最重要，清暫存失敗也要照刪，錯誤留到最後再拋。
+      let failure = null;
+      try {
+        await PK.pending.clearAllPending();
+      } catch (err) {
+        failure = err;
+      }
       await PK.settings.settingsIdle();
       // 排在正在寫的帳號資料後面，寫完才刪金鑰，不然寫到一半會解不開。
-      // 排隊期間使用者可能已經解鎖並放回新的金鑰，所以刪之前要再確認還鎖著。刪失敗的錯誤往外拋。
+      // 排隊期間使用者可能已經解鎖並放回新的金鑰，所以刪之前要再確認還鎖著。
+      // 錯誤要在佇列裡接住，不然帳號資料的寫入佇列會停在失敗，下一次寫入直接收到這個錯誤。
       await PK.vault.queueAfterWrites(async () => {
-        const { locked: stillLocked } = await chrome.storage.session.get('locked');
-        if (stillLocked) await chrome.storage.session.remove('vaultKey');
+        try {
+          const { locked: stillLocked } = await chrome.storage.session.get('locked');
+          if (stillLocked) await chrome.storage.session.remove('vaultKey');
+        } catch (err) {
+          failure = failure || err;
+        }
       });
+      if (failure) {
+        console.error('[密碼小管家] 鎖定時刪除金鑰失敗', failure); // i18n-ignore：給開發者看的
+        throw failure;
+      }
     }
     PK.badge.refreshActiveBadges();
     // 離開座位時剪貼簿裡不要留著小管家複製的密碼
