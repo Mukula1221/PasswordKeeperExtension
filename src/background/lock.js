@@ -13,7 +13,8 @@
 
   // 鎖住時背景程式不給任何帳號資料，網頁不自動填、小視窗和管理頁要先通過系統驗證（Windows Hello 之類）或自訂密碼。
   // 鎖定狀態放 storage.session：服務工作者重開還在，瀏覽器關掉就清掉。
-  // 閒置或手動鎖定只擋畫面，加密的保護方式也不清掉記憶體裡的金鑰。解鎖還是要通過系統驗證，自訂密碼加密要打自訂密碼。
+  // 加密的保護方式鎖上時，記憶體裡的金鑰和暫存的帳密都清掉，解鎖要通過系統驗證或打自訂密碼。
+  // 只鎖畫面的舊設定沒有加密，鎖上時只擋畫面。
 
   // screen 只鎖畫面是 1.15.0 以前的設定，硬碟上的密碼沒有加密。舊使用者照常用，但不能新選。
   const LOCK_MODES = ['off', 'screen', 'password', 'hello'];
@@ -43,23 +44,35 @@
   }
 
   async function setLocked(locked) {
+    // 先寫 locked，之後才清暫存和金鑰。這樣清除期間進來的 setPending 看得到鎖著，不會再存。
     await chrome.storage.session.set({ locked: !!locked });
+    const encrypted = isEncryptedMode((await PK.settings.getSettings()).lock.mode);
+    if (locked && encrypted) {
+      await PK.pending.clearAllPending();
+      await PK.settings.settingsIdle();
+      // 排在正在寫的帳號資料後面，寫完才刪金鑰，不然寫到一半會解不開。
+      // 排隊期間使用者可能已經解鎖並放回新的金鑰，所以刪之前要再確認還鎖著。刪失敗的錯誤往外拋。
+      await PK.vault.queueAfterWrites(async () => {
+        const { locked: stillLocked } = await chrome.storage.session.get('locked');
+        if (stillLocked) await chrome.storage.session.remove('vaultKey');
+      });
+    }
     PK.badge.refreshActiveBadges();
     // 離開座位時剪貼簿裡不要留著小管家複製的密碼
     if (locked) PK.clipboard.clearClipboardIfOurs().catch((err) => console.warn('[密碼小管家] 鎖定時清除剪貼簿失敗', err)); // i18n-ignore：給開發者看的
     // 管理頁開著的時候鎖定一觸發要立刻回到驗證畫面，所以也通知擴充功能自己的頁面
-    chrome.runtime.sendMessage({ type: 'lockChanged', locked: !!locked }).catch(() => {
+    chrome.runtime.sendMessage({ type: 'lockChanged', locked: !!locked, encrypted }).catch(() => {
       // 沒有頁面開著就會失敗，不用理
     });
-    if (!locked) {
-      // 開著的分頁要重新自動填，所以廣播一聲
-      const tabs = await chrome.tabs.query({});
-      for (const t of tabs) {
-        if (t.id == null) continue;
-        chrome.tabs.sendMessage(t.id, { type: 'unlocked' }).catch(() => {
-          // 沒有 content.js 的分頁（瀏覽器自己的頁面）會失敗，不用理
-        });
-      }
+    // 解鎖時開著的分頁要重新自動填。加密鎖上時要請分頁清掉頁面裡暫存的帳密。
+    const message = locked ? (encrypted ? { type: 'locked' } : null) : { type: 'unlocked' };
+    if (!message) return;
+    const tabs = await chrome.tabs.query({});
+    for (const t of tabs) {
+      if (t.id == null) continue;
+      chrome.tabs.sendMessage(t.id, message).catch(() => {
+        // 沒有 content.js 的分頁（瀏覽器自己的頁面）會失敗，不用理
+      });
     }
   }
 

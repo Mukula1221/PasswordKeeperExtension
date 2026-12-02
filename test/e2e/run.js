@@ -2810,6 +2810,32 @@ test('自訂密碼加密：硬碟上沒有能解開帳密的金鑰，瀏覽器�
   check(plain.hasKey && !plain.hasLock && !plain.locked && plain.passwords[0] === 'right', '改回不加密後，重開也直接讀得到：' + JSON.stringify(plain));
 });
 
+test('工具鎖定：自訂密碼加密鎖上後，記憶體沒有金鑰和暫存的帳密，改旗標也解不開', async () => {
+  await seedEntry('right');
+  await setBackupPassword();
+  check((await setMode({ mode: 'password', setup: { password: MASTER } })) === 'ok', '換成自訂密碼加密');
+  // 剛登入、還沒回答要不要儲存的帳密
+  const sender = `{ url: '${T}harness.html', frameId: 0, tab: { id: 4242, url: '${T}harness.html' } }`;
+  await w.eval(`handlers['pending.set']({ host: '127.0.0.1', username: 'u', password: 'Test-Only-pending' }, ${sender}).then(() => true)`);
+  // 存一筆密碼的同時鎖上：同一次執行裡先排存檔再排鎖上，存檔要成功，鎖著時的自動備份內容要算到那一筆
+  await w.eval(`(() => {
+    const save = handlers['entries.save']({ entry: { host: 'other.example', origin: 'http://other.example:${PORT}', username: 'test-user@example.test', password: 'right-2' } }, ${fromOptions});
+    const lock = setLocked(true);
+    return Promise.all([save, lock]).then(() => true);
+  })()`);
+  check(!(await w.eval(`chrome.storage.session.get('vaultKey').then((x) => 'vaultKey' in x)`)), '鎖上後記憶體不能有金鑰');
+  check((await w.eval(`chrome.storage.session.get(null).then((all) => Object.keys(all).filter((k) => k.startsWith('pending:')).length)`)) === 0, '鎖上後不能有暫存的帳密');
+  check((await w.eval(`chrome.storage.local.get('autoBackupReady').then((x) => x.autoBackupReady.count)`)) === 2, '自動備份的內容要有兩筆');
+  await w.eval(`handlers['pending.set']({ host: '127.0.0.1', username: 'u', password: 'Test-Only-pending' }, ${sender}).then(() => true)`);
+  check((await w.eval(`chrome.storage.session.get('pending:4242').then((x) => 'pending:4242' in x)`)) === false, '鎖著時不暫存');
+  await w.eval(`chrome.storage.session.set({ locked: false }).then(() => true)`);
+  check((await w.eval(`handlers['entries.all']({}, ${fromOptions}).then(() => 'read', (e) => (e.locked ? 'locked' : e.message))`)) === 'locked', '把旗標改成 false 也讀不到');
+  check((await unlockPassword(MASTER)) === 'ok', '打自訂密碼要解得開');
+  const after = await passwordsNow();
+  check(!after.locked && after.passwords.includes('right'), '解鎖後要讀得到帳密：' + JSON.stringify(after));
+  check((await setMode({ mode: 'off', proof: { password: MASTER } })) === 'ok', '保護方式改回關閉');
+});
+
 test('自訂密碼加密：瀏覽器重開還沒解鎖時，自動備份照樣存', async () => {
   await seedEntry('right');
   await setBackupPassword();
