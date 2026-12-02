@@ -20,9 +20,11 @@ test('同時改兩個不同的設定，兩個都要留下來', async () => {
 
 test('同時新增兩個「永遠不問」的網站，兩個都要留下來', async () => {
   const bg = await fresh();
+  // 先存一筆：storage 裡沒有 neverSave 時，兩個請求會共用預設值的同一個陣列，舊寫法碰巧不會蓋掉
+  await bg.run("setSettings({ neverSave: ['seed.example'] })");
   const res = await Promise.all(['a.example', 'b.example'].map((host) => bg.send({ type: 'neverSave.add', host }, OPTIONS)));
   assert.ok(res.every((r) => r.ok), JSON.stringify(res));
-  assert.deepEqual([...(await bg.run('getSettings()')).neverSave].sort(), ['a.example', 'b.example']);
+  assert.deepEqual([...(await bg.run('getSettings()')).neverSave].sort(), ['a.example', 'b.example', 'seed.example']);
 });
 
 test('新增備份紀錄的同時刪掉另一筆：新增的留下來，刪的不見', async () => {
