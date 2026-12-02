@@ -234,7 +234,7 @@ test('工具鎖定：自訂密碼加密，鎖上之後打自訂密碼解開', as
   check(set.ok && set.data.mode === 'password', '換成自訂密碼加密：' + JSON.stringify(set));
   // 加密的保護方式鎖上時管理頁會整頁重新載入，送 lock.now 的這一頁收不到回覆。不等回覆，等新的一頁載好再問鎖定狀態
   await options.eval(`(window.__before = 1, chrome.runtime.sendMessage({ type: 'lock.now' }), true)`);
-  await until(() => options.eval(`window.__before === undefined && !document.getElementById('lockScreen').hidden`));
+  check(await until(() => options.eval(`window.__before === undefined && !document.getElementById('lockScreen').hidden`)), '管理頁要重新載入，回到驗證畫面');
   const locked = await send({ type: 'lock.status' });
   check(locked.ok && locked.data.locked, '要鎖上：' + JSON.stringify(locked));
   const blocked = await send({ type: 'entries.all' });

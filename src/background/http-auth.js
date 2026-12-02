@@ -15,10 +15,10 @@
     // Edge、Chrome 給 initiator（origin），Firefox 給 originUrl（網址）。網址列直接開時兩個都沒有。
     const source = details.initiator ?? details.originUrl ?? '';
     const sourceHost = bare(PK.domain.hostFromUrl(source));
-    const sameSite = !!sourceHost && sourceHost === bare(host);
+    const sameHost = !!sourceHost && sourceHost === bare(host);
     // 使用者點連結過去的頁面可以回答，別的網站自動送出的表單 POST 不行
-    if (details.type === 'main_frame') return String(details.method || 'GET').toUpperCase() !== 'POST' || sameSite;
-    return sameSite;
+    if (details.type === 'main_frame') return String(details.method || 'GET').toUpperCase() !== 'POST' || sameHost;
+    return sameHost;
   }
 
   async function handleAuthRequired(details) {

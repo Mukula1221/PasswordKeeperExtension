@@ -64,6 +64,10 @@ async function safeEval(page, expr) {
 
 const reset = () =>
   w.eval(`(async () => {
+    // 前一個案例排著的寫入要先做完。清完之後才寫進去的話，下一個案例會解不開密碼資料。
+    await queueAfterWrites(() => {});
+    await settingsIdle();
+    await clearAllPending();
     await chrome.storage.local.remove(['vault', 'settings', 'webauthn', 'uiLanguage', 'uiTheme', 'updateInfo', 'autoBackupKey', 'vaultKeyLock', 'autoBackupReady']);
     await chrome.storage.session.clear();
     // 加密的案例會刪掉 keyB64，背景程式記著的舊金鑰也要丟掉
@@ -3127,7 +3131,7 @@ test('解鎖視窗：自訂密碼加密閒置鎖定時，也直接問自訂密�
   await seedEntry('right');
   await setBackupPassword();
   check((await setMode({ mode: 'password', setup: { password: MASTER } })) === 'ok', '設自訂密碼要成功');
-  // 閒置鎖定：金鑰還在記憶體，只是畫面鎖住
+  // 閒置鎖定：金鑰也會從記憶體清掉，跟瀏覽器重開過一樣
   await w.eval('setLocked(true)');
   const page = await openUnlock(FAKE_HELLO);
   check(await until(() => page.eval(`!document.getElementById('pwForm').hidden`), 3000), '要直接顯示自訂密碼輸入框');
@@ -4894,7 +4898,8 @@ test('網站存取權：被收回時小視窗提示，按了只要這個網站�
 });
 
 // 要求瀏覽器自己跳帳密視窗（HTTP Basic）的假設備，記下每個路徑收到的帳號。
-// 每個案例用不同的目錄和 realm（不是同一目錄下不同檔名，Chrome 會把通過驗證的帳密預先帶給同目錄的網址）：瀏覽器會記住通過驗證的帳密，同一個 realm 下一次會直接帶上，測不到小管家有沒有回答。
+// 每個案例用不同的 realm：瀏覽器會記住通過驗證的帳密，同一個 realm 下一次會直接帶上，測不到小管家有沒有回答。
+// 每個案例也用不同的目錄，不能只換檔名：Chrome 會把通過驗證的帳密預先帶給同一個目錄底下的網址。
 function startAuthDevice() {
   const seen = {};
   const server = http.createServer((req, res) => {
