@@ -4857,11 +4857,14 @@ test('瀏覽器的帳密視窗：自己開的頁面回答，別的網站框進�
     // 先等三個頁面的請求都到了假設備，再多等 2 秒看有沒有被回答
     await until(() => ['iframe', 'post', 'fetch'].every((n) => device.seen['/' + n + '/auth']), 8000);
     await sleep(2000);
-    for (const name of ['iframe', 'post', 'fetch']) {
-      const got = device.seen['/' + name + '/auth'] || [];
-      check(got.length > 0, name + '：假設備要收到請求，不然測不到什麼：' + JSON.stringify(device.seen));
-      check(!got.includes('test-user@example.test'), name + '：別的網站發的請求不能用存的帳密回答：' + JSON.stringify(got));
+    // 三項都收集完再檢查，一項沒過不會蓋住另外兩項
+    const results = ['iframe', 'post', 'fetch'].map((name) => [name, device.seen['/' + name + '/auth'] || []]);
+    const problems = [];
+    for (const [name, got] of results) {
+      if (!got.length) problems.push(name + '：假設備要收到請求，不然測不到什麼');
+      else if (got.includes('test-user@example.test')) problems.push(name + '：別的網站發的請求不能用存的帳密回答：' + JSON.stringify(got));
     }
+    check(!problems.length, problems.join('；'));
 
     // 設備自己的頁面用 fetch，照常回答
     const same = await open(null);
@@ -4885,7 +4888,7 @@ const ROUTES = {
   // 別的網站（用 localhost 開，主機名稱跟 127.0.0.1 不同）去碰要帳密的假設備：iframe、自動送出的 POST 表單、fetch
   '/x-iframe': () => '<!doctype html><meta charset="utf-8"><title>x iframe</title><iframe src="http://127.0.0.1:' + AUTH_PORT + '/iframe/auth"></iframe>',
   '/x-post': () => '<!doctype html><meta charset="utf-8"><title>x post</title><form method="post" action="http://127.0.0.1:' + AUTH_PORT + '/post/auth"><input name="a" value="1"></form><script>document.forms[0].submit();</script>',
-  '/x-fetch': () => '<!doctype html><meta charset="utf-8"><title>x fetch</title><script>fetch("http://127.0.0.1:' + AUTH_PORT + '/fetch/auth", { mode: "no-cors" }).catch(() => {});</script>',
+  '/x-fetch': () => '<!doctype html><meta charset="utf-8"><title>x fetch</title><script>fetch("http://127.0.0.1:' + AUTH_PORT + '/fetch/auth", { mode: "no-cors", credentials: "include" }).catch(() => {});</script>',
   // 假的 HIBP range API：?p= 是雜湊值前 5 碼。right 那段回 42 次，另外補一行次數 0 的假資料，跟 Add-Padding 一樣
   '/fake-hibp': (url) => {
     const p = url.searchParams.get('p');
