@@ -4735,6 +4735,24 @@ test('檢查新版：開發版不自動問，按立即檢查才問；有新版�
   }
 });
 
+test('檢查新版：存著的下載網址被換掉時，不顯示也不下載', async () => {
+  const fakeInfo = (pageUrl, zipUrl) => `chrome.storage.local.set({ updateInfo: { checkedAt: Date.now(), error: '', latest: { version: '99.0.0', publishedAt: '', pageUrl: ${pageUrl}, zipUrl: ${zipUrl} } } }).then(() => true)`;
+  try {
+    await w.eval(fakeInfo(`'https://evil.example/releases/tag/v99.0.0'`, `'https://evil.example/x.zip'`));
+    const st = await w.eval(`handlers['update.status']({}, ${fromOptions})`);
+    check(st.latest.pageUrl === '' && st.latest.zipUrl === '', '別的網站的網址要換成空的：' + JSON.stringify(st.latest));
+    const dl = await w.eval(`handlers['update.download']({}, ${fromOptions}).then(() => 'ok', (e) => e.message)`);
+    check(dl === (await msgOf('bg_update_no_download')), '要拒絕下載：' + dl);
+    check((await w.eval(`chrome.downloads.search({ urlRegex: 'evil' }).then((list) => list.length)`)) === 0, '不能開始下載');
+    // 本專案的網址照常留著
+    await w.eval(fakeInfo(`'https://github.com/' + UPDATE_REPO + '/releases/tag/v99.0.0'`, `'https://github.com/' + UPDATE_REPO + '/releases/download/v99.0.0/x.zip'`));
+    const good = await w.eval(`handlers['update.status']({}, ${fromOptions})`);
+    check(good.latest.zipUrl.endsWith('/v99.0.0/x.zip'), '本專案的下載網址要留著：' + JSON.stringify(good.latest));
+  } finally {
+    await w.eval(`chrome.storage.local.remove('updateInfo').then(() => true)`);
+  }
+});
+
 // ---- 三種版本：商店版由商店更新。從商店裝的測不到，把 management.getSelf 換成回 normal ----
 
 test('商店版：不連 GitHub，版本分頁只寫由商店更新', async () => {

@@ -132,6 +132,10 @@
     const info = updateInfo || { checkedAt: 0, latest: null, error: '' };
     const current = chrome.runtime.getManifest().version;
     const channel = await releaseChannel();
+    // 網址存在 storage.local，不是這次剛從 GitHub 收的。回給管理頁前再檢查一次，存的資料被改過也不會指到別的網站。
+    const latest = info.latest
+      ? { ...info.latest, pageUrl: releaseUrl(info.latest.pageUrl, 'tag'), zipUrl: releaseUrl(info.latest.zipUrl, 'download') }
+      : null;
     return {
       auto: !!settings.updateCheck,
       channel,
@@ -140,8 +144,8 @@
       current,
       checkedAt: info.checkedAt || 0,
       error: info.error || '',
-      latest: info.latest || null,
-      available: !!(info.latest && compareVersions(info.latest.version, current) > 0),
+      latest,
+      available: !!(latest && compareVersions(latest.version, current) > 0),
     };
   }
 
