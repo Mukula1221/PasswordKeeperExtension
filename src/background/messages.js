@@ -123,39 +123,42 @@
     async 'autoFill.setSite'({ host, enabled }) {
       host = String(host || '').toLowerCase();
       if (!host) throw new Error(t('bg_site_required'));
-      const settings = await PK.settings.getSettings();
-      const off = settings.noAutoFillHosts.filter((h) => h !== host);
-      if (!enabled) off.push(host);
-      const patch = { noAutoFillHosts: off };
-      if (!enabled) patch.autoSubmitHosts = settings.autoSubmitHosts.filter((h) => h !== host);
-      return PK.settings.setSettings(patch);
+      return PK.settings.updateSettings((settings) => {
+        const off = settings.noAutoFillHosts.filter((h) => h !== host);
+        if (!enabled) off.push(host);
+        const patch = { noAutoFillHosts: off };
+        if (!enabled) patch.autoSubmitHosts = settings.autoSubmitHosts.filter((h) => h !== host);
+        return patch;
+      });
     },
 
     // 管理頁「各網站」表按套用時，一次存好幾個網站。sites：[{ host, autoFill, autoSubmit }]。
     // 跟單一網站的規則一樣：自動填入關掉的網站，自動按登入一律取消。
     async 'autoFill.setSites'({ sites }) {
-      const settings = await PK.settings.getSettings();
-      const off = new Set(settings.noAutoFillHosts);
-      const submit = new Set(settings.autoSubmitHosts);
-      for (const s of sites || []) {
-        const host = String(s.host || '').toLowerCase();
-        if (!host) continue;
-        if (s.autoFill) off.delete(host);
-        else off.add(host);
-        if (s.autoFill && s.autoSubmit) submit.add(host);
-        else submit.delete(host);
-      }
-      return PK.settings.setSettings({ noAutoFillHosts: [...off], autoSubmitHosts: [...submit] });
+      return PK.settings.updateSettings((settings) => {
+        const off = new Set(settings.noAutoFillHosts);
+        const submit = new Set(settings.autoSubmitHosts);
+        for (const s of sites || []) {
+          const host = String(s.host || '').toLowerCase();
+          if (!host) continue;
+          if (s.autoFill) off.delete(host);
+          else off.add(host);
+          if (s.autoFill && s.autoSubmit) submit.add(host);
+          else submit.delete(host);
+        }
+        return { noAutoFillHosts: [...off], autoSubmitHosts: [...submit] };
+      });
     },
 
     async 'autoSubmit.set'({ host, enabled }) {
       host = String(host || '').toLowerCase();
-      const settings = await PK.settings.getSettings();
-      // 自動按登入接在自動填入後面，這個網站的自動填入關著就沒有東西可以按
-      if (enabled && settings.noAutoFillHosts.includes(host)) throw new Error(t('bg_autofill_off_for_site'));
-      const hosts = settings.autoSubmitHosts.filter((h) => h !== host);
-      if (host && enabled) hosts.push(host);
-      return PK.settings.setSettings({ autoSubmitHosts: hosts });
+      return PK.settings.updateSettings((settings) => {
+        // 自動按登入接在自動填入後面，這個網站的自動填入關著就沒有東西可以按
+        if (enabled && settings.noAutoFillHosts.includes(host)) throw new Error(t('bg_autofill_off_for_site'));
+        const hosts = settings.autoSubmitHosts.filter((h) => h !== host);
+        if (host && enabled) hosts.push(host);
+        return { autoSubmitHosts: hosts };
+      });
     },
 
     // content.js 拿這個網站啟用中的規則。小視窗多帶 url，要知道這一頁有幾條。
@@ -278,11 +281,12 @@
 
     // 改閒置分鐘數或「重開就鎖」不用再驗，反正已經是解鎖狀態才改得到
     async 'lock.settings'({ idleMinutes, onStartup }) {
-      const settings = await PK.settings.getSettings();
-      const next = { ...settings.lock };
-      if (idleMinutes != null) next.idleMinutes = Math.min(Math.max(parseInt(idleMinutes, 10) || 10, 1), 720);
-      if (onStartup != null) next.onStartup = !!onStartup;
-      await PK.settings.setSettings({ lock: next });
+      await PK.settings.updateSettings((settings) => {
+        const next = { ...settings.lock };
+        if (idleMinutes != null) next.idleMinutes = Math.min(Math.max(parseInt(idleMinutes, 10) || 10, 1), 720);
+        if (onStartup != null) next.onStartup = !!onStartup;
+        return { lock: next };
+      });
       PK.lock.applyIdleInterval();
       return PK.lock.lockStatus();
     },
@@ -618,14 +622,11 @@
     async 'neverSave.add'({ host }, sender) {
       host = String(host || '').toLowerCase();
       if (!PK.callers.fromExtensionPage(sender) && !(await PK.callers.contentSaveSites(sender)).some((s) => s.host === host)) throw PK.callers.siteNotAllowed();
-      const settings = await PK.settings.getSettings();
-      if (host && !settings.neverSave.includes(host)) settings.neverSave.push(host);
-      return PK.settings.setSettings({ neverSave: settings.neverSave });
+      return PK.settings.updateSettings((settings) => ({ neverSave: host && !settings.neverSave.includes(host) ? [...settings.neverSave, host] : settings.neverSave }));
     },
 
     async 'neverSave.remove'({ host }) {
-      const settings = await PK.settings.getSettings();
-      return PK.settings.setSettings({ neverSave: settings.neverSave.filter((h) => h !== host) });
+      return PK.settings.updateSettings((settings) => ({ neverSave: settings.neverSave.filter((h) => h !== host) }));
     },
 
     // 之後存檔只認這裡記下的網站，所以 host、origin 用 content.js 所在的網址算

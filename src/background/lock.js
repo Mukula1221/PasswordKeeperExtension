@@ -186,10 +186,12 @@
       await chrome.storage.session.remove('vaultKey');
     }
 
-    const next = { ...settings.lock, mode, enabled: mode !== 'off' };
-    if (idleMinutes != null) next.idleMinutes = Math.min(Math.max(parseInt(idleMinutes, 10) || 10, 1), 720);
-    if (onStartup != null) next.onStartup = !!onStartup;
-    await PK.settings.setSettings({ lock: next });
+    await PK.settings.updateSettings((latest) => {
+      const next = { ...latest.lock, mode, enabled: mode !== 'off' };
+      if (idleMinutes != null) next.idleMinutes = Math.min(Math.max(parseInt(idleMinutes, 10) || 10, 1), 720);
+      if (onStartup != null) next.onStartup = !!onStartup;
+      return { lock: next };
+    });
     await chrome.storage.session.set({ locked: false });
     applyIdleInterval();
     PK.badge.refreshActiveBadges();
@@ -223,11 +225,12 @@
   async function migrateLock() {
     const { pin, webauthn } = await chrome.storage.local.get(['pin', 'webauthn']);
     if (pin) await chrome.storage.local.remove('pin');
-    const settings = await PK.settings.getSettings();
-    if (settings.lock.mode === 'screen' && !webauthn) {
-      await PK.settings.setSettings({ lock: { ...settings.lock, enabled: false } });
-      await chrome.storage.session.set({ locked: false });
-    }
+    let disabled = false;
+    await PK.settings.updateSettings((settings) => {
+      disabled = settings.lock.mode === 'screen' && !webauthn;
+      return disabled ? { lock: { ...settings.lock, enabled: false } } : null;
+    });
+    if (disabled) await chrome.storage.session.set({ locked: false });
   }
 
   migrateLock().catch((err) => console.warn('[密碼小管家] 鎖定設定升級失敗', err)); // i18n-ignore：給開發者看的

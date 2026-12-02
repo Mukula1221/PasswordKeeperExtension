@@ -94,14 +94,36 @@
   // 自動備份會帶這幾項設定，改了要重算事先加密好的備份內容
   const BACKUP_SETTING_KEYS = ['clickRules', 'neverSave', 'generator'];
 
-  async function setSettings(patch) {
-    const current = await getSettings();
-    const next = { ...current, ...patch };
-    if (patch.generator) next.generator = PK.generator.normalizeGeneratorOptions({ ...current.generator, ...patch.generator });
-    await chrome.storage.local.set({ settings: next });
-    // 不等它算完：setSettings 可能在寫入佇列裡被叫到，等的話會卡住佇列
-    if (BACKUP_SETTING_KEYS.some((k) => k in patch)) PK.autoBackup.refreshAutoBackupReadyLater();
-    return next;
+  // 設定的讀改寫全部排在這條佇列：兩個訊息同時進來時，後寫的不能拿舊設定蓋掉先寫的。
+  let settingsQueue = Promise.resolve();
+
+  // mutator(current) 回傳要改的欄位。回傳 null 或 undefined 代表不改，不寫入。
+  // 陷阱：mutator 裡不能 await 帳號資料的寫入佇列（vault 的 writeQueue），也不能再呼叫 setSettings、updateSettings，不然會卡死。
+  function updateSettings(mutator) {
+    const run = settingsQueue.then(async () => {
+      const current = await getSettings();
+      const patch = await mutator(current);
+      if (patch == null) return current;
+      const next = { ...current, ...patch };
+      if (patch.generator) next.generator = PK.generator.normalizeGeneratorOptions({ ...current.generator, ...patch.generator });
+      await chrome.storage.local.set({ settings: next });
+      // 不等它算完：等的話會卡住佇列
+      if (BACKUP_SETTING_KEYS.some((k) => k in patch)) PK.autoBackup.refreshAutoBackupReadyLater();
+      return next;
+    });
+    settingsQueue = run.catch(() => {
+      // 失敗的那次已經往外拋給呼叫者了，這裡只是不要讓佇列卡住。
+    });
+    return run;
+  }
+
+  function setSettings(patch) {
+    return updateSettings(() => patch);
+  }
+
+  // 等目前排著的寫入都做完。不會 reject。
+  function settingsIdle() {
+    return settingsQueue;
   }
 
   // 秒數要是整數，而且在範圍內。不對就回傳 null，由呼叫的地方決定要報錯還是用預設值。
@@ -109,5 +131,5 @@
     return Number.isInteger(raw) && raw >= min && raw <= CLICK_SEC_MAX ? raw : null;
   }
 
-  PK.settings = { CLICK_SEC_MAX, DEFAULT_SETTINGS, clickSeconds, getSettings, setSettings };
+  PK.settings = { CLICK_SEC_MAX, DEFAULT_SETTINGS, clickSeconds, getSettings, setSettings, settingsIdle, updateSettings };
 })();

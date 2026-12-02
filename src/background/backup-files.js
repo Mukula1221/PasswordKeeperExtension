@@ -9,18 +9,19 @@
   const LOG_MAX = 100;
 
   async function appendBackupLog(item) {
-    const settings = await PK.settings.getSettings();
-    const log = [{ id: crypto.randomUUID(), at: Date.now(), ...item }, ...settings.backupLog].slice(0, LOG_MAX);
-    await PK.settings.setSettings({ backupLog: log });
+    await PK.settings.updateSettings((settings) => ({ backupLog: [{ id: crypto.randomUUID(), at: Date.now(), ...item }, ...settings.backupLog].slice(0, LOG_MAX) }));
   }
 
   // 1.6 以前的紀錄沒有 id，第一次讀到時補上，刪除時才分得出是哪一筆
   async function getBackupLog() {
     const { backupLog } = await PK.settings.getSettings();
     if (backupLog.every((item) => item.id)) return backupLog;
-    const log = backupLog.map((item) => (item.id ? item : { ...item, id: crypto.randomUUID() }));
-    await PK.settings.setSettings({ backupLog: log });
-    return log;
+    const next = await PK.settings.updateSettings((settings) => {
+      // 排隊等的這段時間，可能已經有人補過 id 了
+      if (settings.backupLog.every((item) => item.id)) return null;
+      return { backupLog: settings.backupLog.map((item) => (item.id ? item : { ...item, id: crypto.randomUUID() })) };
+    });
+    return next.backupLog;
   }
 
   // 找出備份紀錄對應的下載項目。只認這個擴充功能自己下載、而且還留在瀏覽器下載清單裡的。
@@ -71,8 +72,7 @@
       }
     }
     // 刪檔的這段時間自動備份可能又記了一筆，寫回前重新讀一次
-    const { backupLog } = await PK.settings.getSettings();
-    await PK.settings.setSettings({ backupLog: backupLog.filter((item) => !wanted.has(item.id)) });
+    await PK.settings.updateSettings(({ backupLog }) => ({ backupLog: backupLog.filter((item) => !wanted.has(item.id)) }));
     return result;
   }
 

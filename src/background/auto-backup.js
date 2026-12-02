@@ -125,8 +125,7 @@
 
   // 備份跑的這幾秒內使用者可能改了設定，寫回前重新讀一次，只蓋這次要改的欄位
   async function patchAutoBackup(patch) {
-    const current = (await PK.settings.getSettings()).autoBackup;
-    await PK.settings.setSettings({ autoBackup: { ...current, ...patch } });
+    await PK.settings.updateSettings((settings) => ({ autoBackup: { ...settings.autoBackup, ...patch } }));
   }
 
   async function setAutoBackup({ enabled, every, time, weekday, folder, password }) {
