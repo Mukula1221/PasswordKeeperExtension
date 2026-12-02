@@ -20,7 +20,7 @@
     'password.generate': { from: 'any', whenLocked: true },
     // 只記雜湊值、排清除的時間，拿不到任何資料。網頁上的「產生強密碼」複製後也要叫
     'clipboard.copied': { from: 'any', whenLocked: true },
-    // 鎖住時 pending.get 不回暫存的帳密，解鎖後下一頁再問
+    // 只鎖畫面時 pending.get 不回暫存的帳密，解鎖後下一頁再問。加密的保護方式上鎖時暫存會清掉，鎖著也不存。
     'pending.set': { from: 'any', whenLocked: true },
     'pending.get': { from: 'any', whenLocked: true },
     'pending.clear': { from: 'any', whenLocked: true },

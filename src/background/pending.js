@@ -27,30 +27,58 @@
     return p;
   }
 
-  async function setPending(tabId, data) {
-    if (tabId == null) return null;
-    let old = await getPending(tabId);
-    // 兩段式登入（第一頁打帳號、第二頁才打密碼）要把兩頁的資料合併成一筆。
-    // 但換到別的網站就不能合併，不然 A 站的帳號會配到 B 站的密碼。
-    if (old && baseDomain(old.host) !== baseDomain(data.host)) old = null;
-    const merged = { ...(old || {}), at: Date.now() };
-    // submitUrl 是按下登入時的網址（不含查詢字串），新頁面用它判斷是不是登入失敗被退回同一頁
-    for (const k of ['host', 'origin', 'username', 'password', 'submitUrl']) {
-      if (data[k] != null && data[k] !== '') merged[k] = data[k];
-    }
-    await chrome.storage.session.set({ [pendingKey(tabId)]: merged });
-    return merged;
+  // 暫存的寫入和清除全部排隊一次一個。上鎖時的 clearAllPending 排在後面，
+  // 上鎖當下才到的 setPending 就不會在清完之後又寫進去。
+  let writeQueue = Promise.resolve();
+
+  function queued(job) {
+    const run = writeQueue.then(job);
+    writeQueue = run.catch(() => {
+      // 失敗的那次已經往外拋給呼叫者了，這裡只是不要讓佇列卡住。
+    });
+    return run;
   }
 
-  async function clearPending(tabId) {
-    if (tabId != null) await chrome.storage.session.remove(pendingKey(tabId));
+  function setPending(tabId, data) {
+    if (tabId == null) return Promise.resolve(null);
+    return queued(async () => {
+      // 加密的保護方式鎖著時 vault 解不開，也不該把帳密放在記憶體裡。要在佇列裡、寫入前才判斷。
+      if (PK.lock.isEncryptedMode((await PK.settings.getSettings()).lock.mode) && (await PK.lock.isLocked())) return null;
+      let old = await getPending(tabId);
+      // 兩段式登入（第一頁打帳號、第二頁才打密碼）要把兩頁的資料合併成一筆。
+      // 換到別的網站不能合併，不然 A 站的帳號會配到 B 站的密碼。
+      // 同主網域但不同主機（例如 xxx.github.io）是不同人的網站，前一筆已經有密碼就不能帶過去，最多帶帳號。
+      if (old && baseDomain(old.host) !== baseDomain(data.host)) old = null;
+      else if (old && old.host !== data.host) old = old.password ? null : { username: old.username };
+      const merged = { ...(old || {}), at: Date.now() };
+      // submitUrl 是按下登入時的網址（不含查詢字串），新頁面用它判斷是不是登入失敗被退回同一頁
+      for (const k of ['host', 'origin', 'username', 'password', 'submitUrl']) {
+        if (data[k] != null && data[k] !== '') merged[k] = data[k];
+      }
+      await chrome.storage.session.set({ [pendingKey(tabId)]: merged });
+      return merged;
+    });
+  }
+
+  function clearPending(tabId) {
+    if (tabId == null) return Promise.resolve();
+    return queued(() => chrome.storage.session.remove(pendingKey(tabId)));
+  }
+
+  // 加密的保護方式上鎖時用：把所有分頁的暫存帳密清掉，session 裡其他資料不動。
+  function clearAllPending() {
+    return queued(async () => {
+      const all = await chrome.storage.session.get(null);
+      const keys = Object.keys(all).filter((k) => k.startsWith('pending:'));
+      if (keys.length) await chrome.storage.session.remove(keys);
+    });
   }
 
   // 決定要不要跳「儲存密碼？」：已經存過一模一樣的就不問，帳號相同但密碼不同就問要不要更新。
   async function pendingDecision(tabId) {
     const p = await getPending(tabId);
     if (!p || !p.password || !p.host) return { pending: null, mode: null };
-    // 鎖住時不跳儲存提示，暫存留著，解鎖後下一頁再問
+    // 只鎖畫面時不跳儲存提示，暫存留著，解鎖後下一頁再問。加密的保護方式上鎖時暫存會清掉，鎖著也不存。
     if (await PK.lock.isLocked()) return { pending: null, mode: null };
     const settings = await PK.settings.getSettings();
     if (settings.neverSave.includes(p.host)) {
@@ -78,5 +106,5 @@
     };
   }
 
-  PK.pending = { clearPending, getPending, pendingDecision, setPending };
+  PK.pending = { clearAllPending, clearPending, getPending, pendingDecision, setPending };
 })();
