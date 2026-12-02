@@ -31,6 +31,8 @@ const GH_RELEASES = 'https://github.com/Mukula1221/PasswordKeeperExtension/relea
 
 // 假的 GitHub /releases/latest，?v= 是版本號。附檔跟 release.yml 放上去的一樣。
 const ROUTES = {
+  // 別的網站（用 localhost 開，主機名稱跟 127.0.0.1 不同）框進要帳密的假設備
+  '/x-iframe': () => '<!doctype html><meta charset="utf-8"><title>x iframe</title><iframe src="http://127.0.0.1:' + AUTH_PORT + '/auth"></iframe>',
   '/fake-gh/latest': (url) => {
     const v = url.searchParams.get('v');
     const asset = (name) => ({ name, browser_download_url: GH_RELEASES + 'download/v' + v + '/' + name });
@@ -81,7 +83,8 @@ function copyFirefoxExtension() {
 }
 
 // 要求瀏覽器自己跳帳密視窗（HTTP Basic）的網站。帳密對了才回 ok，記下收到的帳號。
-function startAuthServer() {
+// 瀏覽器會記住通過驗證的帳密，同一個 realm 下一次會直接帶上，後面的案例要換 realm。
+function startAuthServer(realm = 'pk-e2e') {
   const seen = [];
   const server = http.createServer((req, res) => {
     const auth = req.headers.authorization || '';
@@ -91,7 +94,7 @@ function startAuthServer() {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
       return res.end('<p id="ok">ok</p>');
     }
-    res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="pk-e2e"' });
+    res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="' + realm + '"' });
     res.end('need auth');
   });
   return new Promise((resolve) => server.listen(AUTH_PORT, '127.0.0.1', () => resolve({ server, seen })));
@@ -196,6 +199,20 @@ test('瀏覽器的帳密視窗：有存帳號的網站直接回答', async () =>
     fx.bidi.send('browsingContext.navigate', { context: page.context, url: 'http://127.0.0.1:' + AUTH_PORT + '/auth', wait: 'none' }).catch(() => {});
     const ok = await until(() => page.eval(`document.getElementById('ok') ? document.getElementById('ok').textContent : ''`), 8000);
     check(ok === 'ok', '要用存的帳密通過驗證，收到的帳號：' + JSON.stringify(auth.seen));
+  } finally {
+    await page.close();
+    auth.server.close();
+  }
+});
+
+test('瀏覽器的帳密視窗：別的網站框進來的不回答', async () => {
+  const auth = await startAuthServer('pk-e2e-iframe');
+  const page = await openTab(fx.bidi, null);
+  try {
+    fx.bidi.send('browsingContext.navigate', { context: page.context, url: 'http://localhost:' + PORT + '/x-iframe', wait: 'none' }).catch(() => {});
+    await sleep(2000);
+    check(auth.seen.length > 0, '假設備要收到請求，不然測不到什麼');
+    check(!auth.seen.includes('test-user@example.test'), '別的網站框進來的不能用存的帳密回答：' + JSON.stringify(auth.seen));
   } finally {
     await page.close();
     auth.server.close();

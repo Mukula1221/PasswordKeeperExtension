@@ -191,7 +191,7 @@ test('Firefox 私密分頁：瀏覽器的帳密視窗不回答', async () => {
   await ff.send({ type: 'entries.save', entry: { host: 'intranet.example', origin: 'https://intranet.example', username: 'u', password: 'p' } }, ff.OPTIONS);
   const [onAuth] = ff.chrome.webRequest.onAuthRequired.listeners;
   const answer = (details) => new Promise((resolve) => onAuth(details, resolve));
-  const base = { requestId: 'r1', challenger: { host: 'intranet.example', port: 443 }, isProxy: false };
+  const base = { requestId: 'r1', type: 'main_frame', method: 'GET', challenger: { host: 'intranet.example', port: 443 }, isProxy: false };
   assert.deepEqual(JSON.parse(JSON.stringify(await answer({ ...base, incognito: true }))), {});
   const normal = await answer({ ...base, requestId: 'r2', incognito: false });
   assert.equal(normal.authCredentials.username, 'u');

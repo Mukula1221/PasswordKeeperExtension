@@ -4,12 +4,14 @@
 //   node test/e2e/run.js edge 登出      只跑名稱含「登出」的案例
 // 結束代碼：0 全過、1 有案例沒過、2 跑不起來。
 const path = require('path');
+const http = require('http');
 const fs = require('fs');
 const { createHash, generateKeyPairSync, randomBytes } = require('crypto');
 const { findBrowser, copyExtension, startServer, launch, findServiceWorker, openPage, attachFrame, attachWorker, sleep, WORK } = require('./lib');
 
 const PORT = 8770;
 const ORIGIN = 'http://127.0.0.1:' + PORT;
+const AUTH_PORT = 8777;
 const T = ORIGIN + '/test/';
 const SHOTS = path.join(WORK, 'shots');
 fs.mkdirSync(SHOTS, { recursive: true });
@@ -4809,6 +4811,70 @@ test('網站存取權：被收回時小視窗提示，按了只要這個網站�
   }
 });
 
+// 要求瀏覽器自己跳帳密視窗（HTTP Basic）的假設備，記下每個路徑收到的帳號。
+// 每個案例用不同的目錄和 realm（不是同一目錄下不同檔名，Chrome 會把通過驗證的帳密預先帶給同目錄的網址）：瀏覽器會記住通過驗證的帳密，同一個 realm 下一次會直接帶上，測不到小管家有沒有回答。
+function startAuthDevice() {
+  const seen = {};
+  const server = http.createServer((req, res) => {
+    const pathname = req.url.split('?')[0];
+    if (pathname === '/page') {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      return res.end('<!doctype html><meta charset="utf-8"><script>fetch("/same/auth").then((r) => { window.__status = r.status; });</script>');
+    }
+    const auth = req.headers.authorization || '';
+    const [user, pass] = auth.startsWith('Basic ') ? Buffer.from(auth.slice(6), 'base64').toString().split(':') : [];
+    (seen[pathname] ??= []).push(user || '');
+    if (user === 'test-user@example.test' && pass === 'right') {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      return res.end('<p id="ok">ok</p>');
+    }
+    res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="pk-' + pathname.split('/')[1] + '"' });
+    res.end('need auth');
+  });
+  return new Promise((resolve) => server.listen(AUTH_PORT, '127.0.0.1', () => resolve({ server, seen })));
+}
+
+test('瀏覽器的帳密視窗：自己開的頁面回答，別的網站框進來、表單送過來、fetch 都不回答', async () => {
+  await seedEntry('right');
+  const device = await startAuthDevice();
+  const DEVICE = 'http://127.0.0.1:' + AUTH_PORT;
+  const OTHER = 'http://localhost:' + PORT;
+  const pages = [];
+  try {
+    // 直接開：帳密視窗會讓載入一直不結束，所以不等 navigate，看頁面內容
+    const direct = await open(null);
+    pages.push(direct);
+    direct.send('Page.navigate', { url: DEVICE + '/direct/auth' }).catch(() => {});
+    const ok = await until(() => direct.eval(`document.getElementById('ok') ? document.getElementById('ok').textContent : ''`), 8000);
+    check(ok === 'ok', '自己開的頁面要用存的帳密通過驗證：' + JSON.stringify(device.seen));
+
+    // 別的網站（localhost 跟 127.0.0.1 主機名稱不同）的三種做法
+    for (const name of ['iframe', 'post', 'fetch']) {
+      const other = await open(null);
+      pages.push(other);
+      other.send('Page.navigate', { url: OTHER + '/x-' + name }).catch(() => {});
+    }
+    // 先等三個頁面的請求都到了假設備，再多等 2 秒看有沒有被回答
+    await until(() => ['iframe', 'post', 'fetch'].every((n) => device.seen['/' + n + '/auth']), 8000);
+    await sleep(2000);
+    for (const name of ['iframe', 'post', 'fetch']) {
+      const got = device.seen['/' + name + '/auth'] || [];
+      check(got.length > 0, name + '：假設備要收到請求，不然測不到什麼：' + JSON.stringify(device.seen));
+      check(!got.includes('test-user@example.test'), name + '：別的網站發的請求不能用存的帳密回答：' + JSON.stringify(got));
+    }
+
+    // 設備自己的頁面用 fetch，照常回答
+    const same = await open(null);
+    pages.push(same);
+    same.send('Page.navigate', { url: DEVICE + '/page' }).catch(() => {});
+    const status = await until(() => same.eval('window.__status'), 8000);
+    check(status === 200, '設備自己發的 fetch 要用存的帳密通過驗證：' + JSON.stringify(status) + JSON.stringify(device.seen));
+  } finally {
+    for (const p of pages) await closePage(p);
+    device.server.close();
+  }
+});
+
 // ---- 跑 ----
 
 // 只有這份腳本用得到的頁面
@@ -4816,6 +4882,10 @@ test('網站存取權：被收回時小視窗提示，按了只要這個網站�
 const RIGHT_SHA1 = createHash('sha1').update('right').digest('hex').toUpperCase();
 
 const ROUTES = {
+  // 別的網站（用 localhost 開，主機名稱跟 127.0.0.1 不同）去碰要帳密的假設備：iframe、自動送出的 POST 表單、fetch
+  '/x-iframe': () => '<!doctype html><meta charset="utf-8"><title>x iframe</title><iframe src="http://127.0.0.1:' + AUTH_PORT + '/iframe/auth"></iframe>',
+  '/x-post': () => '<!doctype html><meta charset="utf-8"><title>x post</title><form method="post" action="http://127.0.0.1:' + AUTH_PORT + '/post/auth"><input name="a" value="1"></form><script>document.forms[0].submit();</script>',
+  '/x-fetch': () => '<!doctype html><meta charset="utf-8"><title>x fetch</title><script>fetch("http://127.0.0.1:' + AUTH_PORT + '/fetch/auth", { mode: "no-cors" }).catch(() => {});</script>',
   // 假的 HIBP range API：?p= 是雜湊值前 5 碼。right 那段回 42 次，另外補一行次數 0 的假資料，跟 Add-Padding 一樣
   '/fake-hibp': (url) => {
     const p = url.searchParams.get('p');

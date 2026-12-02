@@ -8,12 +8,26 @@
 
   const authAttempts = new Map();
 
+  // 只回答使用者自己開的頁面，和設備自己發的請求。
+  // 別的網站用 iframe、fetch、圖片、表單 POST 就能讓瀏覽器去問這個設備，不擋的話存的帳密會被送過去。
+  function authRequestAllowed(details, host) {
+    const bare = (h) => String(h || '').toLowerCase().replace(/^\[|\]$/g, '');
+    // Edge、Chrome 給 initiator（origin），Firefox 給 originUrl（網址）。網址列直接開時兩個都沒有。
+    const source = details.initiator ?? details.originUrl ?? '';
+    const sourceHost = bare(PK.domain.hostFromUrl(source));
+    const sameSite = !!sourceHost && sourceHost === bare(host);
+    // 使用者點連結過去的頁面可以回答，別的網站自動送出的表單 POST 不行
+    if (details.type === 'main_frame') return String(details.method || 'GET').toUpperCase() !== 'POST' || sameSite;
+    return sameSite;
+  }
+
   async function handleAuthRequired(details) {
     if (details.isProxy) return {};
     // 不能在私密視窗用的瀏覽器，私密分頁的驗證視窗照常跳，見 platform.js 的 privateWindows
     if (PK.platform.privateBlocked(details.incognito)) return {};
     const host = ((details.challenger && details.challenger.host) || '').toLowerCase();
     if (!host) return {};
+    if (!authRequestAllowed(details, host)) return {};
     // 同一個請求只回答一次。回答錯了瀏覽器會再問，第二次就放給瀏覽器的視窗，不然會無限重試。
     const count = (authAttempts.get(details.requestId) || 0) + 1;
     authAttempts.set(details.requestId, count);
@@ -27,6 +41,8 @@
     PK.vault.touchEntry(entries[0].id);
     return { authCredentials: { username: entries[0].username, password: entries[0].password } };
   }
+
+  PK.httpAuth = { authRequestAllowed };
 
   chrome.webRequest.onAuthRequired.addListener(
     (details, asyncCallback) => {
