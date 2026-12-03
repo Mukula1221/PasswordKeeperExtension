@@ -4796,7 +4796,7 @@ test('檢查新版：存著的下載網址被換掉時，不顯示也不下載',
     check(dl === (await msgOf('bg_update_no_download')), '要拒絕下載：' + dl);
     check((await w.eval(`chrome.downloads.search({ urlRegex: 'evil' }).then((list) => list.length)`)) === 0, '不能開始下載');
     // 開頭是本專案的 Releases，瀏覽器解析之後往上跳到別的 repo
-    for (const up of ['../', '%2e%2e/', '..\\']) {
+    for (const up of ['../', '%2e%2e/', '..\\', '..;/', '..%2F']) {
       const escaped = (kind) => JSON.stringify(GH_RELEASES + kind + '/' + up.repeat(4) + 'attacker/evil/releases/' + kind + '/v99.0.0/x.zip');
       await w.eval(fakeInfo(escaped('tag'), escaped('download')));
       const st2 = await w.eval(`handlers['update.status']({}, ${fromOptions})`);
@@ -4806,9 +4806,9 @@ test('檢查新版：存著的下載網址被換掉時，不顯示也不下載',
     }
     check((await w.eval(`chrome.downloads.search({ urlRegex: 'attacker' }).then((list) => list.length)`)) === 0, '跳到別的 repo 的網址不能開始下載');
     // 本專案的網址照常留著
-    await w.eval(fakeInfo(`'https://github.com/' + UPDATE_REPO + '/releases/tag/v99.0.0'`, `'https://github.com/' + UPDATE_REPO + '/releases/download/v99.0.0/x.zip'`));
+    await w.eval(fakeInfo(`'https://github.com/' + UPDATE_REPO + '/releases/tag/v99.0.0'`, `'https://github.com/' + UPDATE_REPO + '/releases/download/v99.0.0/password-keeper-99.0.0.zip'`));
     const good = await w.eval(`handlers['update.status']({}, ${fromOptions})`);
-    check(good.latest.zipUrl.endsWith('/v99.0.0/x.zip'), '本專案的下載網址要留著：' + JSON.stringify(good.latest));
+    check(good.latest.zipUrl === GH_RELEASES + 'download/v99.0.0/password-keeper-99.0.0.zip', '本專案的下載網址要留著：' + JSON.stringify(good.latest));
   } finally {
     await w.eval(`chrome.storage.local.remove('updateInfo').then(() => true)`);
   }
