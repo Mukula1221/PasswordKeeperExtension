@@ -7,7 +7,7 @@
   const { tipIcon } = PK.tip;
   const CHANGELOG = PK.changelog;
 
-  const { $, el } = PK.page;
+  const { $, el, fromBackground } = PK.page;
   const { send, toast } = PK.page.pageHelpers({ noResponse: () => t('opt_no_response'), toastMs: 2500 });
 
   let entries = [];
@@ -1669,9 +1669,12 @@
   });
 
   // 管理頁開著的時候鎖定被觸發（閒置、小視窗按鎖定），背景程式會廣播，這裡立刻回到驗證畫面。
+  // 加密的保護方式要整頁重新載入：只換畫面的話，解密過的帳號還留在 entries 和藏起來的畫面裡，開發人員工具讀得到。
   // 停在驗證畫面時在小視窗解鎖了，也直接進去。
-  chrome.runtime.onMessage.addListener((msg) => {
-    if (msg && msg.type === 'lockChanged' && (msg.locked || !$('lockScreen').hidden)) load();
+  chrome.runtime.onMessage.addListener((msg, sender) => {
+    const lockChanged = !!msg && msg.type === 'lockChanged' && fromBackground(sender);
+    if (lockChanged && msg.locked && msg.encrypted) location.reload();
+    else if (lockChanged && (msg.locked || !$('lockScreen').hidden)) load();
     // 在別的分頁選了新的按鈕，那個網站要展開才看得到新規則
     if (msg && msg.type === 'clickRulesChanged') {
       if (msg.host) ruleSiteOpen.set(msg.host, true);

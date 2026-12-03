@@ -89,5 +89,5 @@
     clearClipboardIfOurs().catch((err) => console.warn('[密碼小管家] 清除剪貼簿失敗', err)); // i18n-ignore：給開發者看的
   });
 
-  PK.clipboard = { clearClipboardIfOurs, clipboardPermissions, noteCopied };
+  PK.clipboard = { CLIPBOARD_CHOICES: CHOICES, clearClipboardIfOurs, clipboardPermissions, noteCopied };
 })();

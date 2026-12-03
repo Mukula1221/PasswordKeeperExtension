@@ -4,12 +4,14 @@
 //   node test/e2e/run.js edge 登出      只跑名稱含「登出」的案例
 // 結束代碼：0 全過、1 有案例沒過、2 跑不起來。
 const path = require('path');
+const http = require('http');
 const fs = require('fs');
 const { createHash, generateKeyPairSync, randomBytes } = require('crypto');
 const { findBrowser, copyExtension, startServer, launch, findServiceWorker, openPage, attachFrame, attachWorker, sleep, WORK } = require('./lib');
 
 const PORT = 8770;
 const ORIGIN = 'http://127.0.0.1:' + PORT;
+const AUTH_PORT = 8777;
 const T = ORIGIN + '/test/';
 const SHOTS = path.join(WORK, 'shots');
 fs.mkdirSync(SHOTS, { recursive: true });
@@ -62,6 +64,10 @@ async function safeEval(page, expr) {
 
 const reset = () =>
   w.eval(`(async () => {
+    // 前一個案例排著的寫入要先做完。清完之後才寫進去的話，下一個案例會解不開密碼資料。
+    await queueAfterWrites(() => {});
+    await settingsIdle();
+    await clearAllPending();
     await chrome.storage.local.remove(['vault', 'settings', 'webauthn', 'uiLanguage', 'uiTheme', 'updateInfo', 'autoBackupKey', 'vaultKeyLock', 'autoBackupReady']);
     await chrome.storage.session.clear();
     // 加密的案例會刪掉 keyB64，背景程式記著的舊金鑰也要丟掉
@@ -134,6 +140,13 @@ test('自動按登入：密碼對照常登入', async () => {
   });
   check(url, '應該跳到 done.html');
   await closePage(page);
+});
+
+test('網頁拿到的帳號沒有舊密碼和備註', async () => {
+  await seedEntry('right');
+  await w.eval(`handlers['entries.save']({ entry: { host: '127.0.0.1', origin: 'http://127.0.0.1:${PORT}', username: 'test-user@example.test', password: 'right-2', note: 'Test-Only note' } }, ${fromOptions}).then(() => true)`);
+  const got = await w.eval(`handlers['entries.forHost']({ host: '127.0.0.1' }, { url: '${T}harness.html', frameId: 0, tab: { id: 1, url: '${T}harness.html' } })`);
+  check(Object.keys(got.entries[0]).sort().join() === 'host,id,insecure,password,username', '網頁拿到的帳號只有五個欄位：' + JSON.stringify(Object.keys(got.entries[0])));
 });
 
 test('自動按登入：猜不到表單外的 div 按鈕，不會送出', async () => {
@@ -2810,6 +2823,195 @@ test('自訂密碼加密：硬碟上沒有能解開帳密的金鑰，瀏覽器�
   check(plain.hasKey && !plain.hasLock && !plain.locked && plain.passwords[0] === 'right', '改回不加密後，重開也直接讀得到：' + JSON.stringify(plain));
 });
 
+test('工具鎖定：自訂密碼加密鎖上後，記憶體沒有金鑰和暫存的帳密，改旗標也解不開', async () => {
+  await seedEntry('right');
+  await setBackupPassword();
+  check((await setMode({ mode: 'password', setup: { password: MASTER } })) === 'ok', '換成自訂密碼加密');
+  // 剛登入、還沒回答要不要儲存的帳密
+  const sender = `{ url: '${T}harness.html', frameId: 0, tab: { id: 4242, url: '${T}harness.html' } }`;
+  await w.eval(`handlers['pending.set']({ host: '127.0.0.1', username: 'u', password: 'Test-Only-pending' }, ${sender}).then(() => true)`);
+  // 存一筆密碼的同時鎖上：同一次執行裡先排存檔再排鎖上，存檔要成功，鎖著時的自動備份內容要算到那一筆
+  await w.eval(`(() => {
+    const save = handlers['entries.save']({ entry: { host: 'other.example', origin: 'http://other.example:${PORT}', username: 'test-user@example.test', password: 'right-2' } }, ${fromOptions});
+    const lock = setLocked(true);
+    return Promise.all([save, lock]).then(() => true);
+  })()`);
+  check(!(await w.eval(`chrome.storage.session.get('vaultKey').then((x) => 'vaultKey' in x)`)), '鎖上後記憶體不能有金鑰');
+  check((await w.eval(`chrome.storage.session.get(null).then((all) => Object.keys(all).filter((k) => k.startsWith('pending:')).length)`)) === 0, '鎖上後不能有暫存的帳密');
+  check((await w.eval(`chrome.storage.local.get('autoBackupReady').then((x) => x.autoBackupReady.count)`)) === 2, '自動備份的內容要有兩筆');
+  await w.eval(`handlers['pending.set']({ host: '127.0.0.1', username: 'u', password: 'Test-Only-pending' }, ${sender}).then(() => true)`);
+  check((await w.eval(`chrome.storage.session.get('pending:4242').then((x) => 'pending:4242' in x)`)) === false, '鎖著時不暫存');
+  await w.eval(`chrome.storage.session.set({ locked: false }).then(() => true)`);
+  check((await w.eval(`handlers['entries.all']({}, ${fromOptions}).then(() => 'read', (e) => (e.locked ? 'locked' : e.message))`)) === 'locked', '把旗標改成 false 也讀不到');
+  check((await unlockPassword(MASTER)) === 'ok', '打自訂密碼要解得開');
+  const after = await passwordsNow();
+  check(!after.locked && after.passwords.includes('right'), '解鎖後要讀得到帳密：' + JSON.stringify(after));
+  check((await setMode({ mode: 'off', proof: { password: MASTER } })) === 'ok', '保護方式改回關閉');
+});
+
+// 加密的保護方式鎖上時，開著的頁面要丟掉解密過的資料。先在 window 放一個標記，整頁重新載入過標記就不見了。
+test('工具鎖定：自訂密碼加密鎖上時，管理頁和小視窗重新載入，回到驗證畫面', async () => {
+  await seedEntry('right');
+  await setBackupPassword();
+  check((await setMode({ mode: 'password', setup: { password: MASTER } })) === 'ok', '換成自訂密碼加密');
+  const page = await open('chrome-extension://' + extId + '/src/options/options.html', 1200);
+  const target = await open(T + 'harness.html', 800);
+  const popup = await openPage(b.cdp, 'about:blank', POPUP_STUB);
+  await popup.goto('chrome-extension://' + extId + '/src/popup/popup.html', 1200);
+  check(await page.eval(`!document.getElementById('pageMain').hidden && document.getElementById('lockScreen').hidden`), '沒鎖時管理頁要直接打開');
+  check(await popup.eval(`document.getElementById('lockScreen').hidden`), '沒鎖時小視窗不顯示解鎖按鈕');
+  await page.eval('window.__before = 1; true');
+  await popup.eval('window.__before = 1; true');
+  await w.eval('setLocked(true)');
+  check(await until(() => safeEval(page, `window.__before === undefined && !document.getElementById('lockScreen').hidden`)), '管理頁要重新載入，回到驗證畫面');
+  check(await until(() => safeEval(popup, `window.__before === undefined && !document.getElementById('lockScreen').hidden`)), '小視窗要重新載入，只剩解鎖按鈕');
+  await closePage(popup);
+  await closePage(target);
+  await closePage(page);
+});
+
+// 在網頁裡小管家的 content script 執行。網頁的執行程序被攻破時，攻擊者也能從這裡送訊息。
+async function evalInContentScript(page, expression) {
+  const contexts = [];
+  b.cdp.on((m) => {
+    if (m.sessionId === page.sessionId && m.method === 'Runtime.executionContextCreated') contexts.push(m.params.context);
+  });
+  // 重新打開 Runtime，瀏覽器會把現有的執行環境再報一次
+  await page.send('Runtime.disable');
+  await page.send('Runtime.enable');
+  for (const c of contexts) {
+    if (!c.auxData || c.auxData.isDefault) continue;
+    const id = await page.send('Runtime.evaluate', { expression: 'chrome.runtime.id', contextId: c.id, returnByValue: true });
+    if (!id.result || id.result.value !== extId) continue;
+    const r = await page.send('Runtime.evaluate', { expression, contextId: c.id, awaitPromise: true, returnByValue: true });
+    if (r.exceptionDetails) throw new Error('content script eval 失敗：' + (r.exceptionDetails.exception?.description || r.exceptionDetails.text));
+    return r.result.value;
+  }
+  throw new Error('找不到小管家的 content script，現有：' + JSON.stringify(contexts.map((c) => c.name)));
+}
+
+// content script 送的訊息，擴充功能自己的頁面也收得到。lockChanged 只認背景程式送的，網頁不能讓管理頁和小視窗一直重新載入。
+test('工具鎖定：網頁裡送來的 lockChanged，管理頁和小視窗不理', async () => {
+  await seedEntry('right');
+  await setBackupPassword();
+  check((await setMode({ mode: 'password', setup: { password: MASTER } })) === 'ok', '換成自訂密碼加密');
+  const page = await open('chrome-extension://' + extId + '/src/options/options.html', 1200);
+  const popup = await openPage(b.cdp, 'about:blank', POPUP_STUB);
+  await popup.goto('chrome-extension://' + extId + '/src/popup/popup.html', 1200);
+  const target = await open(T + 'harness.html', 800);
+  // __got 記下收到幾次，確定訊息真的送到了，只是頁面不理
+  const mark = `window.__before = 1; window.__got = 0; chrome.runtime.onMessage.addListener((m) => { if (m && m.type === 'lockChanged') window.__got++; }); true`;
+  await page.eval(mark);
+  await popup.eval(mark);
+  await evalInContentScript(target, `chrome.runtime.sendMessage({ type: 'lockChanged', locked: true, encrypted: true }).then(() => true, () => true)`);
+  for (const [name, p] of [['管理頁', page], ['小視窗', popup]]) {
+    await until(() => safeEval(p, 'window.__before === undefined || window.__got === 1'), 3000);
+    // 收到之後重新載入要一點時間才生效
+    await sleep(500);
+    const st = await safeEval(p, `({ before: window.__before, got: window.__got, lockScreen: !document.getElementById('lockScreen').hidden })`);
+    check(st.before === 1 && !st.lockScreen, name + '不能重新載入：' + JSON.stringify(st));
+    check(st.got === 1, name + '要收到網頁送來的 lockChanged，不然測不到什麼：' + JSON.stringify(st));
+  }
+  await closePage(target);
+  await closePage(popup);
+  await closePage(page);
+});
+
+test('工具鎖定：自訂密碼加密鎖上時，網頁清掉小管家填的密碼，帳號和自己打的不動', async () => {
+  await seedEntry('right');
+  await setBackupPassword();
+  check((await setMode({ mode: 'password', setup: { password: MASTER } })) === 'ok', '換成自訂密碼加密');
+  const value = (page, id) => page.eval(`document.getElementById('${id}').value`);
+  const autoFilled = (page) => until(async () => (await value(page, 'p')) === 'right');
+
+  let page = await open(T + 'harness.html', 800);
+  check(await autoFilled(page), '要先自動填好');
+  // 小管家填好之後，模擬網站自己的程式記住密碼欄的值
+  await page.eval(`window.__mirror = 'not-cleared'; document.getElementById('p').addEventListener('input', (e) => { window.__mirror = e.target.value; }); true`);
+  await w.eval('setLocked(true)');
+  check(await until(() => page.eval(`document.getElementById('p').value === ''`)), '小管家填的密碼要清空');
+  check((await page.eval(`document.getElementById('u').value`)) === 'test-user@example.test', '帳號欄不動');
+  check((await page.eval('window.__mirror')) === '', '網站自己記的值也要跟著變空');
+  // 解鎖後背景程式廣播 unlocked，開了自動填入的網站再填一次
+  check((await unlockPassword(MASTER)) === 'ok', '打自訂密碼要解得開');
+  check(await autoFilled(page), '解鎖後密碼欄要再填回小管家存的密碼');
+  await closePage(page);
+
+  // 使用者自己改過的密碼欄不清。沒有東西會變，只能等一下再看
+  page = await open(T + 'harness.html', 800);
+  check(await autoFilled(page), '要先自動填好');
+  await page.eval(`(() => { const p = document.getElementById('p'); p.value = 'Test-Only-typed'; p.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+  await w.eval('setLocked(true)');
+  await sleep(1000);
+  check((await value(page, 'p')) === 'Test-Only-typed', '使用者自己改過的密碼欄不能清：' + (await value(page, 'p')));
+  check((await unlockPassword(MASTER)) === 'ok', '打自訂密碼要解得開');
+  await closePage(page);
+
+  // 網站的「顯示密碼」把欄位切成明碼之後，一樣要清
+  page = await open(T + 'harness.html', 800);
+  check(await autoFilled(page), '要先自動填好');
+  await page.eval(`document.getElementById('p').type = 'text'; true`);
+  await w.eval('setLocked(true)');
+  check(await until(() => page.eval(`document.getElementById('p').value === ''`)), '切成明碼顯示的密碼欄也要清空');
+  check((await unlockPassword(MASTER)) === 'ok', '打自訂密碼要解得開');
+  await closePage(page);
+
+  // 同網站的 iframe 在同一個行程裡，CDP 接不到另一個 target，從外層頁面讀 contentDocument
+  page = await open(ORIGIN + '/lock-frame', 800);
+  const framePass = () => page.eval(`document.getElementById('f').contentDocument.getElementById('p').value`);
+  check(await until(async () => (await framePass()) === 'right'), 'iframe 裡要先自動填好');
+  await w.eval('setLocked(true)');
+  check(await until(async () => (await framePass()) === ''), '同網站 iframe 裡小管家填的密碼也要清空');
+  check((await unlockPassword(MASTER)) === 'ok', '打自訂密碼要解得開');
+  await closePage(page);
+
+  // 「產生強密碼」填的新密碼也是小管家填的
+  page = await open(ORIGIN + '/lock-signup', 800);
+  const genFilled = await w.eval(`(async () => {
+    const [tab] = await chrome.tabs.query({ url: ${JSON.stringify(ORIGIN + '/lock-signup')} });
+    const res = await chrome.tabs.sendMessage(tab.id, { type: 'fill', generatedPassword: 'Test-Only-Gen-1!' });
+    return !!(res && res.ok);
+  })()`);
+  check(genFilled, '產生的密碼要填得進去');
+  check(await until(async () => (await value(page, 'p1')) === 'Test-Only-Gen-1!' && (await value(page, 'p2')) === 'Test-Only-Gen-1!'), '兩欄都要先填好');
+  await w.eval('setLocked(true)');
+  check(await until(async () => (await value(page, 'p1')) === '' && (await value(page, 'p2')) === ''), '「產生強密碼」填的兩欄都要清空');
+  check((await unlockPassword(MASTER)) === 'ok', '打自訂密碼要解得開');
+  await closePage(page);
+
+  // 使用者先按網站的「顯示密碼」，再從帳號清單選帳號：填的時候欄位已經是 type="text"，鎖上時一樣要清。
+  // 關掉自動填入，欄位才是空的，看得出是從清單填進去的
+  await noAutoFill();
+  page = await open(T + 'harness.html', 1000);
+  await page.eval(`document.getElementById('p').type = 'text'; true`);
+  await openAccountList(page);
+  await page.clickShadow('test-user@example.test', 'DIV');
+  check(await until(async () => (await value(page, 'p')) === 'right'), '從清單選帳號要填進切成明碼的密碼欄');
+  await w.eval('setLocked(true)');
+  check(await until(async () => (await value(page, 'p')) === ''), '先切成明碼再從清單選的密碼也要清空');
+  await closePage(page);
+});
+
+test('工具鎖定：帳號清單開著時鎖上，清單收起，再點欄位顯示已鎖定', async () => {
+  await seedEntry('right');
+  await setBackupPassword();
+  check((await setMode({ mode: 'password', setup: { password: MASTER } })) === 'ok', '換成自訂密碼加密');
+  await noAutoFill();
+  // 網頁拿到的帳號會留 5 秒，要在 5 秒內再點，才看得出鎖上時有沒有丟掉。開頁之前先記時間
+  const openedAt = Date.now();
+  const page = await open(T + 'harness.html', 1000);
+  await openAccountList(page);
+  await w.eval('setLocked(true)');
+  check(await until(async () => !(await page.shadowTexts()).includes('test-user@example.test'), 3000), '鎖上時帳號清單要收起來');
+  await page.click('#u');
+  const elapsed = Date.now() - openedAt;
+  const lockedText = await msgOf('cs_dropdown_locked');
+  check(await until(async () => (await page.shadowTexts()).includes(lockedText), 3000), '再點欄位要顯示已鎖定');
+  check(!(await page.shadowTexts()).includes('test-user@example.test'), '不能再顯示舊的帳號');
+  if (elapsed >= 5000) console.log('  （再點時已經過了 ' + elapsed + 'ms，舊的帳號本來就過期了，這一次看不出來）');
+  await closePage(page);
+});
+
 test('自訂密碼加密：瀏覽器重開還沒解鎖時，自動備份照樣存', async () => {
   await seedEntry('right');
   await setBackupPassword();
@@ -2884,10 +3086,21 @@ test('系統驗證加密：虛擬驗證器給 PRF 秘密值，瀏覽器重開後
   await page.eval(`document.querySelector('#tab-settings > details.card').scrollIntoView()`);
   await page.screenshot(path.join(SHOTS, 'lock-mode-hello.png'));
 
+  // 加密的保護方式鎖上時管理頁會整頁重新載入，等新的一頁載好、叫得到系統驗證，才在這一頁解鎖
+  const reloaded = () => until(() => safeEval(page, "!document.getElementById('lockScreen').hidden && !!(window.PK && PK.webauthnClient)"));
+
+  // 系統驗證加密鎖上時記憶體的金鑰會刪掉，按系統驗證要用 PRF 秘密值再解開
+  await w.eval('setLocked(true)');
+  await reloaded();
+  check((await page.eval(`PK.webauthnClient.unlock().then(() => 'ok', (e) => e.message)`)) === 'ok', '系統驗證加密鎖上後，按系統驗證要解得開');
+  const afterRelock = await passwordsNow();
+  check(!afterRelock.locked && afterRelock.passwords[0] === 'right', '鎖上再解鎖後要讀得到帳密：' + JSON.stringify(afterRelock));
+
   // 改成自訂密碼加密：系統驗證的鑰匙一起刪掉，之後只能打自訂密碼
   check((await setMode({ mode: 'password', setup: { password: MASTER } })) === 'ok', '改成自訂密碼加密要成功');
   check(!(await w.eval(`chrome.storage.local.get('webauthn').then((x) => 'webauthn' in x)`)), '系統驗證的鑰匙要刪掉');
   await w.eval('setLocked(true)');
+  await reloaded();
   check((await page.eval(`PK.webauthnClient.unlock().then(() => 'ok', (e) => e.message)`)) !== 'ok', '系統驗證不能解開自訂密碼加密');
   check((await unlockPassword(MASTER)) === 'ok', '打自訂密碼要解得開');
   await closePage(page);
@@ -2918,7 +3131,7 @@ test('解鎖視窗：自訂密碼加密閒置鎖定時，也直接問自訂密�
   await seedEntry('right');
   await setBackupPassword();
   check((await setMode({ mode: 'password', setup: { password: MASTER } })) === 'ok', '設自訂密碼要成功');
-  // 閒置鎖定：金鑰還在記憶體，只是畫面鎖住
+  // 閒置鎖定：金鑰也會從記憶體清掉，跟瀏覽器重開過一樣
   await w.eval('setLocked(true)');
   const page = await openUnlock(FAKE_HELLO);
   check(await until(() => page.eval(`!document.getElementById('pwForm').hidden`), 3000), '要直接顯示自訂密碼輸入框');
@@ -4573,6 +4786,34 @@ test('檢查新版：開發版不自動問，按立即檢查才問；有新版�
   }
 });
 
+test('檢查新版：存著的下載網址被換掉時，不顯示也不下載', async () => {
+  const fakeInfo = (pageUrl, zipUrl) => `chrome.storage.local.set({ updateInfo: { checkedAt: Date.now(), error: '', latest: { version: '99.0.0', publishedAt: '', pageUrl: ${pageUrl}, zipUrl: ${zipUrl} } } }).then(() => true)`;
+  try {
+    await w.eval(fakeInfo(`'https://evil.example/releases/tag/v99.0.0'`, `'https://evil.example/x.zip'`));
+    const st = await w.eval(`handlers['update.status']({}, ${fromOptions})`);
+    check(st.latest.pageUrl === '' && st.latest.zipUrl === '', '別的網站的網址要換成空的：' + JSON.stringify(st.latest));
+    const dl = await w.eval(`handlers['update.download']({}, ${fromOptions}).then(() => 'ok', (e) => e.message)`);
+    check(dl === (await msgOf('bg_update_no_download')), '要拒絕下載：' + dl);
+    check((await w.eval(`chrome.downloads.search({ urlRegex: 'evil' }).then((list) => list.length)`)) === 0, '不能開始下載');
+    // 開頭是本專案的 Releases，瀏覽器解析之後往上跳到別的 repo
+    for (const up of ['../', '%2e%2e/', '..\\', '..;/', '..%2F']) {
+      const escaped = (kind) => JSON.stringify(GH_RELEASES + kind + '/' + up.repeat(4) + 'attacker/evil/releases/' + kind + '/v99.0.0/x.zip');
+      await w.eval(fakeInfo(escaped('tag'), escaped('download')));
+      const st2 = await w.eval(`handlers['update.status']({}, ${fromOptions})`);
+      check(st2.latest.pageUrl === '' && st2.latest.zipUrl === '', up + ' 跳到別的 repo 的網址要換成空的：' + JSON.stringify(st2.latest));
+      const dl2 = await w.eval(`handlers['update.download']({}, ${fromOptions}).then(() => 'ok', (e) => e.message)`);
+      check(dl2 === (await msgOf('bg_update_no_download')), up + ' 要拒絕下載：' + dl2);
+    }
+    check((await w.eval(`chrome.downloads.search({ urlRegex: 'attacker' }).then((list) => list.length)`)) === 0, '跳到別的 repo 的網址不能開始下載');
+    // 本專案的網址照常留著
+    await w.eval(fakeInfo(`'https://github.com/' + UPDATE_REPO + '/releases/tag/v99.0.0'`, `'https://github.com/' + UPDATE_REPO + '/releases/download/v99.0.0/password-keeper-99.0.0.zip'`));
+    const good = await w.eval(`handlers['update.status']({}, ${fromOptions})`);
+    check(good.latest.zipUrl === GH_RELEASES + 'download/v99.0.0/password-keeper-99.0.0.zip', '本專案的下載網址要留著：' + JSON.stringify(good.latest));
+  } finally {
+    await w.eval(`chrome.storage.local.remove('updateInfo').then(() => true)`);
+  }
+});
+
 // ---- 三種版本：商店版由商店更新。從商店裝的測不到，把 management.getSelf 換成回 normal ----
 
 test('商店版：不連 GitHub，版本分頁只寫由商店更新', async () => {
@@ -4656,6 +4897,74 @@ test('網站存取權：被收回時小視窗提示，按了只要這個網站�
   }
 });
 
+// 要求瀏覽器自己跳帳密視窗（HTTP Basic）的假設備，記下每個路徑收到的帳號。
+// 每個案例用不同的 realm：瀏覽器會記住通過驗證的帳密，同一個 realm 下一次會直接帶上，測不到小管家有沒有回答。
+// 每個案例也用不同的目錄，不能只換檔名：Chrome 會把通過驗證的帳密預先帶給同一個目錄底下的網址。
+function startAuthDevice() {
+  const seen = {};
+  const server = http.createServer((req, res) => {
+    const pathname = req.url.split('?')[0];
+    if (pathname === '/page') {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      return res.end('<!doctype html><meta charset="utf-8"><script>fetch("/same/auth").then((r) => { window.__status = r.status; });</script>');
+    }
+    const auth = req.headers.authorization || '';
+    const [user, pass] = auth.startsWith('Basic ') ? Buffer.from(auth.slice(6), 'base64').toString().split(':') : [];
+    (seen[pathname] ??= []).push(user || '');
+    if (user === 'test-user@example.test' && pass === 'right') {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      return res.end('<p id="ok">ok</p>');
+    }
+    res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="pk-' + pathname.split('/')[1] + '"' });
+    res.end('need auth');
+  });
+  return new Promise((resolve) => server.listen(AUTH_PORT, '127.0.0.1', () => resolve({ server, seen })));
+}
+
+test('瀏覽器的帳密視窗：自己開的頁面回答，別的網站框進來、表單送過來、fetch 都不回答', async () => {
+  await seedEntry('right');
+  const device = await startAuthDevice();
+  const DEVICE = 'http://127.0.0.1:' + AUTH_PORT;
+  const OTHER = 'http://localhost:' + PORT;
+  const pages = [];
+  try {
+    // 直接開：帳密視窗會讓載入一直不結束，所以不等 navigate，看頁面內容
+    const direct = await open(null);
+    pages.push(direct);
+    direct.send('Page.navigate', { url: DEVICE + '/direct/auth' }).catch(() => {});
+    const ok = await until(() => direct.eval(`document.getElementById('ok') ? document.getElementById('ok').textContent : ''`), 8000);
+    check(ok === 'ok', '自己開的頁面要用存的帳密通過驗證：' + JSON.stringify(device.seen));
+
+    // 別的網站（localhost 跟 127.0.0.1 主機名稱不同）的三種做法
+    for (const name of ['iframe', 'post', 'fetch']) {
+      const other = await open(null);
+      pages.push(other);
+      other.send('Page.navigate', { url: OTHER + '/x-' + name }).catch(() => {});
+    }
+    // 先等三個頁面的請求都到了假設備，再多等 2 秒看有沒有被回答
+    await until(() => ['iframe', 'post', 'fetch'].every((n) => device.seen['/' + n + '/auth']), 8000);
+    await sleep(2000);
+    // 三項都收集完再檢查，一項沒過不會蓋住另外兩項
+    const results = ['iframe', 'post', 'fetch'].map((name) => [name, device.seen['/' + name + '/auth'] || []]);
+    const problems = [];
+    for (const [name, got] of results) {
+      if (!got.length) problems.push(name + '：假設備要收到請求，不然測不到什麼');
+      else if (got.includes('test-user@example.test')) problems.push(name + '：別的網站發的請求不能用存的帳密回答：' + JSON.stringify(got));
+    }
+    check(!problems.length, problems.join('；'));
+
+    // 設備自己的頁面用 fetch，照常回答
+    const same = await open(null);
+    pages.push(same);
+    same.send('Page.navigate', { url: DEVICE + '/page' }).catch(() => {});
+    const status = await until(() => same.eval('window.__status'), 8000);
+    check(status === 200, '設備自己發的 fetch 要用存的帳密通過驗證：' + JSON.stringify(status) + JSON.stringify(device.seen));
+  } finally {
+    for (const p of pages) await closePage(p);
+    device.server.close();
+  }
+});
+
 // ---- 跑 ----
 
 // 只有這份腳本用得到的頁面
@@ -4663,6 +4972,10 @@ test('網站存取權：被收回時小視窗提示，按了只要這個網站�
 const RIGHT_SHA1 = createHash('sha1').update('right').digest('hex').toUpperCase();
 
 const ROUTES = {
+  // 別的網站（用 localhost 開，主機名稱跟 127.0.0.1 不同）去碰要帳密的假設備：iframe、自動送出的 POST 表單、fetch
+  '/x-iframe': () => '<!doctype html><meta charset="utf-8"><title>x iframe</title><iframe src="http://127.0.0.1:' + AUTH_PORT + '/iframe/auth"></iframe>',
+  '/x-post': () => '<!doctype html><meta charset="utf-8"><title>x post</title><form method="post" action="http://127.0.0.1:' + AUTH_PORT + '/post/auth"><input name="a" value="1"></form><script>document.forms[0].submit();</script>',
+  '/x-fetch': () => '<!doctype html><meta charset="utf-8"><title>x fetch</title><script>fetch("http://127.0.0.1:' + AUTH_PORT + '/fetch/auth", { mode: "no-cors", credentials: "include" }).catch(() => {});</script>',
   // 假的 HIBP range API：?p= 是雜湊值前 5 碼。right 那段回 42 次，另外補一行次數 0 的假資料，跟 Add-Padding 一樣
   '/fake-hibp': (url) => {
     const p = url.searchParams.get('p');
@@ -4761,6 +5074,11 @@ ${url.searchParams.has('shift') ? '<div class="item" onclick="hit(this)">A0</div
 <script>window.__clicks = 0;</script>
 <button onclick="window.__clicks++">送出</button>
 <button onclick="window.__clicks++">送出</button>`,
+  // 同網站的 iframe 裡開會自動填的測試頁，工具鎖定鎖上時 iframe 裡的密碼也要清
+  '/lock-frame': () => '<!doctype html><meta charset="utf-8"><title>lock frame</title><iframe id="f" width="700" height="400" src="/test/harness.html"></iframe>',
+  // 設新密碼的表單，兩欄都標了 new-password，「產生強密碼」會兩欄都填
+  '/lock-signup': () => `<!doctype html><meta charset="utf-8"><title>lock signup</title>
+<form><input id="p1" name="password" type="password" autocomplete="new-password"><input id="p2" name="confirm" type="password" autocomplete="new-password"><button>註冊</button></form>`,
 };
 
 (async () => {

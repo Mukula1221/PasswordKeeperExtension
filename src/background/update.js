@@ -62,10 +62,14 @@
     return 0;
   }
 
-  // 只收這個 repo 自己的網址。GitHub 回的資料不對勁時，下載按鈕也不會指到別的地方。
-  function releaseUrl(raw, kind) {
-    const prefix = 'https://github.com/' + UPDATE_REPO + '/releases/' + kind + '/';
-    return typeof raw === 'string' && raw.startsWith(prefix) ? raw : '';
+  // 網址只收「照版本號組出來」的那一個，字串完全相等才算。
+  // 不能只比對開頭：GitHub 的伺服器會把 ..;/ 當成往上一層，new URL() 卻不會，開頭對的網址照樣下載到別的 repo。
+  // 版本號也存在 storage.local，先檢查格式，塞了 ..;/ 的版本號組不出合格的網址。
+  function releaseUrl(raw, kind, version, channel) {
+    if (typeof raw !== 'string' || !SEMVER.test(version) || !CHANNELS[channel]) return '';
+    const base = 'https://github.com/' + UPDATE_REPO + '/releases/';
+    const expected = kind === 'tag' ? base + 'tag/v' + version : base + 'download/v' + version + '/' + CHANNELS[channel].zip(version);
+    return raw === expected ? raw : '';
   }
 
   // GitHub 的 /releases/latest 只會回正式發布的版本，草稿和預先發行版不算
@@ -77,8 +81,8 @@
     return {
       version,
       publishedAt: Date.parse(data.published_at) || 0,
-      pageUrl: releaseUrl(data.html_url, 'tag'),
-      zipUrl: asset ? releaseUrl(asset.browser_download_url, 'download') : '',
+      pageUrl: releaseUrl(data.html_url, 'tag', version, channel),
+      zipUrl: asset ? releaseUrl(asset.browser_download_url, 'download', version, channel) : '',
     };
   }
 
@@ -132,6 +136,10 @@
     const info = updateInfo || { checkedAt: 0, latest: null, error: '' };
     const current = chrome.runtime.getManifest().version;
     const channel = await releaseChannel();
+    // 網址存在 storage.local，不是這次剛從 GitHub 收的。回給管理頁前再檢查一次，存的資料被改過也不會指到別的網站。
+    const latest = info.latest
+      ? { ...info.latest, pageUrl: releaseUrl(info.latest.pageUrl, 'tag', info.latest.version, channel), zipUrl: releaseUrl(info.latest.zipUrl, 'download', info.latest.version, channel) }
+      : null;
     return {
       auto: !!settings.updateCheck,
       channel,
@@ -140,8 +148,8 @@
       current,
       checkedAt: info.checkedAt || 0,
       error: info.error || '',
-      latest: info.latest || null,
-      available: !!(info.latest && compareVersions(info.latest.version, current) > 0),
+      latest,
+      available: !!(latest && compareVersions(latest.version, current) > 0),
     };
   }
 

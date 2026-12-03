@@ -13,7 +13,8 @@
 
   // 鎖住時背景程式不給任何帳號資料，網頁不自動填、小視窗和管理頁要先通過系統驗證（Windows Hello 之類）或自訂密碼。
   // 鎖定狀態放 storage.session：服務工作者重開還在，瀏覽器關掉就清掉。
-  // 閒置或手動鎖定只擋畫面，加密的保護方式也不清掉記憶體裡的金鑰。解鎖還是要通過系統驗證，自訂密碼加密要打自訂密碼。
+  // 加密的保護方式鎖上時，記憶體裡的金鑰和暫存的帳密都清掉，解鎖要通過系統驗證或打自訂密碼。
+  // 只鎖畫面的舊設定沒有加密，鎖上時只擋畫面。
 
   // screen 只鎖畫面是 1.15.0 以前的設定，硬碟上的密碼沒有加密。舊使用者照常用，但不能新選。
   const LOCK_MODES = ['off', 'screen', 'password', 'hello'];
@@ -43,23 +44,61 @@
   }
 
   async function setLocked(locked) {
+    // 先寫 locked，之後才清暫存和金鑰。這樣清除期間進來的 setPending 看得到鎖著，不會再存。
     await chrome.storage.session.set({ locked: !!locked });
+    const encrypted = isEncryptedMode((await PK.settings.getSettings()).lock.mode);
+    try {
+      if (locked && encrypted) await clearKeyAndPending();
+    } finally {
+      // 清除失敗也要通知。locked 已經寫進去了，開著的頁面要回到驗證畫面，網頁上小管家填的密碼也要清。
+      await notifyLockChanged(!!locked, encrypted);
+    }
+  }
+
+  // 加密的保護方式鎖上時，清掉暫存的帳密和記憶體裡的金鑰
+  async function clearKeyAndPending() {
+    // 刪金鑰最重要，清暫存失敗也要照刪，錯誤留到最後再拋。
+    let failure = null;
+    try {
+      await PK.pending.clearAllPending();
+    } catch (err) {
+      failure = err;
+    }
+    await PK.settings.settingsIdle();
+    // 排在正在寫的帳號資料後面，寫完才刪金鑰，不然寫到一半會解不開。
+    // 排隊期間使用者可能已經解鎖並放回新的金鑰，所以刪之前要再確認還鎖著。
+    // 錯誤要在佇列裡接住，不然帳號資料的寫入佇列會停在失敗，下一次寫入直接收到這個錯誤。
+    await PK.vault.queueAfterWrites(async () => {
+      try {
+        const { locked: stillLocked } = await chrome.storage.session.get('locked');
+        if (stillLocked) await chrome.storage.session.remove('vaultKey');
+      } catch (err) {
+        failure = failure || err;
+      }
+    });
+    if (failure) {
+      console.error('[密碼小管家] 鎖定時刪除金鑰失敗', failure); // i18n-ignore：給開發者看的
+      throw failure;
+    }
+  }
+
+  async function notifyLockChanged(locked, encrypted) {
     PK.badge.refreshActiveBadges();
     // 離開座位時剪貼簿裡不要留著小管家複製的密碼
     if (locked) PK.clipboard.clearClipboardIfOurs().catch((err) => console.warn('[密碼小管家] 鎖定時清除剪貼簿失敗', err)); // i18n-ignore：給開發者看的
     // 管理頁開著的時候鎖定一觸發要立刻回到驗證畫面，所以也通知擴充功能自己的頁面
-    chrome.runtime.sendMessage({ type: 'lockChanged', locked: !!locked }).catch(() => {
+    chrome.runtime.sendMessage({ type: 'lockChanged', locked, encrypted }).catch(() => {
       // 沒有頁面開著就會失敗，不用理
     });
-    if (!locked) {
-      // 開著的分頁要重新自動填，所以廣播一聲
-      const tabs = await chrome.tabs.query({});
-      for (const t of tabs) {
-        if (t.id == null) continue;
-        chrome.tabs.sendMessage(t.id, { type: 'unlocked' }).catch(() => {
-          // 沒有 content.js 的分頁（瀏覽器自己的頁面）會失敗，不用理
-        });
-      }
+    // 解鎖時開著的分頁要重新自動填。加密鎖上時要請分頁清掉頁面裡暫存的帳密。
+    const message = locked ? (encrypted ? { type: 'locked' } : null) : { type: 'unlocked' };
+    if (!message) return;
+    const tabs = await chrome.tabs.query({});
+    for (const t of tabs) {
+      if (t.id == null) continue;
+      chrome.tabs.sendMessage(t.id, message).catch(() => {
+        // 沒有 content.js 的分頁（瀏覽器自己的頁面）會失敗，不用理
+      });
     }
   }
 
@@ -186,10 +225,12 @@
       await chrome.storage.session.remove('vaultKey');
     }
 
-    const next = { ...settings.lock, mode, enabled: mode !== 'off' };
-    if (idleMinutes != null) next.idleMinutes = Math.min(Math.max(parseInt(idleMinutes, 10) || 10, 1), 720);
-    if (onStartup != null) next.onStartup = !!onStartup;
-    await PK.settings.setSettings({ lock: next });
+    await PK.settings.updateSettings((latest) => {
+      const next = { ...latest.lock, mode, enabled: mode !== 'off' };
+      if (idleMinutes != null) next.idleMinutes = Math.min(Math.max(parseInt(idleMinutes, 10) || 10, 1), 720);
+      if (onStartup != null) next.onStartup = !!onStartup;
+      return { lock: next };
+    });
     await chrome.storage.session.set({ locked: false });
     applyIdleInterval();
     PK.badge.refreshActiveBadges();
@@ -223,11 +264,12 @@
   async function migrateLock() {
     const { pin, webauthn } = await chrome.storage.local.get(['pin', 'webauthn']);
     if (pin) await chrome.storage.local.remove('pin');
-    const settings = await PK.settings.getSettings();
-    if (settings.lock.mode === 'screen' && !webauthn) {
-      await PK.settings.setSettings({ lock: { ...settings.lock, enabled: false } });
-      await chrome.storage.session.set({ locked: false });
-    }
+    let disabled = false;
+    await PK.settings.updateSettings((settings) => {
+      disabled = settings.lock.mode === 'screen' && !webauthn;
+      return disabled ? { lock: { ...settings.lock, enabled: false } } : null;
+    });
+    if (disabled) await chrome.storage.session.set({ locked: false });
   }
 
   migrateLock().catch((err) => console.warn('[密碼小管家] 鎖定設定升級失敗', err)); // i18n-ignore：給開發者看的

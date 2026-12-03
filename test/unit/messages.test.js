@@ -207,3 +207,59 @@ test('擴充功能頁面的網址用 getURL 算', () => {
   assert.equal(bg.run('fromExtensionPage')({ url: 'chrome-extension://unittestextensionid.evil.example/' }), false);
   assert.equal(bg.run('fromExtensionPage')(EVIL), false);
 });
+
+test('改設定：管理頁會改的四個欄位照常存', async () => {
+  const bg = loadBackground();
+  await bg.settle();
+  for (const patch of [{ autoFill: false }, { backupReminderDays: 0 }, { backupReminderDays: 365 }, { clipboardClearSeconds: 0 }, { clipboardClearSeconds: 120 }, { healthIgnoreHttp: ['a', 'a', 'b'] }]) {
+    await ok(bg, { type: 'settings.set', patch }, OPTIONS);
+  }
+  const s = await bg.run('getSettings()');
+  assert.equal(s.autoFill, false);
+  assert.deepEqual([...s.healthIgnoreHttp], ['a', 'b']);
+});
+
+test('改設定：改不到工具鎖定，值不對也拒絕', async () => {
+  const bg = loadBackground();
+  await bg.settle();
+  const cases = [
+    [{ lock: { enabled: false, mode: 'off' } }, 'lock'],
+    [{ autoFill: 'no' }, 'autoFill'],
+    [{ backupReminderDays: 366 }, 'backupReminderDays'],
+    [{ backupReminderDays: -1 }, 'backupReminderDays'],
+    [{ backupReminderDays: 1.5 }, 'backupReminderDays'],
+    [{ clipboardClearSeconds: 45 }, 'clipboardClearSeconds'],
+    [{ healthIgnoreHttp: 'a' }, 'healthIgnoreHttp'],
+    [{ healthIgnoreHttp: [1] }, 'healthIgnoreHttp'],
+    [null, 'patch'],
+    [['autoFill'], 'patch'],
+  ];
+  for (const [patch, key] of cases) {
+    const res = await bg.send({ type: 'settings.set', patch }, OPTIONS);
+    assert.equal(res.ok, false, JSON.stringify(patch) + ' 應該被拒絕');
+    assert.equal(res.error, bg.text('bg_setting_not_allowed', key));
+  }
+});
+
+test('改設定：合格和不合格的欄位一起送，整個請求拒絕，合格的也不存', async () => {
+  const bg = loadBackground();
+  await bg.settle();
+  const res = await bg.send({ type: 'settings.set', patch: { autoFill: false, lock: {} } }, OPTIONS);
+  assert.equal(res.ok, false);
+  assert.equal((await bg.run('getSettings()')).autoFill, true);
+});
+
+test('網頁拿到的帳號只有填入要用的五個欄位，小視窗照舊拿整筆', async () => {
+  const bg = loadBackground();
+  await bg.settle();
+  await saveFromOptions(bg, { url: 'https://x.example', username: 'alice', password: 'Test-Only-old', note: '部門共用' });
+  await saveFromOptions(bg, { url: 'https://x.example', username: 'alice', password: 'Test-Only-new', note: '部門共用' });
+  const fromPage = await ok(bg, { type: 'entries.forHost', host: 'x.example' }, page('https://x.example/login'));
+  const FIELDS = ['host', 'id', 'insecure', 'password', 'username'];
+  assert.deepEqual(Object.keys(fromPage.entries[0]).sort(), FIELDS);
+  assert.deepEqual(Object.keys(fromPage.autoFillEntry).sort(), FIELDS);
+  assert.equal(fromPage.entries[0].password, 'Test-Only-new');
+  const fromPopup = await ok(bg, { type: 'entries.forHost', host: 'x.example', url: 'https://x.example/login' }, POPUP);
+  assert.equal(fromPopup.entries[0].note, '部門共用');
+  assert.equal(fromPopup.entries[0].history.length, 1);
+});

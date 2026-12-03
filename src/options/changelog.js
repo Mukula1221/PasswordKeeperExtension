@@ -9,6 +9,33 @@
   const PK = (globalThis.PK ??= {});
   PK.changelog = [
     {
+      version: '1.22.2',
+      date: '2026-12-03',
+      items: {
+        zh_TW: [
+          '選了加密的保護方式時，鎖上會清掉記憶體裡的金鑰和暫存的帳密，管理頁和小視窗會重新載入，網頁上小管家填好的密碼也會清空。要再驗證才看得到密碼。',
+          '瀏覽器的「需要驗證」小視窗：別的網站框進來、在背景發、或用表單 POST 送過來的請求，不再自動回答。',
+          '兩段式登入在共用網域（例如 github.io）上，不會再把一個網站的密碼配到另一個網站。',
+          '同時改兩個設定時，不會再有一個自己變回去。',
+          '其他資安強化：交給網頁的帳號資料減到最少，下載新版前再檢查網址，「改設定」只收管理頁會改的欄位，發布流程釘住 GitHub Actions 的版本。',
+        ],
+        en: [
+          'With encryption on, locking now clears the key and temporarily stored credentials from memory, reloads the manager page and the popup, and clears the passwords the extension filled in on web pages. You have to verify again to see your passwords.',
+          "The browser's own sign-in prompt is no longer answered automatically when the request comes from another website: one that loads the site in a frame, calls it in the background, or sends it a form with POST.",
+          'Two-step logins on shared domains (for example github.io) no longer match the password of one site to another site.',
+          'Changing two settings at the same time no longer makes one of them revert by itself.',
+          'Other security hardening: the account data handed to web pages is reduced to the minimum, the address is checked again before downloading a new version, "change settings" accepts only the fields the manager page changes, and the release workflow pins the GitHub Actions versions.',
+        ],
+        ja: [
+          '暗号化をオンにしている場合、ロックするとメモリ上のキーと一時的に保存したアカウント情報を消去し、管理ページとポップアップを再読み込みし、Web ページで拡張機能が入力したパスワードも消去します。パスワードを見るには、もう一度認証が必要です。',
+          'ブラウザーが表示するログイン画面：別のサイトがフレームに埋め込んだり、バックグラウンドで送ったり、フォームの POST で送ったりしたリクエストには、自動で応答しなくなりました。',
+          '共有ドメイン（例：github.io）での 2 段階ログインで、あるサイトのパスワードが別のサイトに割り当てられることがなくなりました。',
+          '2 つの設定を同時に変更しても、片方が勝手に元に戻ることがなくなりました。',
+          'その他のセキュリティ強化：Web ページに渡すアカウント情報を最小限にし、新しいバージョンをダウンロードする前にもう一度 URL を確認し、「設定の変更」は管理ページが変更する項目だけを受け付け、公開の手順では GitHub Actions のバージョンを固定しました。',
+        ],
+      },
+    },
+    {
       version: '1.22.1',
       date: '2026-12-01',
       items: {

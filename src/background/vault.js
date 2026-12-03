@@ -163,8 +163,7 @@
       await chrome.storage.local.remove(['vault', 'vaultKeyLock', 'keyB64', 'webauthn', 'autoBackupReady']);
       await chrome.storage.session.remove(['vaultKey', 'locked']);
       forgetCachedKey();
-      const settings = await PK.settings.getSettings();
-      await PK.settings.setSettings({ lock: { ...settings.lock, mode: 'off', enabled: false } });
+      await PK.settings.updateSettings((settings) => ({ lock: { ...settings.lock, mode: 'off', enabled: false } }));
     });
     writeQueue = run.catch(() => {
       // 失敗的那次已經往外拋給呼叫者了，這裡只是不要讓佇列卡住。

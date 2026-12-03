@@ -3138,5 +3138,9 @@
   },
   "bg_update_no_download": {
     "message": "The new version has no zip to download. Check the Releases page on GitHub."
+  },
+  "bg_setting_not_allowed": {
+    "message": "This setting cannot be changed from here: $1",
+    "description": "$1 is a setting name. Only shown when a request to change settings was tampered with."
   }
 }

@@ -6,6 +6,7 @@
 importScripts('../shared/platform.js');
 importScripts('../shared/i18n.js');
 importScripts('../shared/domain.js');
+importScripts('../shared/page-entry.js');
 importScripts('crypto.js');
 importScripts('locale.js');
 importScripts('settings.js');

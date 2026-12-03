@@ -97,8 +97,7 @@
     }
     const stats = await PK.entries.importEntries(Array.isArray(body.entries) ? body.entries : []);
     if (Array.isArray(body.neverSave) && body.neverSave.length) {
-      const settings = await PK.settings.getSettings();
-      await PK.settings.setSettings({ neverSave: Array.from(new Set([...settings.neverSave, ...body.neverSave])) });
+      await PK.settings.updateSettings((settings) => ({ neverSave: Array.from(new Set([...settings.neverSave, ...body.neverSave])) }));
     }
     stats.clickRules = await PK.clickRules.importClickRules(Array.isArray(body.clickRules) ? body.clickRules : []);
     PK.badge.refreshActiveBadges();

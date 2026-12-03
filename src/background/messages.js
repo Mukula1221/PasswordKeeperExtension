@@ -20,7 +20,7 @@
     'password.generate': { from: 'any', whenLocked: true },
     // 只記雜湊值、排清除的時間，拿不到任何資料。網頁上的「產生強密碼」複製後也要叫
     'clipboard.copied': { from: 'any', whenLocked: true },
-    // 鎖住時 pending.get 不回暫存的帳密，解鎖後下一頁再問
+    // 只鎖畫面時 pending.get 不回暫存的帳密，解鎖後下一頁再問。加密的保護方式上鎖時暫存會清掉，鎖著也不存。
     'pending.set': { from: 'any', whenLocked: true },
     'pending.get': { from: 'any', whenLocked: true },
     'pending.clear': { from: 'any', whenLocked: true },
@@ -116,6 +116,10 @@
         autoFillEntry = entries.find((e) => e.username === pending.username) || null;
       }
       if (autoFillEntry && autoFillEntry.insecure) autoFillEntry = null;
+      // 網頁只拿填入要用的欄位。小視窗要顯示備註，照舊拿整筆。
+      if (!PK.callers.fromExtensionPage(sender)) {
+        return { entries: entries.map(PK.pageEntry.toPageEntry), autoFillEntry: autoFillEntry && PK.pageEntry.toPageEntry(autoFillEntry), ...flags, locked: false };
+      }
       return { entries, autoFillEntry, ...flags, locked: false };
     },
 
@@ -123,39 +127,42 @@
     async 'autoFill.setSite'({ host, enabled }) {
       host = String(host || '').toLowerCase();
       if (!host) throw new Error(t('bg_site_required'));
-      const settings = await PK.settings.getSettings();
-      const off = settings.noAutoFillHosts.filter((h) => h !== host);
-      if (!enabled) off.push(host);
-      const patch = { noAutoFillHosts: off };
-      if (!enabled) patch.autoSubmitHosts = settings.autoSubmitHosts.filter((h) => h !== host);
-      return PK.settings.setSettings(patch);
+      return PK.settings.updateSettings((settings) => {
+        const off = settings.noAutoFillHosts.filter((h) => h !== host);
+        if (!enabled) off.push(host);
+        const patch = { noAutoFillHosts: off };
+        if (!enabled) patch.autoSubmitHosts = settings.autoSubmitHosts.filter((h) => h !== host);
+        return patch;
+      });
     },
 
     // 管理頁「各網站」表按套用時，一次存好幾個網站。sites：[{ host, autoFill, autoSubmit }]。
     // 跟單一網站的規則一樣：自動填入關掉的網站，自動按登入一律取消。
     async 'autoFill.setSites'({ sites }) {
-      const settings = await PK.settings.getSettings();
-      const off = new Set(settings.noAutoFillHosts);
-      const submit = new Set(settings.autoSubmitHosts);
-      for (const s of sites || []) {
-        const host = String(s.host || '').toLowerCase();
-        if (!host) continue;
-        if (s.autoFill) off.delete(host);
-        else off.add(host);
-        if (s.autoFill && s.autoSubmit) submit.add(host);
-        else submit.delete(host);
-      }
-      return PK.settings.setSettings({ noAutoFillHosts: [...off], autoSubmitHosts: [...submit] });
+      return PK.settings.updateSettings((settings) => {
+        const off = new Set(settings.noAutoFillHosts);
+        const submit = new Set(settings.autoSubmitHosts);
+        for (const s of sites || []) {
+          const host = String(s.host || '').toLowerCase();
+          if (!host) continue;
+          if (s.autoFill) off.delete(host);
+          else off.add(host);
+          if (s.autoFill && s.autoSubmit) submit.add(host);
+          else submit.delete(host);
+        }
+        return { noAutoFillHosts: [...off], autoSubmitHosts: [...submit] };
+      });
     },
 
     async 'autoSubmit.set'({ host, enabled }) {
       host = String(host || '').toLowerCase();
-      const settings = await PK.settings.getSettings();
-      // 自動按登入接在自動填入後面，這個網站的自動填入關著就沒有東西可以按
-      if (enabled && settings.noAutoFillHosts.includes(host)) throw new Error(t('bg_autofill_off_for_site'));
-      const hosts = settings.autoSubmitHosts.filter((h) => h !== host);
-      if (host && enabled) hosts.push(host);
-      return PK.settings.setSettings({ autoSubmitHosts: hosts });
+      return PK.settings.updateSettings((settings) => {
+        // 自動按登入接在自動填入後面，這個網站的自動填入關著就沒有東西可以按
+        if (enabled && settings.noAutoFillHosts.includes(host)) throw new Error(t('bg_autofill_off_for_site'));
+        const hosts = settings.autoSubmitHosts.filter((h) => h !== host);
+        if (host && enabled) hosts.push(host);
+        return { autoSubmitHosts: hosts };
+      });
     },
 
     // content.js 拿這個網站啟用中的規則。小視窗多帶 url，要知道這一頁有幾條。
@@ -278,11 +285,12 @@
 
     // 改閒置分鐘數或「重開就鎖」不用再驗，反正已經是解鎖狀態才改得到
     async 'lock.settings'({ idleMinutes, onStartup }) {
-      const settings = await PK.settings.getSettings();
-      const next = { ...settings.lock };
-      if (idleMinutes != null) next.idleMinutes = Math.min(Math.max(parseInt(idleMinutes, 10) || 10, 1), 720);
-      if (onStartup != null) next.onStartup = !!onStartup;
-      await PK.settings.setSettings({ lock: next });
+      await PK.settings.updateSettings((settings) => {
+        const next = { ...settings.lock };
+        if (idleMinutes != null) next.idleMinutes = Math.min(Math.max(parseInt(idleMinutes, 10) || 10, 1), 720);
+        if (onStartup != null) next.onStartup = !!onStartup;
+        return { lock: next };
+      });
       PK.lock.applyIdleInterval();
       return PK.lock.lockStatus();
     },
@@ -587,7 +595,7 @@
     },
 
     async 'settings.set'({ patch }) {
-      return PK.settings.setSettings(patch || {});
+      return PK.settings.setSettings(allowedSettingsPatch(patch));
     },
 
     // 小視窗和管理頁問有沒有新版。版本號不是秘密，鎖住時也能問。
@@ -618,14 +626,11 @@
     async 'neverSave.add'({ host }, sender) {
       host = String(host || '').toLowerCase();
       if (!PK.callers.fromExtensionPage(sender) && !(await PK.callers.contentSaveSites(sender)).some((s) => s.host === host)) throw PK.callers.siteNotAllowed();
-      const settings = await PK.settings.getSettings();
-      if (host && !settings.neverSave.includes(host)) settings.neverSave.push(host);
-      return PK.settings.setSettings({ neverSave: settings.neverSave });
+      return PK.settings.updateSettings((settings) => ({ neverSave: host && !settings.neverSave.includes(host) ? [...settings.neverSave, host] : settings.neverSave }));
     },
 
     async 'neverSave.remove'({ host }) {
-      const settings = await PK.settings.getSettings();
-      return PK.settings.setSettings({ neverSave: settings.neverSave.filter((h) => h !== host) });
+      return PK.settings.updateSettings((settings) => ({ neverSave: settings.neverSave.filter((h) => h !== host) }));
     },
 
     // 之後存檔只認這裡記下的網站，所以 host、origin 用 content.js 所在的網址算
@@ -651,6 +656,25 @@
     },
 
   };
+
+  // 「改設定」只收管理頁會改的四個欄位。整包照收的話，網頁以外的程式送 { lock: ... } 就能關掉工具鎖定。
+  // 有一個欄位不合格就整個丟錯，不存任何東西。
+  function allowedSettingsPatch(patch) {
+    const reject = (key) => new Error(t('bg_setting_not_allowed', key));
+    if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw reject('patch');
+    const rules = {
+      autoFill: (v) => typeof v === 'boolean',
+      backupReminderDays: (v) => Number.isInteger(v) && v >= 0 && v <= 365,
+      clipboardClearSeconds: (v) => v === 0 || PK.clipboard.CLIPBOARD_CHOICES.includes(v),
+      healthIgnoreHttp: (v) => Array.isArray(v) && v.every((x) => typeof x === 'string'),
+    };
+    const clean = {};
+    for (const [key, value] of Object.entries(patch)) {
+      if (!Object.hasOwn(rules, key) || !rules[key](value)) throw reject(key);
+      clean[key] = key === 'healthIgnoreHttp' ? [...new Set(value)] : value;
+    }
+    return clean;
+  }
 
   async function dispatch(msg, sender) {
     await PK.locale.localeReady();

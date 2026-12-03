@@ -3138,5 +3138,9 @@
   },
   "bg_update_no_download": {
     "message": "새 버전에 다운로드할 zip이 없습니다. GitHub의 Releases 페이지를 확인하세요."
+  },
+  "bg_setting_not_allowed": {
+    "message": "이 설정은 여기서 바꿀 수 없습니다: $1",
+    "description": "$1 is a setting name. Only shown when a request to change settings was tampered with."
   }
 }

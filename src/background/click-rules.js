@@ -79,35 +79,32 @@
     return next;
   }
 
-  // 管理頁改完欄位馬上按別的按鈕時，兩個訊息會同時進來。不排隊的話，後存的會蓋掉先存的。
-  let clickRulesQueue = Promise.resolve();
-
+  // 管理頁改完欄位馬上按別的按鈕時，兩個訊息會同時進來。排在設定的寫入佇列裡，後存的才不會蓋掉先存的。
   function updateClickRules(change) {
-    const run = clickRulesQueue.then(async () => PK.settings.setSettings(change(await PK.settings.getSettings())));
-    clickRulesQueue = run.catch(() => {
-      // 失敗的那次已經往外拋給呼叫者了，這裡只是不要讓佇列卡住。
-    });
-    return run;
+    return PK.settings.updateSettings(change);
   }
 
   // 備份檔裡的規則：同網站、同網址、同按鈕的略過，其他新增。回傳新增幾條。
   async function importClickRules(rows) {
-    const rules = (await PK.settings.getSettings()).clickRules.slice();
     let added = 0;
-    for (const row of rows) {
-      let data;
-      try {
-        data = normalizeClickRule(row);
-      } catch (err) {
-        // 壞掉的規則略過就好，不要讓整份備份匯不進來
-        console.warn('[密碼小管家] 略過備份檔裡壞掉的自動點選規則', err); // i18n-ignore：給開發者看的
-        continue;
+    await PK.settings.updateSettings((settings) => {
+      const rules = settings.clickRules.slice();
+      added = 0;
+      for (const row of rows) {
+        let data;
+        try {
+          data = normalizeClickRule(row);
+        } catch (err) {
+          // 壞掉的規則略過就好，不要讓整份備份匯不進來
+          console.warn('[密碼小管家] 略過備份檔裡壞掉的自動點選規則', err); // i18n-ignore：給開發者看的
+          continue;
+        }
+        if (rules.some((r) => sameClickRule(r, data))) continue;
+        rules.push({ id: crypto.randomUUID(), enabled: row.enabled !== false, createdAt: row.createdAt || Date.now(), ...data });
+        added++;
       }
-      if (rules.some((r) => sameClickRule(r, data))) continue;
-      rules.push({ id: crypto.randomUUID(), enabled: row.enabled !== false, createdAt: row.createdAt || Date.now(), ...data });
-      added++;
-    }
-    if (added) await PK.settings.setSettings({ clickRules: rules });
+      return added ? { clickRules: rules } : null;
+    });
     return added;
   }
 

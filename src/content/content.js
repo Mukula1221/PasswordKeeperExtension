@@ -15,7 +15,7 @@
   const { browserLocale, chosenLocale, t, uiLocale, useLocale } = PK.i18n;
   const { baseDomain, rulePathMatches } = PK.domain;
   const { el, hiddenFromUser, logoMark, refreshShadowStyle, setTheme, toast, ui } = PK.contentUi;
-  const { attrText, canFill, detectGroups, isTextInput, isUsable, isVisible, seenByUser, setValue, usableInputs } = PK.contentFields;
+  const { attrText, canFill, clearFilledPasswords, detectGroups, isTextInput, isUsable, isVisible, seenByUser, setValue, usableInputs } = PK.contentFields;
   const { CLICKABLE, clickableOf, elementText, findClickTarget, fireClick, selectorFor } = PK.clickTarget;
 
   const HOST = location.hostname.toLowerCase();
@@ -1322,6 +1322,16 @@
       groups = detectGroups();
       autofill(groups).catch((err) => console.warn(TAG, err));
       armPageClicks().catch((err) => console.warn(TAG, err));
+      sendResponse({ ok: true });
+      return false;
+    }
+    // 加密的保護方式鎖上時背景程式會廣播，丟掉這一頁拿到的帳密，清掉小管家填的密碼。
+    // 廣播沒指定 frame，每個 frame 都會收到，各清各的。
+    if (msg && msg.type === 'locked') {
+      cache = null;
+      closeDropdown();
+      closeBanner();
+      clearFilledPasswords();
       sendResponse({ ok: true });
       return false;
     }
