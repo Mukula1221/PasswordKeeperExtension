@@ -15,7 +15,7 @@
   const { browserLocale, chosenLocale, t, uiLocale, useLocale } = PK.i18n;
   const { baseDomain, rulePathMatches } = PK.domain;
   const { el, hiddenFromUser, logoMark, refreshShadowStyle, setTheme, toast, ui } = PK.contentUi;
-  const { attrText, canFill, clearFilledPasswords, detectGroups, isTextInput, isUsable, isVisible, seenByUser, setValue, usableInputs } = PK.contentFields;
+  const { attrText, canFill, clearFilledPasswords, detectGroups, isPasswordField, isTextInput, isUsable, isVisible, notePassword, seenByUser, setValue, typeChanged, usableInputs } = PK.contentFields;
   const { CLICKABLE, clickableOf, elementText, findClickTarget, fireClick, selectorFor } = PK.clickTarget;
 
   const HOST = location.hostname.toLowerCase();
@@ -630,7 +630,7 @@
   }
 
   function showFieldIcon(field) {
-    if (field.type === 'password') return;
+    if (isPasswordField(field)) return;
     hideFieldIcon();
     const icon = logoMark('field-icon');
     ui().appendChild(icon);
@@ -826,11 +826,15 @@
     }, KEEP_AWAKE_MS);
   }
 
-  for (const name of ['input', 'keydown', 'focusin', 'pointermove', 'pointerdown']) {
+  // 網頁常在這三種動作之後清空或換掉密碼欄，要先記下裡面有沒有字，見 fields.js 的 notePassword()
+  const NOTE_BEFORE = ['input', 'keydown', 'pointerdown'];
+
+  for (const name of [...NOTE_BEFORE, 'focusin', 'pointermove']) {
     document.addEventListener(
       name,
       (e) => {
         if (!e.isTrusted || groups.length === 0) return;
+        if (NOTE_BEFORE.includes(name)) for (const g of groups) g.passList.forEach(notePassword);
         if (name === 'input' && groupForField(e.target)) keepAwakeWhileTyping();
         if (Date.now() - lastWakeAt >= WAKE_GAP_MS) wakeBackground();
       },
@@ -904,6 +908,8 @@
     const pageRules = (await getClickRules()).filter((r) => rulePathMatches(r.path, location.href));
     for (const g of targets) {
       if (g.kind === 'signup') continue;
+      // 切成明碼的密碼欄不自動填，存著的密碼不能自己顯示在畫面上。使用者從清單選的照樣填
+      if (g.pass && g.pass.type !== 'password') continue;
       // 只有帳號欄的頁面，要網站明確標了 autocomplete="username" 才自動填，不然電子報的 email 欄也會被填
       if (g.kind === 'useronly' && !g.strong) continue;
       const keyField = g.pass || g.user;
@@ -1066,7 +1072,7 @@
   // 表單裡還有空欄位（多半是驗證碼），帳密填好也送不過，點了只會多錯一次
   function hasEmptyField(g) {
     return usableInputs(g.container).some(
-      (x) => (isTextInput(x) || x.type === 'password') && isUsable(x) && !x.value && !/search|query|keyword/i.test(attrText(x))
+      (x) => (isTextInput(x) || isPasswordField(x)) && isUsable(x) && !x.value && !/search|query|keyword/i.test(attrText(x))
     );
   }
 
@@ -1363,7 +1369,10 @@
     }, 400);
   }
 
-  new MutationObserver(scheduleScan).observe(document.documentElement, {
+  new MutationObserver((records) => {
+    for (const r of records) if (r.attributeName === 'type') typeChanged(r.target);
+    scheduleScan();
+  }).observe(document.documentElement, {
     childList: true,
     subtree: true,
     attributes: true,

@@ -4658,6 +4658,52 @@ test('儲存提示：瀏覽器預先載入的下一頁，打開後照樣跳', as
   await closePage(next);
 });
 
+// ---- 1.22.3：按過「顯示密碼」的欄位照樣算密碼欄 ----
+
+// 欄位已經有字時接著打。點的位置不一定在最後面，要把游標移到最後再打
+async function typeAtEnd(page, selector, text) {
+  await page.click(selector);
+  await page.press('End', 'End', 35);
+  await page.send('Input.insertText', { text });
+}
+
+// 背景程式現在暫存的那一筆登入（任何分頁），沒有就是 null
+const pendingNow = () =>
+  w.eval(`chrome.storage.session.get(null).then((all) => {
+    const list = Object.keys(all).filter((k) => k.startsWith('pending:')).map((k) => all[k]);
+    return list.length === 1 ? { username: list[0].username, password: list[0].password } : null;
+  })`);
+
+test('儲存提示：打到一半按「顯示密碼」，補打完再登入，記到完整的密碼', async () => {
+  const page = await open();
+  await page.goto(ORIGIN + '/press-login?kind=eyeButton', 500);
+  await typeInto(page, '#u', 'alice');
+  await typeInto(page, '#p', 'Test-');
+  await page.click('#eye');
+  await sleep(700);
+  await typeAtEnd(page, '#p', 'Only-1');
+  await sleep(1600);
+  await page.click('#go');
+  check(await promptShown(page), '按過「顯示密碼」再登入，應該跳儲存提示');
+  const got = await pendingNow();
+  check(got && got.username === 'alice' && got.password === 'Test-Only-1', '背景程式要記到完整的帳密：' + JSON.stringify(got));
+  await closePage(page);
+});
+
+test('儲存提示：按 span 做的「顯示」再登入，照樣跳', async () => {
+  const page = await open();
+  await page.goto(ORIGIN + '/press-login?kind=eyeSpan', 500);
+  await typeInto(page, '#u', 'alice');
+  await typeInto(page, '#p', 'Test-Only-1');
+  await page.click('#eye');
+  await sleep(700);
+  await page.click('#go');
+  check(await promptShown(page), '按過 span 做的「顯示」再登入，應該跳儲存提示');
+  const got = await pendingNow();
+  check(got && got.username === 'alice' && got.password === 'Test-Only-1', '背景程式要記到完整的帳密：' + JSON.stringify(got));
+  await closePage(page);
+});
+
 // ---- 1.22.3：登入後跳到別的網址時的儲存提示 ----
 
 // 儲存橫條裡的輸入框，依序是帳號、密碼（沒有密碼欄時只有帳號）
@@ -4776,6 +4822,21 @@ test('儲存提示：把密碼欄清空再按「儲存」，不會存，焦點�
     return list.length ? list : null;
   }, 4000);
   check(saved && saved.length === 1 && saved[0].password === 'Test-Only-2', '打了密碼再按「儲存」要存進去：' + JSON.stringify(saved));
+  await closePage(page);
+});
+
+test('自動填入：切成明碼的密碼欄不會被當成帳號欄', async () => {
+  await seedEntry('right');
+  await noAutoFill();
+  const page = await open();
+  await page.goto(ORIGIN + '/press-login?kind=eyeButton', 500);
+  await page.click('#eye');
+  await sleep(700);
+  await openAccountList(page);
+  await page.clickShadow('test-user@example.test', 'DIV');
+  await sleep(300);
+  const v = await fieldValues(page);
+  check(v.u === 'test-user@example.test' && v.p === 'right', '帳號要填進 #u、密碼填進 #p，不能填反：' + JSON.stringify(v));
   await closePage(page);
 });
 
@@ -5369,6 +5430,25 @@ const ROUTES = {
   },
   '/jump-api': () => ({ headers: { 'Content-Type': 'application/json' }, body: '{}' }),
   '/jump-home': () => '<!doctype html><meta charset="utf-8"><title>jump home</title><link rel="icon" href="data:,"><h1>home</h1>',
+  // 有「顯示密碼」的登入頁，送出到 /press-home。?kind=：eyeButton 用 button 切換，eyeSpan 用 span 切換。
+  // 新增一種就在 kinds 加一筆：form 是表單裡多出來的內容，script 是頁面的程式
+  '/press-login': (url) => {
+    const toggle = 'document.getElementById("eye").onclick = () => { const p = document.getElementById("p"); p.type = p.type === "password" ? "text" : "password"; };';
+    const kinds = {
+      eyeButton: { form: '<button type="button" id="eye">顯示密碼</button>', script: toggle },
+      eyeSpan: { form: '<span id="eye" style="cursor:pointer">顯示</span>', script: toggle },
+    };
+    const kind = kinds[url.searchParams.get('kind')];
+    return (
+      '<!doctype html><meta charset="utf-8"><title>press login</title><link rel="icon" href="data:,">' +
+      '<form method="post" action="/press-home"><input id="u" name="username" autocomplete="username"><input id="p" name="password" type="password" autocomplete="current-password">' +
+      kind.form +
+      '<button id="go">登入</button></form><script>' +
+      kind.script +
+      '</script>'
+    );
+  },
+  '/press-home': () => '<!doctype html><meta charset="utf-8"><title>press home</title><link rel="icon" href="data:,"><h1>home</h1>',
   // 別的網站（用 localhost 開，主機名稱跟 127.0.0.1 不同）去碰要帳密的假設備：iframe、自動送出的 POST 表單、fetch
   '/x-iframe': () => '<!doctype html><meta charset="utf-8"><title>x iframe</title><iframe src="http://127.0.0.1:' + AUTH_PORT + '/iframe/auth"></iframe>',
   '/x-post': () => '<!doctype html><meta charset="utf-8"><title>x post</title><form method="post" action="http://127.0.0.1:' + AUTH_PORT + '/post/auth"><input name="a" value="1"></form><script>document.forms[0].submit();</script>',
