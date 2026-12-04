@@ -69,6 +69,15 @@ function within(promise, ms) {
   return Promise.race([promise, sleep(ms).then(() => Promise.reject(new Error('等了 ' + ms + ' 毫秒沒有回應')))]);
 }
 
+// 在 GitHub Actions 上，印成 ::error 讓沒過的案例列在那一次執行的摘要頁。
+// 換行和 % 不換掉，訊息會在第一行就被切斷。標題的 : 和 , 是欄位分隔字元，也要換掉。
+function reportFailure(name, message) {
+  if (process.env.GITHUB_ACTIONS !== 'true') return;
+  const escapeData = (s) => String(s).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+  const escapeTitle = (s) => escapeData(s).replace(/:/g, '%3A').replace(/,/g, '%2C');
+  console.log('::error title=' + escapeTitle(name) + '::' + escapeData(message));
+}
+
 // 瀏覽器設定檔刪不掉不算測試沒過（Windows 上防毒或索引程式偶爾還抓著檔案），印個警告，下次開跑時會清
 async function removeProfile(dir) {
   try {
@@ -494,4 +503,4 @@ async function attachWorker(cdp, sw) {
   };
 }
 
-module.exports = { findBrowser, copyExtension, startServer, launch, findServiceWorker, openPage, attachPage, attachFrame, attachWorker, sleep, until, within, removeProfile, cleanOldProfiles, openPages, WAIT_FACTOR, WORK };
+module.exports = { findBrowser, copyExtension, startServer, launch, findServiceWorker, openPage, attachPage, attachFrame, attachWorker, sleep, until, within, reportFailure, removeProfile, cleanOldProfiles, openPages, WAIT_FACTOR, WORK };

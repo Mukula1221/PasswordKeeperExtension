@@ -7,7 +7,7 @@ const path = require('path');
 const http = require('http');
 const fs = require('fs');
 const { createHash, generateKeyPairSync, randomBytes } = require('crypto');
-const { findBrowser, copyExtension, startServer, launch, findServiceWorker, openPage, attachPage, attachFrame, attachWorker, sleep, until, within, openPages, WAIT_FACTOR, WORK } = require('./lib');
+const { findBrowser, copyExtension, startServer, launch, findServiceWorker, openPage, attachPage, attachFrame, attachWorker, sleep, until, within, reportFailure, openPages, WAIT_FACTOR, WORK } = require('./lib');
 
 const PORT = 8770;
 const ORIGIN = 'http://127.0.0.1:' + PORT;
@@ -86,8 +86,11 @@ const resetData = async () => {
     // 先擋掉新來的訊息，再等在跑的跑完。
     globalThis.__pkRefuse = true;
     const giveUp = Date.now() + 5000;
-    while (globalThis.__pkInflight > 0 && Date.now() < giveUp) await new Promise((r) => setTimeout(r, 50));
-    const unfinished = globalThis.__pkInflight;
+    // 背景程式被瀏覽器重開過的話，countHandlers 設的 __pkRunning 不見了，當作沒有在跑的，不要丟 TypeError 讓整輪測試停掉
+    const running = () => (globalThis.__pkRunning ? [...globalThis.__pkRunning.values()] : []);
+    while (running().length > 0 && Date.now() < giveUp) await new Promise((r) => setTimeout(r, 50));
+    // 放棄等待時要看得出是哪幾個處理沒跑完、跑了多久，電腦忙到背景程式搶不到 CPU 時靠這個查
+    const unfinished = running().map((h) => h.name + ' ' + (Date.now() - h.start) + ' 毫秒');
     // 前一個案例排著的寫入要先做完。清完之後才寫進去的話，下一個案例會解不開密碼資料。
     await queueAfterWrites(() => {});
     await settingsIdle();
@@ -98,26 +101,31 @@ const resetData = async () => {
     forgetCachedKey();
     return unfinished;
   })()`);
-  if (unfinished > 0) console.log('  背景程式還有 ' + unfinished + ' 個訊息處理沒跑完，等了 5 秒，不等了');
+  if (unfinished.length > 0) {
+    console.log('  背景程式還有 ' + unfinished.length + ' 個訊息處理沒跑完，等了 5 秒，不等了');
+    for (const line of unfinished) console.log('    ' + line);
+  }
 };
 
 // 接上背景程式之後換掉閒置通知。電腦閒置時背景程式會自己把工具鎖上，跑到一半的案例就讀不到帳號。
 // 沒有別的地方用到 handleIdleState，換成什麼都不做。
 const quietIdle = (worker) => worker.eval('(PK.lock.handleIdleState = async () => {}, true)');
 
-// 幫每個訊息處理函式記下還有幾個在跑，reset() 要等到歸零才清資料。reset() 進行中新來的訊息直接拒絕。
-// 訊息的處理和測試直接呼叫 handlers['…'] 都會經過這裡。this、參數、回傳值、丟出的錯誤跟原本一樣，失敗也會減回去。
+// 幫每個訊息處理函式記下還有哪幾個在跑（名稱和開始時間），reset() 要等到沒有了才清資料。reset() 進行中新來的訊息直接拒絕。
+// 訊息的處理和測試直接呼叫 handlers['…'] 都會經過這裡。this、參數、回傳值、丟出的錯誤跟原本一樣，失敗也會登記完成。
 const countHandlers = (worker) =>
   worker.eval(`(() => {
     const table = PK.messages.handlers;
-    globalThis.__pkInflight = 0;
+    globalThis.__pkRunning = new Map();
+    let serial = 0;
     for (const name of Object.keys(table)) {
       const original = table[name];
       table[name] = function (...args) {
         // 純 Error：訊息處理的外層只把錯誤回給網頁，不會印出來
         if (globalThis.__pkRefuse) return Promise.reject(new Error('測試正在清資料'));
-        globalThis.__pkInflight++;
-        const done = () => { globalThis.__pkInflight--; };
+        const id = ++serial;
+        globalThis.__pkRunning.set(id, { name, start: Date.now() });
+        const done = () => { globalThis.__pkRunning.delete(id); };
         let result;
         try {
           result = original.apply(this, args);
@@ -7120,6 +7128,19 @@ ${url.searchParams.has('shift') ? '<div class="item" onclick="hit(this)">A0</div
 <form><input id="p1" name="password" type="password" autocomplete="new-password"><input id="p2" name="confirm" type="password" autocomplete="new-password"><button>註冊</button></form>`,
 };
 
+// 平常幾秒就好。電腦忙、或第一次開瀏覽器時，30 秒不夠，整套測試會一個案例都沒跑就停掉。
+// connectBackground() 裡面兩段等待加起來不能超過這個數字，錯誤訊息才說得出卡在哪一步
+const BACKGROUND_WAIT = 90000;
+
+async function connectBackground() {
+  const sw = await findServiceWorker(b.cdp, 30000);
+  if (!sw) throw new Error('擴充功能沒裝起來，找不到背景程式');
+  extId = sw.url.split('/')[2];
+  w = await attachWorker(b.cdp, sw);
+  const ready = await until(() => within(w.eval("typeof handlers === 'object' && typeof chrome === 'object'"), 3000), 20000);
+  if (!ready) throw new Error('背景程式載入後一直沒有 handlers');
+}
+
 (async () => {
   browserPath = findBrowser(process.argv[2] || 'edge');
   const only = process.argv[3] || '';
@@ -7132,11 +7153,13 @@ ${url.searchParams.has('shift') ? '<div class="item" onclick="hit(this)">A0</div
   const srv = await startServer(PORT, ROUTES);
   hits = srv.hits;
   b = await launch(browserPath, extDir);
-  const sw = await findServiceWorker(b.cdp);
-  if (!sw) throw new Error('擴充功能沒裝起來');
-  extId = sw.url.split('/')[2];
-  w = await attachWorker(b.cdp, sw);
-  await until(() => w.eval("typeof handlers === 'object' && typeof chrome === 'object'"), 10000);
+  // 背景程式有語法錯誤之類的問題載不起來時，不能一直卡著什麼都不印，在 GitHub 上只會看到 45 分鐘後逾時
+  try {
+    await within(connectBackground(), BACKGROUND_WAIT);
+  } catch (err) {
+    const logs = w ? w.console.map((line) => '\n  背景程式 ' + line.split('\n')[0]).join('') : '';
+    throw new Error('開跑後 ' + BACKGROUND_WAIT / 1000 + ' 秒內背景程式沒準備好：' + err.message + logs);
+  }
   await quietIdle(w);
   await countHandlers(w);
   console.log('版本', await w.eval('chrome.runtime.getManifest().version'), path.basename(browserPath));
@@ -7154,6 +7177,7 @@ ${url.searchParams.has('shift') ? '<div class="item" onclick="hit(this)">A0</div
     } catch (err) {
       results.push({ name: c.name, ok: false, err: err.message });
       console.log('FAIL', c.name, '=>', err.message);
+      reportFailure(c.name, err.message);
       await dumpPages([...openPages], index + 1);
     }
     for (const line of w.console) console.log('  背景程式', line.split('\n')[0]);
@@ -7171,6 +7195,7 @@ ${url.searchParams.has('shift') ? '<div class="item" onclick="hit(this)">A0</div
   process.exit(failed.length ? 1 : 0);
 })().catch(async (err) => {
   console.error('跑不起來：', err);
+  reportFailure('跑不起來', String(err && err.message ? err.message : err));
   if (b) await b.close();
   process.exit(2);
 });

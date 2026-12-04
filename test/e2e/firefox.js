@@ -6,7 +6,7 @@
 const fs = require('fs');
 const http = require('http');
 const path = require('path');
-const { findBrowser, startServer, sleep, until, within, WORK } = require('./lib');
+const { findBrowser, startServer, sleep, until, within, reportFailure, WORK } = require('./lib');
 const { launchFirefox, openTab } = require('./bidi');
 const PACKAGE_FILES = require('../../tools/files');
 const { targetManifest, build } = require('../../tools/build');
@@ -442,6 +442,7 @@ async function runSuite(firefoxPath, extDir, { prefs: extraPrefs = {}, files = {
       } catch (err) {
         failed++;
         console.log('FAIL ' + c.name + '：' + err.message);
+        reportFailure(c.name, err.message);
         await within(options.screenshot(path.join(SHOTS, 'fail-' + caseNo + '.png')), 5000).catch((e) => console.log('  存不了截圖：' + e.message));
       }
     }
@@ -457,6 +458,7 @@ async function runSuite(firefoxPath, extDir, { prefs: extraPrefs = {}, files = {
     firefoxPath = findBrowser(process.argv[2] || 'firefox');
   } catch (err) {
     console.error(err.message);
+    reportFailure('跑不起來', err.message);
     process.exit(2);
   }
   const { server } = await startServer(PORT, ROUTES);
@@ -487,6 +489,7 @@ async function runSuite(firefoxPath, extDir, { prefs: extraPrefs = {}, files = {
     );
   } catch (err) {
     console.error('跑不起來：' + err.message);
+    reportFailure('跑不起來', err.message);
     failed = -1;
   } finally {
     server.close();
@@ -495,4 +498,8 @@ async function runSuite(firefoxPath, extDir, { prefs: extraPrefs = {}, files = {
   console.log('結果：' + (total - failed) + ' 過、' + failed + ' 沒過，共 ' + total);
   console.log('截圖在 ' + SHOTS);
   process.exit(failed ? 1 : 0);
-})();
+})().catch((err) => {
+  console.error('跑不起來：', err);
+  reportFailure('跑不起來', String(err && err.message ? err.message : err));
+  process.exit(2);
+});

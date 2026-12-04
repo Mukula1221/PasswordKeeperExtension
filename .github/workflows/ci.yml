@@ -6,10 +6,14 @@ on:
     branches: ['**']
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   check:
     name: 檢查和打包
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -19,8 +23,9 @@ jobs:
           check-latest: true
       - name: 檢查
         run: node tools/check.js
+      # 單一測試 60 秒沒跑完就算沒過，不然程式裡的佇列互相等的話，整個工作會停住不報錯
       - name: 單元測試
-        run: node --test test/unit/*.test.js
+        run: node --test --test-timeout=60000 test/unit/*.test.js
       - name: 打包 GitHub 版、Chromium 商店版、Firefox 版
         run: node tools/build.js all
       # 打包檔放在這次執行頁面最下面的 Artifacts，名稱就是 zip 的檔名。
