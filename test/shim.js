@@ -83,7 +83,7 @@
   document.write('<script src="../src/shared/platform.js"><\/script>');
   document.write('<script src="../src/shared/i18n.js"><\/script>');
   document.write('<script src="../src/shared/domain.js"><\/script>');
-  for (const f of ['ui.js', 'fields.js', 'click-target.js']) document.write('<script src="../src/content/' + f + '"><\/script>');
+  for (const f of ['ui.js', 'fields.js', 'click-target.js', 'login-press.js', 'typed-login.js']) document.write('<script src="../src/content/' + f + '"><\/script>');
   // background.js 用 importScripts 依序載入背景程式的各檔。測試頁用 document.write 插 script，
   // 會排在 background.js 後面、依序執行，跟 importScripts 一樣是一個跑完才換下一個。路徑從 src/background 算。
   window.importScripts = (...files) => {

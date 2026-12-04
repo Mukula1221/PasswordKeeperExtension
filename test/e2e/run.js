@@ -7,7 +7,7 @@ const path = require('path');
 const http = require('http');
 const fs = require('fs');
 const { createHash, generateKeyPairSync, randomBytes } = require('crypto');
-const { findBrowser, copyExtension, startServer, launch, findServiceWorker, openPage, attachPage, attachFrame, attachWorker, sleep, until, within, openPages, WORK } = require('./lib');
+const { findBrowser, copyExtension, startServer, launch, findServiceWorker, openPage, attachPage, attachFrame, attachWorker, sleep, until, within, openPages, WAIT_FACTOR, WORK } = require('./lib');
 
 const PORT = 8770;
 const ORIGIN = 'http://127.0.0.1:' + PORT;
@@ -137,8 +137,8 @@ const countHandlers = (worker) =>
 // 假裝是網頁裡的 content.js 時，sender 要帶那一頁的 url，跟真的瀏覽器一樣。
 const fromOptions = `{ url: extensionOrigin() + '/src/options/options.html' }`;
 
-const seedEntry = (password = 'right', host = '127.0.0.1') =>
-  w.eval(`handlers['entries.save']({ entry: { host: ${JSON.stringify(host)}, origin: ${JSON.stringify('http://' + host + ':' + PORT)}, username: 'test-user@example.test', password: ${JSON.stringify(password)} } }, ${fromOptions}).then(() => true)`);
+const seedEntry = (password = 'right', host = '127.0.0.1', username = 'test-user@example.test') =>
+  w.eval(`handlers['entries.save']({ entry: { host: ${JSON.stringify(host)}, origin: ${JSON.stringify('http://' + host + ':' + PORT)}, username: ${JSON.stringify(username)}, password: ${JSON.stringify(password)} } }, ${fromOptions}).then(() => true)`);
 
 const seedRules = (rules) =>
   w.eval(`(async () => {
@@ -4763,21 +4763,11 @@ test('儲存提示：框在網頁裡的別的網站問不到剛登入的帳密',
 test('儲存提示：同網站 iframe 裡登入，最上層換頁後照常跳，密碼改得了', async () => {
   const page = await open();
   await page.goto(ORIGIN + '/wrap?src=' + encodeURIComponent('/jump-login?kind=top'), 1000);
-  // 同網站的 iframe 跟外框頁在同一個行程，CDP 沒有另外的分頁可接，點的位置要加上 iframe 在外框頁的位移
-  const clickInFrame = async (selector) => {
-    const r = await page.eval(`(() => {
-      const f = document.getElementById('f');
-      const o = f.getBoundingClientRect();
-      const e = f.contentDocument.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
-      return { x: o.left + f.clientLeft + e.left + e.width / 2, y: o.top + f.clientTop + e.top + e.height / 2 };
-    })()`);
-    await page.clickAt(r.x, r.y);
-  };
-  await clickInFrame('#u');
+  await clickFrameElement(page, '#u');
   await page.send('Input.insertText', { text: 'alice' });
-  await clickInFrame('#p');
+  await clickFrameElement(page, '#p');
   await page.send('Input.insertText', { text: 'Test-Only-1' });
-  await clickInFrame('#go');
+  await clickFrameElement(page, '#go');
   check(await promptShown(page), '同網站 iframe 裡登入、最上層換頁後，應該跳儲存提示');
   await sleep(700);
   await page.clickShadow('修改內容');
@@ -4840,6 +4830,1045 @@ test('自動填入：切成明碼的密碼欄不會被當成帳號欄', async ()
   await closePage(page);
 });
 
+test('自動填入：切到「簡訊登入」時，密碼不會填進驗證碼欄', async () => {
+  await seedEntry('right');
+  const page = await open();
+  await page.goto(ORIGIN + '/press-login?kind=smsInPlace', 500);
+  const pass = () => page.eval(`(({ type, value }) => ({ type, value }))(document.querySelector('.pass'))`);
+  check(await until(async () => (await pass()).value === 'right'), '密碼要先自動填好');
+  await page.click('#tab');
+  check((await pass()).type === 'text', '密碼欄應該換成驗證碼欄');
+  await sleep(2500);
+  check((await pass()).value === '', '驗證碼欄不能填密碼：' + JSON.stringify(await pass()));
+  await closePage(page);
+});
+
+test('自動填入：切成明碼的密碼欄不自動填，切回去才填', async () => {
+  await seedEntry('right');
+  await noAutoFill();
+  const page = await open();
+  await page.goto(ORIGIN + '/press-login?kind=eyeButton', 500);
+  // 打開自動填入，再送解鎖的通知，網頁收到會重新填一次
+  const fillAgain = () => w.eval(`(async () => {
+    await setSettings({ autoFill: true });
+    const [tab] = await chrome.tabs.query({ url: ${JSON.stringify(ORIGIN + '/press-login*')} });
+    return (await chrome.tabs.sendMessage(tab.id, { type: 'unlocked' })).ok;
+  })()`);
+  await page.click('#eye');
+  check(await fillAgain(), '網頁要收到解鎖的通知');
+  await sleep(1500);
+  const shown = await fieldValues(page);
+  check(shown.u === '' && shown.p === '', '存著的密碼不能自己顯示在畫面上：' + JSON.stringify(shown));
+  await page.click('#eye');
+  await fillAgain();
+  check(await until(async () => (await fieldValues(page)).p === 'right'), '切回去之後要照常自動填');
+  await closePage(page);
+});
+
+// ---- 1.22.3：分得出按的是登入、離開還是不理，記使用者打的密碼 ----
+
+const ALICE = { username: 'alice', password: 'Test-Only-1' };
+
+async function typeLogin(page, password = ALICE.password, username = ALICE.username) {
+  await typeInto(page, '#u', username);
+  await typeInto(page, '#p', password);
+}
+
+const typeThenClick = (selector) => async (page) => {
+  await typeLogin(page);
+  await page.click(selector);
+};
+
+const typeThenEnter = async (page) => {
+  await typeLogin(page);
+  await page.press('Enter', 'Enter', 13, '\r');
+};
+
+// 密碼的最後三個字用網頁上的小鍵盤按，按完馬上按 selector。小鍵盤改的值沒有真人的 input 事件
+const typeByKeypad = (selector) => async (page) => {
+  await typeLogin(page, 'Test-Only-');
+  for (const key of ['#k1', '#k2', '#k3', selector]) if (key) await page.click(key);
+};
+
+// 表單送到同一個路徑的網站。等送出後的那一頁載好才往下
+async function waitSamePath(page) {
+  check(await until(async () => (await page.url()).includes('try=1')), '送出後應該還在同一個路徑');
+  await page.waitReady();
+}
+
+// 登入，網頁在原地顯示密碼錯誤，表單還在
+async function failInPlace(page, password, username) {
+  await typeLogin(page, password, username);
+  await page.click('#go');
+  await sleep(1500);
+  check(await until(() => page.eval('!document.getElementById("err").hidden')), '應該顯示密碼錯誤');
+}
+
+// 整欄選起來重打
+async function retypeInto(page, selector, text) {
+  await page.click(selector);
+  await page.eval(`document.querySelector(${JSON.stringify(selector)}).select()`);
+  await page.send('Input.insertText', { text });
+}
+
+// 驗證碼打錯，網站在原地退回，只改驗證碼再按一次
+async function retryCaptcha(page) {
+  await typeInto(page, '#cap', 'xxxx');
+  await failInPlace(page);
+  await retypeInto(page, '#cap', '7788');
+  await page.click('#go');
+}
+
+// 設新密碼的表單，新密碼打兩次再按送出
+async function typeNewPassword(page) {
+  await typeInto(page, '#p', 'Test-Only-1');
+  await typeInto(page, '#p2', 'Test-Only-1');
+  await page.click('#go');
+}
+
+// 只有密碼欄的表單，打好按送出
+async function typePasswordOnly(page) {
+  await typeInto(page, '#p', 'Test-Only-1');
+  await page.click('#go');
+}
+
+// 先打了字，按網站的「產生密碼」，隔 1.5 秒再按送出
+async function generateThenSubmit(page) {
+  await typeInto(page, '#p', 'abc');
+  await page.click('#make');
+  check(await until(() => page.eval('document.getElementById("p").value === "Test-Only-made-1"')), '網站應該產生密碼');
+  await sleep(1500);
+  await page.click('#go');
+}
+
+// 先打 typed，網站的「產生密碼」按 times 次，再按註冊
+const generateThenSignUp = (times, typed) => async (page) => {
+  await typeInto(page, '#u', 'alice');
+  if (typed) await typeInto(page, '#p', typed);
+  for (let i = 1; i <= times; i++) {
+    await page.click('#make');
+    check(await until(() => page.eval('document.getElementById("p").value === "Test-Only-made-' + i + '"')), '網站應該產生第 ' + i + ' 次的密碼');
+    // 隔 1 秒以上才是另一次，太快會當成同一次
+    await sleep(1200);
+  }
+  await page.click('#go');
+};
+
+async function signUp(page) {
+  await typeLogin(page);
+  await typeInto(page, '#p2', ALICE.password);
+  await page.click('#go');
+}
+
+// submit 填好註冊表單送出，成功後網頁原地多一行訊息，再點選單離開
+const leaveAfterSignUp = (submit) => async (page) => {
+  await submit(page);
+  check(await until(() => page.eval('!document.getElementById("ok").hidden')), '應該註冊成功');
+  await page.click('#menu');
+};
+
+async function changePassword(page) {
+  await typeInto(page, '#p0', 'Test-Only-old');
+  await typeInto(page, '#p', 'Test-Only-1');
+  await typeInto(page, '#p2', 'Test-Only-1');
+  await page.click('#go');
+  await sleep(1200);
+  check(await until(() => page.eval('!document.getElementById("ok").hidden')), '應該已經變更密碼');
+  await page.click('#menu');
+}
+
+// 等網頁開的新分頁出現，再關掉
+async function closeNewTab(urlEnd) {
+  const tab = await until(async () => (await b.cdp.send('Target.getTargets')).targetInfos.find((t) => t.type === 'page' && t.url.endsWith(urlEnd)));
+  check(tab, '連結應該開在新分頁');
+  await b.cdp.send('Target.closeTarget', { targetId: tab.targetId });
+}
+
+// 有些測試頁停在「網站還在處理」，等這個訊號才往下。電腦再慢，測試也來得及先點別的東西
+const siteGoesOn = (page) => page.eval('__goOn()');
+
+// 同網站的 iframe 在同一個行程裡，從外層算出元素的位置再點
+async function clickFrameElement(page, selector) {
+  const c = await page.eval(`(() => {
+    const frame = document.getElementById('f');
+    const o = frame.getBoundingClientRect();
+    const r = frame.contentDocument.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
+    return { x: o.left + frame.clientLeft + r.left + r.width / 2, y: o.top + frame.clientTop + r.top + r.height / 2 };
+  })()`);
+  await page.clickAt(c.x, c.y);
+}
+
+// 帳號存好，而且開了「這個網站自動填完就按登入」
+async function autoSubmitOn() {
+  await seedEntry('right');
+  await w.eval("handlers['autoSubmit.set']({ host: '127.0.0.1', enabled: true }).then(() => true)");
+}
+
+// 帳號存好，而且有一條「自動填完才點登入鈕」的規則
+async function clickRuleOn() {
+  await seedEntry('right');
+  await seedRules([{ path: '/press-login', selector: '#go', text: '登入', when: 'afterFill' }]);
+}
+
+// 小管家替使用者按過登入，網站才說要驗證碼，使用者打完再按登入
+async function typeCaptchaAfterAutoLogin(page) {
+  check(await until(() => page.eval('!document.getElementById("box").hidden')), '小管家按過登入之後，網站應該要驗證碼');
+  // 隔 1 秒以上才是另一次，太快會當成同一次
+  await sleep(1200);
+  await typeInto(page, '#cap', '7788');
+  await page.click('#go');
+}
+
+// 登入後密碼欄原地換成驗證碼欄，打完驗證碼再按一次
+async function typeCodeInPlace(page) {
+  check(await until(() => page.eval('document.querySelector(".pass").type === "text"')), '密碼欄應該換成驗證碼欄');
+  // 隔 1 秒以上才是另一次，太快會當成同一次
+  await sleep(1200);
+  await typeInto(page, '.pass', '135790');
+  await page.click('#go');
+}
+
+async function loginThenCode(page) {
+  await typeInto(page, '.name', ALICE.username);
+  await typeInto(page, '.pass', ALICE.password);
+  await page.click('#go');
+  await typeCodeInPlace(page);
+}
+
+// 一列一個案例，名稱是「儲存提示：」加 name。
+// kind 是 /press-login 的哪一種頁面，framed 的放在同網站的 iframe 裡。prepare 在開頁面之前做。
+// act 是打字和按的東西，沒寫就是小管家自己填、自己按。ends 是最後停在哪一頁，確定真的按到了。
+// saved 是背景程式要記到的帳密，有寫就要跳提示。沒寫就不能跳，背景程式也不能留著打過的密碼。
+// stored 是存著的密碼，做完不能變。
+const PRESS_CASES = [
+  { name: '標準按鈕，點按鈕', kind: 'plain', act: typeThenClick('#go'), saved: ALICE },
+  { name: '標準按鈕，按 Enter', kind: 'plain', act: typeThenEnter, saved: ALICE },
+  {
+    name: '標準按鈕，Tab 到按鈕按空白鍵',
+    kind: 'plain',
+    act: async (page) => {
+      await typeLogin(page);
+      await page.press('Tab', 'Tab', 9);
+      check((await page.eval('document.activeElement.id')) === 'go', 'Tab 應該移到登入按鈕');
+      await page.press(' ', 'Space', 32, ' ');
+    },
+    saved: ALICE,
+  },
+  { name: 'div 做的按鈕', kind: 'divButton', act: typeThenClick('#go'), saved: ALICE },
+  { name: '連結做的登入按鈕', kind: 'linkButton', act: typeThenClick('#go'), saved: ALICE },
+  { name: '沒有文字的圖片連結', kind: 'imageLink', act: typeThenClick('#go'), saved: ALICE },
+  { name: '表單外面的登入按鈕', kind: 'outside', act: typeThenClick('#go'), saved: ALICE },
+  { name: '送出表單時把密碼換掉，點按鈕', kind: 'hashOnSubmit', act: typeThenClick('#go'), saved: ALICE },
+  { name: '送出表單時把密碼換掉，按 Enter', kind: 'hashOnSubmit', act: typeThenEnter, saved: ALICE },
+  { name: '按鈕自己把密碼換掉', kind: 'hashOnClick', act: typeThenClick('#go'), saved: ALICE },
+  { name: '按下去 1.3 秒後才換掉再送出', kind: 'hashLate', act: typeThenClick('#go'), saved: ALICE },
+  { name: '按下去先清空密碼欄，再用 fetch 登入', kind: 'clearFirst', act: typeThenClick('#go'), saved: ALICE },
+  {
+    // 帳號用按下去那一刻的，密碼那時還是空的，用後來的
+    name: '按下去才填密碼欄，同時清空帳號欄',
+    kind: 'fillOnClick',
+    act: async (page) => {
+      await typeInto(page, '#u', 'alice');
+      await page.click('#go');
+    },
+    saved: ALICE,
+  },
+  { name: '按下去馬上把表單換成「登入中…」', kind: 'loading', act: typeThenClick('#go'), saved: ALICE },
+  {
+    name: '同一頁先打帳號再出現密碼欄',
+    kind: 'twoStep',
+    act: async (page) => {
+      await typeInto(page, '#u', 'alice');
+      await page.click('#next');
+      await sleep(700);
+      await page.click('#p');
+      await typeInto(page, '#p', 'Test-Only-1');
+      await page.click('#go');
+    },
+    saved: ALICE,
+  },
+  {
+    name: '同一個欄位先當帳號再當密碼，退回去重打帳號',
+    kind: 'oneField',
+    act: async (page) => {
+      for (const [text, button] of [['bob', '#next'], ['', '#back'], ['alice', '#next'], ['Test-Only-1', '#next']]) {
+        if (text) await typeInto(page, '#x', text);
+        await page.click(button);
+        // 等 content script 重新找一次登入欄位。最後一次按完就離開這一頁了
+        await sleep(700);
+      }
+    },
+    saved: ALICE,
+  },
+  {
+    name: '兩段式登入共用同一個欄位，打了密碼才按「上一步」改帳號，記到改過的帳號',
+    kind: 'oneFieldKept',
+    act: async (page) => {
+      const step = async (text, button) => {
+        await retypeInto(page, '#x', text);
+        await page.click(button);
+        // 等 content script 重新找一次登入欄位。最後一次按完就離開這一頁了
+        await sleep(700);
+      };
+      await step('alice', '#next');
+      await step('Test-Only-wrong', '#back');
+      check((await page.eval('x.type + " " + x.value')) === 'text alice', '網頁應該把帳號填回同一個欄位');
+      await step('bob', '#next');
+      await step('Test-Only-bob', '#next');
+    },
+    saved: { username: 'bob', password: 'Test-Only-bob' },
+  },
+  { name: '改密碼成功，表單還在，點選單離開', kind: 'changePassword', act: changePassword, saved: { password: 'Test-Only-1' } },
+  { name: '改密碼成功，表單還在，點只改網址的選單離開', kind: 'changePasswordSpa', act: changePassword, saved: { password: 'Test-Only-1' } },
+  {
+    name: '先打錯被退回，再打對',
+    kind: 'retry',
+    act: async (page) => {
+      await typeLogin(page, 'Test-Only-wrong');
+      await page.click('#go');
+      await waitSamePath(page);
+      await typeLogin(page);
+      await page.click('#go');
+    },
+    saved: ALICE,
+  },
+  { name: '打完點「忘記密碼」', kind: 'forgotLink', act: typeThenClick('#forgot'), ends: '/press-forgot' },
+  { name: '打完點只改網址的「忘記密碼」', kind: 'forgotSpa', act: typeThenClick('#forgot'), ends: '/press-forgot' },
+  { name: '打完點「找回密碼」，登入那一層收起來', kind: 'findPassword', act: typeThenClick('#find'), ends: '/press-login' },
+  { name: '在登入視窗打了密碼，按 × 關掉', kind: 'closeDialog', act: typeThenClick('#close'), ends: '/press-login' },
+  { name: '打完按另一個表單的按鈕', kind: 'otherForm', act: typeThenClick('#lang') },
+  {
+    name: '密碼錯被退回登入頁，再點「忘記密碼」',
+    kind: 'wrong',
+    act: async (page) => {
+      await typeLogin(page);
+      await page.click('#go');
+      await waitSamePath(page);
+      await page.click('#forgot');
+    },
+    ends: '/press-forgot',
+  },
+  {
+    name: '原地顯示密碼錯誤，再點「忘記密碼」',
+    kind: 'wrongInPlace',
+    act: async (page) => {
+      await failInPlace(page);
+      await page.click('#forgot');
+    },
+    ends: '/press-forgot',
+  },
+  {
+    name: 'iframe 裡密碼錯，再點「忘記密碼」',
+    kind: 'wrongFrame',
+    framed: true,
+    act: async (page) => {
+      await clickFrameElement(page, '#u');
+      await page.send('Input.insertText', { text: 'alice' });
+      await clickFrameElement(page, '#p');
+      await page.send('Input.insertText', { text: 'Test-Only-1' });
+      await clickFrameElement(page, '#go');
+      // 同網站的 iframe，外層的 content script 看得到 iframe 裡那一份準備好了沒
+      const back = () => evalInContentScript(page, `!!(top.frames[0].location.search.includes('try=1') && top.frames[0].PK && top.frames[0].PK.contentLoaded)`);
+      check(await until(back), 'iframe 應該被退回登入頁');
+      await clickFrameElement(page, '#forgot');
+    },
+    ends: '/press-forgot',
+  },
+  {
+    name: 'div 做的「簡訊登入」切換分頁',
+    kind: 'smsTab',
+    act: async (page) => {
+      await typeThenClick('#sms')(page);
+      check(await page.eval('document.getElementById("f").hidden'), '應該切到簡訊登入');
+    },
+    ends: '/press-login',
+  },
+  {
+    name: '按「重填」再用網址列離開',
+    kind: 'refill',
+    act: async (page) => {
+      await typeThenClick('#refill')(page);
+      await sleep(300);
+      await page.goto(ORIGIN + '/press-home', 500);
+    },
+  },
+  { name: '按「取消」離開', kind: 'cancel', act: typeThenClick('#cancel') },
+  { name: '登入成功後網頁自己點連結換頁', kind: 'clickHome', act: typeThenClick('#go'), saved: ALICE },
+  { name: '登入鈕是沒有字的 div，登入成功後網頁自己點連結換頁', kind: 'blankClickHome', act: typeThenClick('#go'), saved: ALICE },
+  {
+    name: '按了登入、網站還在處理時，點會開新分頁的連結',
+    kind: 'slow',
+    act: async (page) => {
+      await typeThenClick('#go')(page);
+      await sleep(300);
+      await page.click('#help');
+      await closeNewTab('/press-help');
+      await siteGoesOn(page);
+    },
+    saved: ALICE,
+  },
+  {
+    name: '按了登入、網站還在處理時，按著 Ctrl 點連結',
+    kind: 'slow',
+    act: async (page) => {
+      await typeThenClick('#go')(page);
+      await sleep(300);
+      const c = await page.centerOf('#orders');
+      const ctrl = { button: 'left', clickCount: 1, modifiers: 2 };
+      await page.mouse('mousePressed', c.x, c.y, { ...ctrl, buttons: 1 });
+      await page.mouse('mouseReleased', c.x, c.y, { ...ctrl, buttons: 0 });
+      await closeNewTab('/press-help');
+      await siteGoesOn(page);
+    },
+    saved: ALICE,
+  },
+  {
+    // 點了「忘記密碼」，背景程式會丟掉剛才那組。網站接著還是送出了，要重新交一次
+    name: '按了登入、網站還沒送出時，點「忘記密碼」又留在原地',
+    kind: 'hashLateForgot',
+    act: async (page) => {
+      await typeThenClick('#go')(page);
+      await sleep(300);
+      await page.click('#forgot');
+      check(await page.eval('!document.getElementById("tip").hidden'), '應該在原地顯示說明');
+      await siteGoesOn(page);
+    },
+    saved: ALICE,
+  },
+  { name: '按 Enter 時網頁先把密碼換掉，再自己點登入按鈕', kind: 'enterHashClick', act: typeThenEnter, saved: ALICE },
+  { name: '按 Enter 1.3 秒後網頁才把密碼換掉，再自己點登入按鈕', kind: 'enterHashLateClick', act: typeThenEnter, saved: ALICE },
+  { name: '按 Enter 時網頁先把密碼換掉，再讓瀏覽器送出', kind: 'enterHash', act: typeThenEnter, saved: ALICE },
+  {
+    name: '先打錯，再從清單選存著的帳號，由網頁自己送出',
+    kind: 'autoGo',
+    prepare: async () => {
+      await seedEntry('right');
+      await noAutoFill();
+    },
+    act: async (page) => {
+      await failInPlace(page, 'Test-Only-wrong');
+      await openAccountList(page);
+      await page.clickShadow('test-user@example.test', 'DIV');
+    },
+  },
+  {
+    name: '先打錯，再重打，由網頁自己送出',
+    kind: 'autoGo',
+    act: async (page) => {
+      await failInPlace(page, 'Test-Only-wrong');
+      await retypeInto(page, '#p', 'right');
+    },
+    saved: { username: 'alice', password: 'right' },
+  },
+  {
+    name: '先打錯，網頁換了一個新的密碼欄，馬上重打，由網頁自己送出',
+    kind: 'freshField',
+    act: async (page) => {
+      await failInPlace(page, 'Test-Only-wrong');
+      // 新的密碼欄過 0.4 秒才會歸到登入框，要在那之前打字
+      await page.eval('freshField()');
+      await page.send('Input.insertText', { text: 'right' });
+    },
+    saved: { username: 'alice', password: 'right' },
+  },
+  {
+    name: '登入後沒理提示，從也有密碼欄的網頁點連結到下一頁，繼續問',
+    kind: 'toBox',
+    act: async (page) => {
+      await typeThenClick('#go')(page);
+      check(await promptShown(page), '登入後應該先問一次');
+      await page.click('#more');
+    },
+    ends: '/press-help',
+    saved: ALICE,
+  },
+  {
+    name: '登入成功後登入框只是變透明，點連結離開',
+    kind: 'fadeOut',
+    act: async (page) => {
+      await typeThenClick('#go')(page);
+      check(await until(() => page.eval('document.getElementById("f").style.opacity === "0"')), '登入框應該變透明');
+      await page.click('#menu');
+    },
+    saved: ALICE,
+  },
+  {
+    name: '註冊成功，旁邊還有登入框，點連結離開',
+    kind: 'signupBeside',
+    act: leaveAfterSignUp(signUp),
+    saved: ALICE,
+  },
+  {
+    name: '註冊送到同一個路徑，成功頁上有登入框，點連結離開',
+    kind: 'signupSamePath',
+    act: async (page) => {
+      await signUp(page);
+      await waitSamePath(page);
+      await page.click('#menu');
+    },
+    saved: ALICE,
+  },
+  { name: '只有一個密碼欄的註冊，成功後表單還在原地，點連結離開', kind: 'signupSingle', act: leaveAfterSignUp(typeThenClick('#go')), saved: ALICE },
+  { name: '只有一個密碼欄的註冊，成功後表單還在原地，點只改網址的連結離開', kind: 'signupSingleSpa', act: leaveAfterSignUp(typeThenClick('#go')), saved: ALICE },
+  {
+    name: '只有一個密碼欄的註冊，送到同一個路徑，表單還在，點連結離開',
+    kind: 'signupSingleSamePath',
+    act: async (page) => {
+      await typeThenClick('#go')(page);
+      await waitSamePath(page);
+      await page.click('#menu');
+    },
+    saved: ALICE,
+  },
+  { name: '用網頁上的小鍵盤打密碼，馬上按登入', kind: 'keypad', act: typeByKeypad('#go'), saved: { username: 'alice', password: 'Test-Only-123' } },
+  { name: '用網頁上的小鍵盤打密碼，打滿就自己送出', kind: 'keypadAuto', act: typeByKeypad(), saved: { username: 'alice', password: 'Test-Only-123' } },
+  { name: '自動填完按登入，網站送出時把密碼換掉', kind: 'hashOnSubmit', prepare: autoSubmitOn, stored: 'right' },
+  { name: '自動填完按登入，按鈕自己把密碼換掉', kind: 'hashOnClick', prepare: autoSubmitOn, stored: 'right' },
+  { name: '自動填完按登入，網站才說要驗證碼，打完再按登入', kind: 'captchaLater', prepare: autoSubmitOn, act: typeCaptchaAfterAutoLogin, stored: 'right' },
+  { name: '自動點選登入鈕，網站才說要驗證碼，打完再按登入', kind: 'captchaLater', prepare: clickRuleOn, act: typeCaptchaAfterAutoLogin, stored: 'right' },
+  { name: '表單裡的「忘記密碼」是送出按鈕', kind: 'forgotSubmit', act: typeThenClick('#forgot'), ends: '/press-forgot' },
+  {
+    name: '密碼錯被退回，再按表單裡的「忘記密碼」送出按鈕',
+    kind: 'wrongForgotSubmit',
+    act: async (page) => {
+      await typeThenClick('#go')(page);
+      await waitSamePath(page);
+      await typeThenClick('#forgot')(page);
+    },
+    ends: '/press-forgot',
+  },
+  { name: '表單裡的「取消」是送出按鈕', kind: 'cancelSubmit', act: typeThenClick('#cancel') },
+  { name: '設新密碼的表單，送出按鈕是「重設」', kind: 'resetSubmit', act: typeNewPassword, saved: { password: 'Test-Only-1' } },
+  { name: '設新密碼的表單，送出按鈕上有「忘記密碼」', kind: 'resetForgot', act: typeNewPassword, saved: { password: 'Test-Only-1' } },
+  {
+    name: '改密碼的表單按「取消」送出按鈕',
+    kind: 'changeCancel',
+    act: async (page) => {
+      await typeInto(page, '#p0', 'Test-Only-old');
+      await typeInto(page, '#p', 'Test-Only-1');
+      await typeInto(page, '#p2', 'Test-Only-1');
+      await page.click('#cancel');
+    },
+  },
+  { name: '只有一個密碼欄的重設密碼頁，送出按鈕是「重設」', kind: 'resetOne', act: typePasswordOnly, saved: { password: 'Test-Only-1' } },
+  {
+    name: '重設密碼頁的送出按鈕是「重設」，先打了字，按網站的「產生密碼」再送出',
+    kind: 'resetGenerate',
+    act: generateThenSubmit,
+    saved: { password: 'Test-Only-made-1' },
+  },
+  {
+    name: '設新密碼的表單由「忘記密碼」按鈕送出，先打了字，按網站的「產生密碼」再送出',
+    kind: 'resetForgotGenerate',
+    act: generateThenSubmit,
+    saved: { password: 'Test-Only-made-1' },
+  },
+  {
+    name: '在重設密碼頁按 Enter，1.3 秒後網頁把密碼換掉，再自己按「重設」',
+    kind: 'resetEnterThenScript',
+    act: async (page) => {
+      await typeInto(page, '#p', 'Test-Only-1');
+      await typeInto(page, '#p2', 'Test-Only-1');
+      await page.press('Enter', 'Enter', 13, '\r');
+    },
+    saved: { password: 'Test-Only-1' },
+  },
+  { name: '只有密碼欄的保護頁，送出按鈕是「顯示」', kind: 'protectedPage', act: typePasswordOnly, saved: { password: 'Test-Only-1' } },
+  {
+    name: '兩段式登入，第二步點「忘記密碼」再回來登入，帳號還在',
+    kind: 'twoStepForgot',
+    act: async (page) => {
+      await typeInto(page, '#u', 'alice');
+      for (const button of ['#next', '#forgot', '#back']) {
+        await page.click(button);
+        // 等 content script 重新找一次登入欄位
+        await sleep(700);
+      }
+      await typeInto(page, '#p', 'Test-Only-1');
+      await page.click('#go');
+    },
+    saved: ALICE,
+  },
+  {
+    name: '按了登入再打驗證碼，打滿就由網頁換掉密碼送出',
+    kind: 'captchaAuto',
+    act: async (page) => {
+      await typeThenClick('#go')(page);
+      await typeInto(page, '#cap', '7788');
+    },
+    saved: ALICE,
+  },
+  {
+    name: '在驗證碼欄按 Enter，網頁自己點登入按鈕並換掉密碼',
+    kind: 'captchaByScript',
+    act: async (page) => {
+      await typeLogin(page);
+      await typeInto(page, '#cap', '7788');
+      await page.press('Enter', 'Enter', 13, '\r');
+    },
+    saved: ALICE,
+  },
+  {
+    name: '在驗證碼欄按 Enter，打錯一次，改了再按 Enter',
+    kind: 'captchaByScript',
+    act: async (page) => {
+      await typeLogin(page);
+      for (const code of ['xxxx', '7788']) {
+        await typeInto(page, '#cap', code);
+        await page.press('Enter', 'Enter', 13, '\r');
+        // 隔 1 秒以上才是另一次，太快會當成同一次
+        await sleep(1200);
+      }
+    },
+    saved: ALICE,
+  },
+  {
+    name: '驗證碼打錯一次，按「換一張」，只改驗證碼再按登入',
+    kind: 'captchaRetry',
+    act: async (page) => {
+      await typeLogin(page);
+      await typeInto(page, '#cap', 'xxxx');
+      for (const button of ['#go', '#renew']) {
+        await page.click(button);
+        // 隔 1 秒以上才是另一次，太快會當成同一次
+        await sleep(1200);
+      }
+      check(await until(() => page.eval('!document.getElementById("err").hidden')), '驗證碼打錯應該在原地顯示錯誤');
+      await typeInto(page, '#cap', '7788');
+      await page.click('#go');
+    },
+    saved: ALICE,
+  },
+  {
+    name: '帳號打錯一次，只改帳號再按登入',
+    kind: 'wrongName',
+    act: async (page) => {
+      await failInPlace(page, ALICE.password, 'alcie');
+      await retypeInto(page, '#u', ALICE.username);
+      await page.click('#go');
+    },
+    saved: ALICE,
+  },
+  {
+    name: '同一頁有兩個登入框，在一個登入失敗，改到另一個打，由網頁自己按登入',
+    kind: 'twoBoxes',
+    act: async (page) => {
+      await typeInto(page, '#staffName', 'bob');
+      await typeInto(page, '#staffPass', 'Test-Only-wrong');
+      await page.click('#staffGo');
+      check(await until(() => page.eval('!document.getElementById("err").hidden')), '應該顯示密碼錯誤');
+      await typeLogin(page);
+    },
+    saved: ALICE,
+  },
+  {
+    name: '登入失敗，網頁把帳號還原成預先帶好的，再打那個帳號的密碼',
+    kind: 'resetName',
+    act: async (page) => {
+      await retypeInto(page, '#u', 'alice');
+      await typeInto(page, '#p', 'Test-Only-wrong');
+      await page.click('#go');
+      check(await until(() => page.eval('document.getElementById("u").value === "bob"')), '帳號應該還原成 bob');
+      // 隔 1 秒以上才是另一次，太快會當成同一次
+      await sleep(1200);
+      await typePasswordOnly(page);
+    },
+    saved: { username: 'bob', password: 'Test-Only-1' },
+  },
+  { name: '登入鈕用程式送出，驗證碼打錯一次再按', kind: 'captchaByScript', act: retryCaptcha, saved: ALICE },
+  { name: '按下去 1.3 秒後才換掉密碼，驗證碼打錯一次再按', kind: 'captchaLate', act: retryCaptcha, saved: ALICE },
+  { name: '按鈕是「註冊」，驗證碼打錯一次再按', kind: 'signupCaptcha', act: retryCaptcha, saved: ALICE },
+  { name: '登入按鈕只有圖示，驗證碼打錯一次再按', kind: 'iconCaptcha', act: retryCaptcha, saved: ALICE },
+  {
+    name: '打了字、按網站的「產生密碼」，馬上按註冊',
+    kind: 'siteGenerator',
+    act: async (page) => {
+      await typeLogin(page, 'abc');
+      for (const button of ['#make', '#go']) await page.click(button);
+    },
+    saved: { username: 'alice', password: 'Test-Only-made-1' },
+  },
+  { name: '網站自己的「產生密碼」按兩次，再註冊', kind: 'siteGenerator', act: generateThenSignUp(2), saved: { username: 'alice', password: 'Test-Only-made-2' } },
+  { name: '「產生密碼」是送出按鈕，先打了字，產生後再註冊', kind: 'siteGeneratorSubmit', act: generateThenSignUp(1, 'abc'), saved: { username: 'alice', password: 'Test-Only-made-1' } },
+  { name: '「產生密碼」是送出按鈕，按兩次再註冊', kind: 'siteGeneratorSubmit', act: generateThenSignUp(2), saved: { username: 'alice', password: 'Test-Only-made-2' } },
+  {
+    name: '註冊被退回，改用小管家產生的密碼，由網頁自己送出',
+    kind: 'weakSignup',
+    act: async (page) => {
+      await failInPlace(page);
+      const filled = await w.eval(`(async () => {
+        const [tab] = await chrome.tabs.query({ url: ${JSON.stringify(ORIGIN + '/press-login*')} });
+        const res = await chrome.tabs.sendMessage(tab.id, { type: 'fill', generatedPassword: 'Test-Only-made-1234' });
+        return !!(res && res.ok);
+      })()`);
+      check(filled, '產生的密碼要填得進去');
+    },
+    saved: { username: 'alice', password: 'Test-Only-made-1234' },
+  },
+  { name: '自動點選登入鈕，1.3 秒後才把密碼換掉', kind: 'hashLate', prepare: clickRuleOn, stored: 'right' },
+  { name: '登入後密碼欄原地變成驗證碼欄，記的是密碼', kind: 'codeInPlace', act: loginThenCode, saved: ALICE },
+  { name: '同上，換的時候只清空，其他屬性都一樣', kind: 'codeInPlaceBare', act: loginThenCode, saved: ALICE },
+  {
+    name: '帳號已經存過，登入後密碼欄變成驗證碼欄，不問要不要更新',
+    kind: 'codeInPlace',
+    prepare: async () => {
+      await seedEntry(ALICE.password, '127.0.0.1', ALICE.username);
+      await noAutoFill();
+    },
+    act: loginThenCode,
+    stored: ALICE.password,
+  },
+  { name: '自動填完按登入，密碼欄原地變成驗證碼欄，打完再按', kind: 'codeInPlaceBare', prepare: autoSubmitOn, act: typeCodeInPlace, stored: 'right' },
+  {
+    name: '從登入切到註冊，密碼欄變成 Email 欄',
+    kind: 'signupInPlace',
+    act: async (page) => {
+      await page.click('#tab');
+      // 等 content script 重新找一次登入欄位
+      await sleep(700);
+      await typeInto(page, '.name', 'alice');
+      await typeInto(page, '.pass', 'alice@example.test');
+      await typeInto(page, '.fresh', 'Test-Only-1');
+      await page.click('#go');
+    },
+    saved: { username: 'alice@example.test', password: 'Test-Only-1' },
+  },
+  {
+    name: '登入失敗，網站只清空密碼欄，先按「顯示密碼」再打',
+    kind: 'eyeAfterFail',
+    act: async (page) => {
+      await typeLogin(page, 'Test-Only-wrong');
+      await page.click('#go');
+      check(await until(() => page.eval('document.getElementById("p").value === ""')), '登入失敗應該清空密碼欄');
+      await page.click('#eye');
+      // 等 content script 重新找一次登入欄位
+      await sleep(700);
+      await typeInto(page, '#p', ALICE.password);
+      await page.click('#go');
+    },
+    saved: ALICE,
+  },
+  {
+    name: '密碼欄還是空的就先按「顯示密碼」，再打',
+    kind: 'eyeButton',
+    act: async (page) => {
+      await page.click('#eye');
+      // 等 content script 重新找一次登入欄位
+      await sleep(700);
+      await typeThenClick('#go')(page);
+    },
+    saved: ALICE,
+  },
+  {
+    name: '按「顯示密碼」時連提示文字一起換的網站，照樣記到打的密碼',
+    kind: 'eyeHint',
+    act: async (page) => {
+      await typeLogin(page);
+      await page.click('#eye');
+      // 等 content script 重新找一次登入欄位
+      await sleep(700);
+      await page.click('#go');
+    },
+    saved: ALICE,
+  },
+  {
+    name: '游標進密碼欄就清掉 placeholder 的網站，打到一半按「顯示密碼」',
+    kind: 'eyePlaceholder',
+    act: async (page) => {
+      await typeLogin(page, 'Test-');
+      await page.click('#eye');
+      // 等 content script 重新找一次登入欄位
+      await sleep(700);
+      await typeAtEnd(page, '#p', 'Only-1');
+      await page.click('#go');
+    },
+    saved: ALICE,
+  },
+];
+
+async function pressCase({ kind, framed, prepare, act, ends = '/press-home', saved, stored }) {
+  if (prepare) await prepare();
+  const page = await open();
+  const login = '/press-login?kind=' + kind;
+  await page.goto(ORIGIN + (framed ? '/wrap?src=' + encodeURIComponent(login) : login), framed ? 1500 : 500);
+  if (act) await act(page);
+  check(await until(async () => new URL(await page.url()).pathname === ends), '最後應該停在 ' + ends + '，實際 ' + (await safeUrl(page)));
+  if (saved) {
+    check(await promptShown(page), '應該跳儲存提示');
+    const got = await pendingNow();
+    check(got && Object.keys(saved).every((k) => got[k] === saved[k]), '背景程式要記到打的帳密：' + JSON.stringify(got));
+  } else {
+    // until 會把時間放寬，這裡要的就是盯著 4 秒
+    check(!(await anyPromptShown(page, 4000 / WAIT_FACTOR)), '不應該跳儲存提示');
+    const got = await pendingNow();
+    check(got === null, '背景程式不應該留著帳密：' + JSON.stringify(got));
+  }
+  if (stored) {
+    const now = await w.eval('loadEntries().then((list) => list.map((e) => e.password).join())');
+    check(now === stored, '存著的密碼不能變：' + now);
+  }
+  await closePage(page);
+}
+
+for (const c of PRESS_CASES) test('儲存提示：' + c.name, () => pressCase(c));
+
+test('儲存提示：點「忘記密碼」時丟不掉剛才那組，主控台要有警告', async () => {
+  const page = await open();
+  await page.goto(ORIGIN + '/press-login?kind=hashLateForgot', 500);
+  await typeLogin(page);
+  await withFailing('pending.clear', async () => {
+    await page.click('#forgot');
+    check(await until(() => page.console.some((line) => line.startsWith('warning:') && line.includes('測試用的失敗')), 3000), '主控台：' + JSON.stringify(page.console));
+  });
+  await closePage(page);
+});
+
+// [HTML, 算什麼]。按的是 data-hit，沒寫就是最外層那個元素。登入欄位在另外的表單 #f 裡，第三個是 true 就當作不在任何表單裡。
+const PRESS_KINDS = [
+  // 1. 整段是重填、取消、顯示密碼這類字，或 reset 按鈕
+  ['<button>重 填</button>', null],
+  ['<a href="/press-home">取消</a>', null],
+  ['<button aria-label="Show password"></button>', null],
+  ['<span style="cursor:pointer">顯示密碼</span>', null],
+  ['<input type="reset" value="登入">', null],
+  ['<button type="reset">送出</button>', null],
+  ['<button>×</button>', null],
+  ['<button aria-label="Close"><svg data-hit width="16" height="16"></svg></button>', null],
+  ['<span style="cursor:pointer">關閉</span>', null],
+  // 2. 有忘記密碼這類字
+  ['<button>忘記密碼？</button>', 'leave'],
+  ['<a href="#">忘記密碼？</a>', 'leave'],
+  ['<a href="/press-forgot" target="_blank">忘記密碼？</a>', 'leave'],
+  ['<a href="javascript:;">找回密碼</a>', 'leave'],
+  ['<a href="/press-home" role="button">無法登入？</a>', 'leave'],
+  ['<div style="cursor:pointer">忘記<b data-hit>帳號或密碼</b></div>', 'leave'],
+  ['<span onclick="">Forgot password?</span>', 'leave'],
+  // 自己沒有字時看圖片的 alt，看得出是登入、離開、取消才用
+  ['<a href="/press-forgot"><img data-hit alt="忘記密碼"></a>', 'leave'],
+  ['<a href="/press-home"><img data-hit alt="取消"></a>', null],
+  ['<a href="/press-home"><img data-hit alt="登入"></a>', 'login'],
+  ['<a href="/press-home"><img data-hit alt="公司標誌"></a>', 'login'],
+  ['<a href="/press-home"><img alt=""><img data-hit alt="忘記密碼"></a>', 'leave'],
+  ['<button><img data-hit alt="忘記密碼">登入</button>', 'login'],
+  // 3. 標準按鈕或連結，沒有文字
+  ['<button><svg data-hit width="16" height="16"></svg></button>', 'login'],
+  ['<input type="image" alt="" width="20" height="20">', 'login'],
+  ['<a href="/press-home"><img data-hit alt="" width="20" height="20"></a>', 'login'],
+  ['<a href="/press-home">→</a>', 'login'],
+  // 4. 標準按鈕或連結，有登入的字
+  ['<a href="/press-home">會員登入</a>', 'login'],
+  ['<a href="/press-home">GO</a>', 'login'],
+  ['<a href="/press-home" target="_blank">簡訊登入</a>', 'login'],
+  ['<form><button data-hit>使用 Google 登入</button></form>', 'login'],
+  // 5. 連到另一個網頁的連結
+  ['<a href="/press-home">我的訂單</a>', 'leave'],
+  ['<a href="/press-home" target="_top"><b data-hit>我的訂單</b></a>', 'leave'],
+  ['<a href="/press-login?kind=other">English</a>', 'leave'],
+  ['<a href="http://localhost:' + PORT + '/press-login?kind=plain">另一台</a>', 'leave'],
+  // 開在別的分頁或視窗，使用者還在登入頁
+  ['<a href="/press-home" target="_blank">使用說明</a>', null],
+  ['<a href="/press-home" target="help">使用說明</a>', null],
+  // 6. 另一個表單裡的按鈕
+  ['<form><button data-hit>換成英文</button></form>', 'leave'],
+  ['<form><span data-hit role="button">換成英文</span></form>', 'leave'],
+  ['<div><button data-hit form="lang">換成英文</button><form id="lang"></form></div>', 'leave'],
+  ['<form><a data-hit href="/press-home" role="button">換成英文</a></form>', 'leave'],
+  // 7. 其他標準按鈕或連結
+  ['<form><button data-hit>換成英文</button></form>', 'login', true],
+  ['<button>換成英文</button>', 'login'],
+  ['<button form="f">換一張</button>', 'login'],
+  ['<a href="/press-home" role="button">我的訂單</a>', 'login'],
+  ['<a href="/press-login?kind=plain#more">進階</a>', 'login'],
+  ['<form><a data-hit href="#more">進階</a></form>', 'login'],
+  ['<a href="javascript:void 0">進階</a>', 'login'],
+  ['<a href="mailto:help@example.test">聯絡我們</a>', 'login'],
+  ['<a>進階</a>', 'login'],
+  // 8. 按得下去的 div、span，整段是登入的意思
+  ['<div style="cursor:pointer"><b data-hit>登 入</b></div>', 'login'],
+  ['<span onclick="">登入系統</span>', 'login'],
+  ['<img onclick="" alt="登入" width="20" height="20">', 'login'],
+  // 9. 其他
+  ['<div style="height:20px"></div>', null],
+  ['<div>登入</div>', null],
+  ['<div style="cursor:pointer">簡訊登入</div>', null],
+  ['<div style="cursor:pointer">註冊</div>', null],
+  ['<div style="cursor:pointer">忘記密碼的話請帶身分證件到一樓服務台辦理重設</div>', null],
+  ['<label style="cursor:pointer">登入</label>', null],
+  ['<label style="cursor:pointer"><input data-hit type="checkbox">登入</label>', null],
+  ['<input value="登入" style="cursor:pointer">', null],
+  ['<select style="cursor:pointer"><option>登入</option></select>', null],
+  ['<details><summary data-hit style="cursor:pointer">登入</summary></details>', null],
+];
+
+// [HTML, 登入框由這顆按鈕送出要不要記, 設新密碼的表單由這顆按鈕送出要不要記]
+const SUBMIT_BUTTONS = [
+  ['<button>登入</button>', true, true],
+  ['<button>訂閱</button>', true, true],
+  ['<button><svg width="16" height="16"></svg></button>', true, true],
+  // 真的會送出表單的「顯示」「重設」「清除」，是看內容或重設密碼的按鈕
+  ['<button>顯示</button>', true, true],
+  ['<input type="submit" value="Show">', true, true],
+  ['<button>重設</button>', true, true],
+  ['<input type="submit" value="Reset">', true, true],
+  ['<button>清 除</button>', true, true],
+  ['<button>取 消</button>', false, false],
+  ['<input type="submit" value="Cancel">', false, false],
+  ['<button>關閉</button>', false, false],
+  ['<button><img alt="取消"></button>', false, false],
+  // 有些重設密碼頁的按鈕上就有「忘記密碼」
+  ['<button>忘記密碼？</button>', false, true],
+  ['<input type="image" alt="Forgot password?">', false, true],
+  ['<button>無法登入</button>', false, true],
+];
+
+test('儲存提示：分得出按的東西算登入、離開還是不理', async () => {
+  const page = await open();
+  await page.goto(ORIGIN + '/press-login?kind=plain', 500);
+  const wrong = await evalInContentScript(
+    page,
+    `(() => {
+      const box = document.body.appendChild(document.createElement('div'));
+      const pressOn = (html, noForm) => {
+        box.innerHTML = html;
+        return PK.loginPress.pressKind(box.querySelector('[data-hit]') || box.firstElementChild, () => (noForm ? null : document.getElementById('f')));
+      };
+      const kind = (press) => press && press.kind;
+      return [
+        ...${JSON.stringify(PRESS_KINDS)}.filter(([html, want, noForm]) => kind(pressOn(html, noForm)) !== want),
+        ...${JSON.stringify(SUBMIT_BUTTONS)}.filter(([html, ...want]) => {
+          box.innerHTML = html;
+          return [false, true].some((newPassword, i) => PK.loginPress.submitCounts(box.firstElementChild, newPassword) !== want[i]);
+        }),
+      ];
+    })()`
+  );
+  check(wrong.length === 0, '算錯的（後面是應該算什麼）：' + JSON.stringify(wrong));
+  await closePage(page);
+});
+
+// [密碼欄裡的字, 網頁依序做的事, 最後還算不算密碼欄]。x 是那個欄位，一開始是 type="password"，沒有別的屬性
+const REUSE_CASES = [
+  // 網站的「顯示密碼」
+  ['Test-Only-1', ['x.type = "text"'], true],
+  ['', ['x.type = "text"'], true],
+  ['Test-Only-1', ['x.type = "text"', 'x.value = ""'], true],
+  ['Test-Only-1', ['x.type = "text"', 'x.type = "password"', 'x.type = "text"'], true],
+  // 「顯示密碼」連提示文字這些一起換，字還在就算，切回去再切過來也算。之後又換別的就不算了
+  ...['placeholder', 'aria-label', 'name', 'autocomplete'].flatMap((attr) => {
+    const set = (value) => 'x.setAttribute("' + attr + '", "' + value + '")';
+    return [
+      ['Test-Only-1', ['x.type = "text"; ' + set('shown')], true],
+      ['Test-Only-1', ['x.type = "text"; ' + set('shown'), 'x.type = "password"; ' + set('hidden'), 'x.type = "text"; ' + set('shown')], true],
+      ['Test-Only-1', ['x.type = "text"; ' + set('shown'), set('code')], false],
+      ['Test-Only-1', ['x.type = "text"; x.value = ""; ' + set('code')], false],
+    ];
+  }),
+  // 換成別的用途，同時填上別的字，例如兩段式登入退回去填帳號。第二列的字剛好跟密碼一樣長
+  ['Test-Only-1', ['x.type = "text"; x.name = "username"; x.value = "alice"'], false],
+  ['Test-Only-1', ['x.type = "text"; x.name = "username"; x.value = "alice-login"'], false],
+  // 換成驗證碼欄，晚一步才清空。名稱本來就像驗證碼的不算換用途
+  ['Test-Only-1', ['x.type = "text"; x.name = "otp"', 'x.value = ""'], false],
+  ...['簡訊驗證碼', '验证码', '認証コード', '인증번호'].map((hint) => ['Test-Only-1', ['x.type = "text"; x.placeholder = "' + hint + '"', 'x.value = ""'], false]),
+  ['Test-Only-1', ['x.type = "password"; x.name = "verify_password"', 'x.type = "text"; x.placeholder = "shown"'], true],
+  // 網站的「產生密碼」同一刻填上新密碼、切成明碼、換提示文字。換上的名稱還寫著密碼，字不一樣也算
+  ['Test-Only-1', ['x.type = "text"; x.setAttribute("aria-label", "密碼，已顯示"); x.value = "Site-Made-99"'], true],
+  ...['New password', 'passwd', 'pwd_text', '密码', 'パスワードを表示中', '비밀번호 표시됨'].map((hint) => ['Test-Only-1', ['x.type = "text"; x.placeholder = "' + hint + '"; x.value = "Site-Made-99"'], true]),
+  // 一次性密碼也有「密碼」兩個字，不管是晚一步才清空，還是已經填上別的字
+  ...['一次性密碼', '動態密碼', '簡訊密碼', '一次性密码', '动态密码', '短信密码', 'ワンタイムパスワード', '일회용 비밀번호', '일회용비밀번호', 'one-time password', 'One time password', 'oneTimePassword'].flatMap((hint) => [
+    ['Test-Only-1', ['x.type = "text"; x.placeholder = "' + hint + '"', 'x.value = ""'], false],
+    ['Test-Only-1', ['x.type = "text"; x.placeholder = "' + hint + '"; x.value = "135790"'], false],
+  ]),
+  // name 一直是 password，這次換掉的是提示文字，換成了帳號或別的
+  ['Test-Only-1', ['x.type = "password"; x.name = "password"; x.placeholder = "密碼"', 'x.type = "text"; x.placeholder = "帳號"; x.value = "alice"'], false],
+  ['Test-Only-1', ['x.type = "password"; x.name = "password"; x.placeholder = "密碼"', 'x.type = "text"; x.placeholder = "裝置名稱"; x.value = "Edge on Windows"'], false],
+  // 換成帳號欄，晚一步才填帳號。id 裡有 login 的密碼欄也一樣
+  ['Test-Only-1', ['x.type = "text"; x.name = "username"', 'x.value = "alice"'], false],
+  ['Test-Only-1', ['x.type = "text"; x.placeholder = "帳號"', 'x.value = "alice"'], false],
+  ['Test-Only-1', ['x.type = "password"; x.id = "login-password"; x.name = "password"', 'x.type = "text"; x.name = "username"', 'x.value = "alice"'], false],
+  // 換成只寫 code 的驗證碼欄，晚一步才清空
+  ['Test-Only-1', ['x.type = "text"; x.name = "code"; x.placeholder = "6-digit code"', 'x.value = ""'], false],
+  // 「顯示密碼」換上的名稱有 code、login、account，但那個屬性本來就有，或自己寫著密碼
+  ['Test-Only-1', ['x.type = "password"; x.placeholder = "Passcode"', 'x.type = "text"; x.placeholder = "Passcode (shown)"'], true],
+  ['Test-Only-1', ['x.type = "password"; x.name = "login_pass"', 'x.type = "text"; x.name = "login_text"'], true],
+  ['Test-Only-1', ['x.type = "text"; x.setAttribute("aria-label", "Password for your account, shown")'], true],
+  // 名稱沒變，只換了別的字，分不出來，照樣算
+  ['Test-Only-1', ['x.type = "text"; x.value = "alice"'], true],
+  // 換成別的用途，同時清空
+  ['Test-Only-1', ['x.type = "text"; x.value = ""'], false],
+  ['Test-Only-1', ['x.type = "text"', 'x.type = "password"', 'x.type = "text"; x.value = ""'], false],
+  // 欄位本來就是空的，換成別的用途時名稱變了。先按過「顯示密碼」的也一樣
+  ...['name', 'id', 'autocomplete', 'placeholder', 'aria-label', 'maxlength', 'inputmode'].flatMap((attr) => [
+    ['', ['x.type = "text"; x.setAttribute("' + attr + '", "6")'], false],
+    ['', ['x.type = "text"', 'x.setAttribute("' + attr + '", "6")'], false],
+  ]),
+  // 名稱變過就不算了，之後換回來也一樣，例如游標進欄位就清掉 placeholder
+  ['', ['x.type = "text"; x.placeholder = "驗證碼"', 'x.placeholder = ""'], false],
+  // 換成 text 以外的，之後再換成 text 也不算
+  ...['email', 'tel', 'number'].flatMap((type) => [
+    ['', ['x.type = "' + type + '"'], false],
+    ['', ['x.type = "' + type + '"', 'x.type = "text"'], false],
+  ]),
+];
+
+// 讓網頁改過欄位之後，content script 收到通知
+const observed = 'await new Promise((r) => setTimeout(r, 0));';
+
+test('儲存提示：分得出密碼欄是按了「顯示密碼」，還是換成別的用途', async () => {
+  const page = await open();
+  await page.goto(ORIGIN + '/press-login?kind=plain', 500);
+  const rows = REUSE_CASES.map(([value, steps, want]) => `[${JSON.stringify([value, steps, want])}, [${steps.map((step) => '() => { ' + step + '; }').join(', ')}]]`);
+  const wrong = await evalInContentScript(
+    page,
+    `(async () => {
+      const wrong = [];
+      let x;
+      for (const [row, steps] of [${rows.join(', ')}]) {
+        x = document.createElement('input');
+        x.type = 'password';
+        x.value = row[0];
+        document.getElementById('f').append(x);
+        // 跟重新掃描一樣，記下還是密碼欄時的樣子
+        PK.contentFields.detectGroups();
+        for (const step of steps) {
+          step();
+          ${observed}
+        }
+        if (PK.contentFields.isPasswordField(x) !== row[2]) wrong.push(row);
+        x.remove();
+      }
+      return wrong;
+    })()`
+  );
+  check(wrong.length === 0, '算錯的（最後是應該算不算密碼欄）：' + JSON.stringify(wrong));
+  await closePage(page);
+});
+
+// 網頁用程式改密碼欄的內容時，小管家不會重新掃描，要靠真人的動作才知道裡面還有沒有字
+test('儲存提示：真人一有動作，就記下密碼欄裡有沒有字', async () => {
+  const page = await open();
+  await page.goto(ORIGIN + '/press-login?kind=plain', 500);
+  const onPage = (code) => evalInContentScript(page, `(async () => { const p = document.getElementById('p'); ${code} ${observed} return PK.contentFields.isPasswordField(p); })()`);
+  // 換 type 會重新掃描一次，等掃描記完，之後只改內容
+  const startWith = async (value) => {
+    await onPage(`p.type = 'password'; p.value = '${value}';`);
+    await sleep(700);
+  };
+  for (const [what, act] of [
+    ['按下滑鼠', () => page.clickAt(600, 500)],
+    ['按鍵', () => page.press('Shift', 'ShiftLeft', 16)],
+  ]) {
+    await startWith('Test-Only-1');
+    await onPage(`p.value = '';`);
+    await act();
+    check(await onPage(`p.type = 'text';`), what + '時密碼欄已經是空的，切成 text 是「顯示密碼」');
+  }
+  await startWith('');
+  await onPage('p.focus();');
+  await page.send('Input.insertText', { text: 'Test-Only-1' });
+  check(!(await onPage(`p.type = 'text'; p.value = '';`)), '打過字，切成 text 時清空，是換成別的用途');
+  await closePage(page);
+});
+
 // ---- 多國語系：另外開繁中以外介面的瀏覽器 ----
 
 // 同一個擴充功能、同一個測試伺服器，只換瀏覽器的介面語言。用完就關。
@@ -4899,6 +5928,11 @@ async function typeInto(page, selector, text) {
 // 等網頁上出現「要儲存這組密碼嗎？」
 async function promptShown(page, ms = 8000) {
   return !!(await until(async () => (await page.shadowTexts()).some((t) => /要儲存這組密碼嗎/.test(t)), ms));
+}
+
+// 「不應該跳」的檢查用這個，「要更新這個帳號的密碼嗎？」也算跳
+async function anyPromptShown(page, ms) {
+  return !!(await until(async () => (await page.shadowTexts()).some((t) => /要儲存這組密碼嗎|要更新這個帳號的密碼嗎/.test(t)), ms));
 }
 
 // 日文本來就有漢字，改找只有繁體中文才用的字，出現了就是漏翻
@@ -5430,25 +6464,302 @@ const ROUTES = {
   },
   '/jump-api': () => ({ headers: { 'Content-Type': 'application/json' }, body: '{}' }),
   '/jump-home': () => '<!doctype html><meta charset="utf-8"><title>jump home</title><link rel="icon" href="data:,"><h1>home</h1>',
-  // 有「顯示密碼」的登入頁，送出到 /press-home。?kind=：eyeButton 用 button 切換，eyeSpan 用 span 切換。
-  // 新增一種就在 kinds 加一筆：form 是表單裡多出來的內容，script 是頁面的程式
+  // 各種寫法的登入頁，登入成功到 /press-home。新增一種就在 kinds 加一筆：
+  // form 是一般登入表單裡多出來的內容，整頁自己寫的改用 body，script 是頁面的程式。
+  // ?try= 是第幾次送出。這裡只拿得到網址，密碼錯要退回同一個路徑的登入頁，靠它分出是剛打開還是送出後回來
   '/press-login': (url) => {
+    const tries = Number(url.searchParams.get('try'));
+    const fields = '<input id="u" name="username" autocomplete="username"><input id="p" name="password" type="password" autocomplete="current-password">';
+    const form = (inside, action = '/press-home') => '<form id="f" method="post" action="' + action + '">' + fields + inside + '</form>';
+    const go = '<button id="go">登入</button>';
+    const goByScript = '<button type="button" id="go">登入</button>';
+    const forgot = (attrs = '') => '<p><a id="forgot" href="/press-forgot"' + attrs + '>忘記密碼？</a></p>';
+    // 登入表單裡的送出按鈕，送到別的地方
+    const forgotSubmit = '<button id="forgot" formaction="/press-forgot">忘記密碼？</button>';
+    const err = '<p id="err" hidden>帳號或密碼錯誤</p>';
+    const keypad = '<p>' + [1, 2, 3].map((n) => '<button type="button" id="k' + n + '" onclick="typeKey(' + n + ')">' + n + '</button>').join('') + '</p>';
+    const menu = '<nav><a id="menu" href="/press-home">我的訂單</a></nav>';
+    const changeForm =
+      '<form id="f"><input id="p0" name="old" type="password"><input id="p" name="new" type="password" autocomplete="new-password"><input id="p2" name="confirm" type="password" autocomplete="new-password"><button id="go">變更密碼</button></form>' +
+      '<p id="ok" hidden>已變更</p>' + menu;
+    // confirm 是確認密碼那一欄。給空字串的話，整個表單只有一個密碼欄
+    const signupForm = (attrs = '', confirm = '<input id="p2" name="confirm" type="password" autocomplete="new-password">') =>
+      '<form id="f"' + attrs + '>' + fields.replace('current-password', 'new-password') + confirm + '<button id="go">註冊</button></form>';
+    const newPasswordForm = (text, beforeGo = '') =>
+      '<form id="f" method="post" action="/press-home"><input id="p" name="new" type="password" autocomplete="new-password"><input id="p2" name="confirm" type="password" autocomplete="new-password">' + beforeGo + '<button id="go">' + text + '</button></form>';
+    const makePassword = '<button type="button" id="make">產生密碼</button>';
+    const makeScript = 'make.onclick = () => { p.value = "Test-Only-made-1"; p2.value = p.value; };';
+    const loginBeside = '<form><input name="id"><input name="pw" type="password"><button>登入</button></form>';
+    // 兩段式登入的兩步共用同一個欄位。kept 是按「上一步」時把打過的帳號填回去，不然是空的
+    const oneField = (kept) => ({
+      body: '<form id="f"><input id="x"><button type="button" id="next"></button><button type="button" id="back">上一步</button></form>',
+      script: `
+        const next = document.getElementById("next");
+        const back = document.getElementById("back");
+        let step = 0;
+        let typed = "";
+        const show = (n) => {
+          step = n;
+          x.type = n === 1 ? "text" : "password";
+          x.name = n === 1 ? "username" : "password";
+          x.setAttribute("autocomplete", n === 1 ? "username" : "current-password");
+          x.value = n === 1 ? typed : "";
+          next.textContent = n === 1 ? "下一步" : "登入";
+          back.hidden = n === 1;
+        };
+        next.onclick = () => {
+          if (step === 2) return goHome();
+          if (${kept}) typed = x.value;
+          show(2);
+        };
+        back.onclick = () => show(1);
+        show(1);`,
+    });
+    // 很多 Vue、React 的網站，登入框的欄位沒有 name、id。passAttrs 是密碼欄多寫的屬性，tab 是切換成別的用途的字
+    const bareForm = (passAttrs = '', tab = '') =>
+      '<form id="f">' + (tab && '<p id="tab" style="cursor:pointer">' + tab + '</p>') + '<input class="name" placeholder="帳號"><input class="pass" type="password"' + passAttrs + '>' + goByScript + '</form>';
+    const barePass = 'const pass = document.querySelector(".pass");';
+    // 伺服器說要驗證碼，同一個密碼欄原地換成驗證碼欄再清空，按「驗證」才登入成功。change 是清空以外還換了什麼
+    const codeInPlace = (change = '') =>
+      barePass + 'go.onclick = () => { if (pass.type === "text") return goHome(); api().then(() => { pass.type = "text"; ' + change + 'pass.value = ""; go.textContent = "驗證"; }); };';
+    // goOn 等測試叫 __goOn() 才往下，見 siteGoesOn()
+    const shared =
+      'const hash = () => { p.value = "HASHED-0123456789"; }; const api = () => fetch("/press-api"); const goHome = () => { location.href = "/press-home"; };' +
+      // 加密後看得出來的字串
+      'const md5 = () => { p.value = "0123456789abcdef0123456789abcdef"; };' +
+      'const goOn = new Promise((r) => { window.__goOn = r; });';
     const toggle = 'document.getElementById("eye").onclick = () => { const p = document.getElementById("p"); p.type = p.type === "password" ? "text" : "password"; };';
+    const loginByFetch = 'f.onsubmit = (e) => { e.preventDefault(); api().then(goHome); };';
+    const failByFetch = 'f.onsubmit = (e) => { e.preventDefault(); api().then(() => { err.hidden = false; }); };';
+    // 跟 Discuz 一樣：送出時把密碼換成 MD5，之後就留在密碼欄。ok 是伺服器說可以的條件，不行就在原地顯示錯誤
+    const md5ByFetch = (ok) => 'f.onsubmit = (e) => { e.preventDefault(); md5(); api().then(() => { if (' + ok + ') goHome(); else err.hidden = false; }); };';
+    const captcha = '<input id="cap" name="captcha">';
+    const captchaRight = 'cap.value === "7788"';
+    // 同上，但登入鈕叫 login() 用程式送出。驗證碼不對就清掉，顯示 shown 那個元素
+    const md5ByScript = (shown) => 'const login = () => { md5(); if (' + captchaRight + ') f.submit(); else { cap.value = ""; ' + shown + '.hidden = false; } };';
+    const changeByFetch = 'f.onsubmit = (e) => { e.preventDefault(); api().then(() => { ok.hidden = false; }); };';
+    // 選單只改網址、換掉畫面，不載入新的網頁
+    const menuInPlace = 'menu.onclick = (e) => { e.preventDefault(); history.pushState({}, "", "/press-home"); f.remove(); };';
     const kinds = {
       eyeButton: { form: '<button type="button" id="eye">顯示密碼</button>', script: toggle },
       eyeSpan: { form: '<span id="eye" style="cursor:pointer">顯示</span>', script: toggle },
+      // 登入失敗只清空密碼欄，畫面上沒有別的變化，小管家不會重新掃描
+      eyeAfterFail: {
+        form: '<button type="button" id="eye">顯示密碼</button>',
+        script: toggle + 'f.onsubmit = (e) => { e.preventDefault(); api().then(() => { if (p.value === "Test-Only-1") goHome(); else p.value = ""; }); };',
+      },
+      // 藏起來時提示是一排點，顯示時換成字
+      eyeHint: {
+        form: '<button type="button" id="eye">顯示</button>',
+        script: 'const show = (on) => { p.type = on ? "text" : "password"; p.placeholder = on ? "password" : "••••••••"; }; show(false); eye.onclick = () => show(p.type === "password");',
+      },
+      // 游標進欄位就清掉 placeholder，離開再放回去
+      eyePlaceholder: {
+        form: '<button type="button" id="eye">顯示密碼</button>',
+        script: toggle + 'p.placeholder = "密碼"; p.onfocus = () => { p.placeholder = ""; }; p.onblur = () => { p.placeholder = "密碼"; };',
+      },
+      codeInPlace: { body: bareForm(' placeholder="密碼"'), script: codeInPlace('pass.placeholder = "6 位數驗證碼"; ') },
+      codeInPlaceBare: { body: bareForm(), script: codeInPlace() },
+      // 密碼欄原地換成 Email 欄，其他屬性都一樣，後面多一個新的密碼欄
+      signupInPlace: {
+        body: bareForm('', '註冊新帳號'),
+        script:
+          barePass + 'go.onclick = goHome;' +
+          'tab.onclick = () => { pass.type = "email"; const fresh = document.createElement("input"); fresh.type = "password"; fresh.className = "fresh"; pass.after(fresh); go.textContent = "註冊"; };',
+      },
+      // 帳號欄換成新的手機欄，密碼欄原地換成驗證碼欄再清空
+      smsInPlace: {
+        body: bareForm(' placeholder="密碼"', '簡訊登入'),
+        script:
+          barePass +
+          'tab.onclick = () => { const phone = document.createElement("input"); phone.type = "tel"; phone.placeholder = "手機號碼"; document.querySelector(".name").replaceWith(phone); pass.type = "text"; pass.placeholder = "簡訊驗證碼"; pass.value = ""; };',
+      },
+      plain: {},
+      divButton: { body: form('<div id="go" style="cursor:pointer" onclick="f.submit()">登 入</div>') },
+      linkButton: { body: form('<a id="go" href="/press-home" onclick="f.submit(); return false">登入</a>') },
+      imageLink: { body: form('<a id="go" href="/press-home" onclick="f.submit(); return false"><img width="60" height="24" alt=""></a>') },
+      outside: { body: form('') + '<button type="button" id="go" onclick="f.submit()">登入</button>' },
+      hashOnSubmit: { script: 'f.onsubmit = hash;' },
+      hashOnClick: { body: form('<input type="button" id="go" value="登入">'), script: 'go.onclick = () => { hash(); f.submit(); };' },
+      hashLate: { body: form('<input type="button" id="go" value="登入">'), script: 'go.onclick = () => setTimeout(() => { hash(); f.requestSubmit(); }, 1300);' },
+      clearFirst: { body: form('') + goByScript, script: 'go.onclick = () => { p.value = ""; api().then(goHome); };' },
+      fillOnClick: { body: form(goByScript), script: 'go.onclick = () => { u.value = ""; p.value = "Test-Only-1"; api().then(goHome); };' },
+      loading: { body: form(goByScript), script: 'go.onclick = () => { f.textContent = "登入中…"; api().then(goHome); };' },
+      twoStep: {
+        body:
+          '<form id="f"><div id="s1"><input id="u" name="username" autocomplete="username"><button type="button" id="next">下一步</button></div>' +
+          '<div id="s2" hidden><input id="p" name="password" type="password" autocomplete="current-password"><button id="go">登入</button></div></form>',
+        script: 'document.getElementById("next").onclick = () => { s1.hidden = true; s2.hidden = false; };' + loginByFetch,
+      },
+      oneField: oneField(false),
+      oneFieldKept: oneField(true),
+      changePassword: { body: changeForm, script: changeByFetch },
+      changePasswordSpa: { body: changeForm, script: changeByFetch + menuInPlace },
+      // 第一次送出回登入頁，第二次到 /press-home
+      retry: { body: form(go, '/press-login?kind=retry&try=' + (tries + 1)) },
+      wrong: { body: form(go, '/press-login?kind=wrong&try=1') + forgot() },
+      wrongFrame: { body: form(go, '/press-login?kind=wrongFrame&try=1') + forgot(' target="_top"') },
+      wrongInPlace: { body: form(go) + err + forgot(), script: failByFetch },
+      forgotLink: { body: form(go) + forgot() },
+      forgotSpa: { body: form(go) + forgot(), script: 'forgot.onclick = (e) => { e.preventDefault(); history.pushState({}, "", "/press-forgot"); f.remove(); };' },
+      // 跟 Discuz! X 一樣：連結不換頁，把登入那一層收起來，換成找回密碼那一層
+      findPassword: {
+        body: '<div id="loginLayer">' + form(go) + '<a id="find" href="javascript:;">找回密碼</a></div><div id="findLayer" hidden><form><input name="email"><button>提交</button></form></div>',
+        script: 'document.getElementById("find").onclick = () => { loginLayer.hidden = true; findLayer.hidden = false; };',
+      },
+      closeDialog: {
+        body: '<div id="dialog"><button type="button" id="close" aria-label="Close">×</button>' + form(go) + '</div><h1>商品</h1>',
+        script: 'document.getElementById("close").onclick = () => dialog.remove();',
+      },
+      otherForm: { body: form(go) + '<form method="post" action="/press-home"><button id="lang">換成英文</button></form>' },
+      smsTab: { body: '<div id="sms" style="cursor:pointer" onclick="f.hidden = true">簡訊登入</div>' + form(go) },
+      refill: { form: '<input type="reset" id="refill" value="重填">' },
+      cancel: { form: '<button type="button" id="cancel" onclick="goHome()">取消</button>' },
+      clickHome: {
+        body: form(go) + '<a id="home" href="/press-home">首頁</a>',
+        script: 'f.onsubmit = (e) => { e.preventDefault(); api().then(() => document.getElementById("home").click()); };',
+      },
+      blankClickHome: {
+        body: form('<div id="go" style="cursor:pointer;width:60px;height:24px"></div>') + '<a id="home" href="/press-home">首頁</a>',
+        script: 'go.onclick = () => api().then(() => document.getElementById("home").click());',
+      },
+      slow: {
+        body: form(go) + '<p><a id="help" href="/press-help" target="_blank">使用說明</a> <a id="orders" href="/press-help">我的訂單</a></p>',
+        script: 'f.onsubmit = (e) => { e.preventDefault(); api().then(() => goOn).then(goHome); };',
+      },
+      // 按了登入過一會兒才送出，中間點「忘記密碼」只在原地多一行說明
+      hashLateForgot: {
+        body: form('<input type="button" id="go" value="登入">') + forgot() + '<p id="tip" hidden>請洽櫃台</p>',
+        script: 'go.onclick = () => goOn.then(() => { hash(); f.requestSubmit(); }); forgot.onclick = (e) => { e.preventDefault(); tip.hidden = false; };',
+      },
+      enterHash: { script: 'p.onkeydown = (e) => { if (e.key === "Enter") hash(); };' },
+      enterHashClick: { body: form(goByScript), script: 'p.onkeydown = (e) => { if (e.key === "Enter") { hash(); go.click(); } }; go.onclick = () => f.submit();' },
+      enterHashLateClick: {
+        body: form(goByScript),
+        script: 'p.onkeydown = (e) => { if (e.key === "Enter") setTimeout(() => { hash(); go.click(); }, 1300); }; go.onclick = () => f.submit();',
+      },
+      toBox: { body: form(go, '/press-box') },
+      // 註冊成功後原地顯示訊息，註冊表單不見了，旁邊一直有一個登入框
+      signupBeside: {
+        body: loginBeside + signupForm() + '<p id="ok" hidden>註冊成功</p>' + menu,
+        script: 'f.onsubmit = (e) => { e.preventDefault(); api().then(() => { f.remove(); ok.hidden = false; }); };',
+      },
+      // 註冊送到同一個路徑，成功頁上只剩訊息和登入框
+      signupSamePath: { body: loginBeside + (tries ? '<p>註冊成功</p>' : signupForm(' method="post" action="/press-login?kind=signupSamePath&try=1"')) + menu },
+      // 只有一個密碼欄的註冊表單，成功後表單還在，只多一行訊息
+      signupSingle: { body: signupForm('', '') + '<p id="ok" hidden>註冊成功</p>' + menu, script: changeByFetch },
+      signupSingleSpa: { body: signupForm('', '') + '<p id="ok" hidden>註冊成功</p>' + menu, script: changeByFetch + menuInPlace },
+      signupSingleSamePath: { body: (tries ? '<p>註冊成功</p>' : '') + signupForm(' method="post" action="/press-login?kind=signupSingleSamePath&try=1"', '') + menu },
+      // 登入成功後登入框沒有拿掉，只是變成透明的
+      fadeOut: {
+        body: form(go) + menu,
+        script: 'f.onsubmit = (e) => { e.preventDefault(); api().then(() => { f.style.opacity = "0"; }); };',
+      },
+      keypad: { body: form(go) + keypad, script: 'const typeKey = (n) => { p.value += n; };' },
+      keypadAuto: { body: form('') + keypad, script: 'const typeKey = (n) => { p.value += n; if (n === 3) f.requestSubmit(); };' },
+      forgotSubmit: { form: forgotSubmit },
+      wrongForgotSubmit: { body: form(go + forgotSubmit, '/press-login?kind=wrongForgotSubmit&try=1') },
+      cancelSubmit: { body: form(go + '<button id="cancel" name="act" value="cancel">取消</button>') },
+      resetSubmit: { body: newPasswordForm('重設') },
+      resetForgot: { body: newPasswordForm('完成忘記密碼') },
+      // 兩個登入框都不是表單，登入鈕都在框外面。上面那個登入失敗，網頁清空欄位。下面那個打完密碼，網頁自己按登入
+      twoBoxes: {
+        body:
+          '<div><input id="staffName" name="username"><input id="staffPass" name="password" type="password"></div><button type="button" id="staffGo">員工登入</button>' + err +
+          '<div>' + fields + '</div><button type="button" id="go">會員登入</button>',
+        script: 'staffGo.onclick = () => api().then(() => { staffName.value = ""; staffPass.value = ""; err.hidden = false; }); go.onclick = () => api().then(goHome); p.oninput = () => { if (p.value === "Test-Only-1") go.click(); };',
+      },
+      // 帳號預先帶好 bob，用別的帳號登入失敗就整個表單還原
+      resetName: {
+        body: '<form id="f">' + fields.replace('id="u"', 'id="u" value="bob"') + go + '</form>',
+        script: 'f.onsubmit = (e) => { e.preventDefault(); api().then(() => { if (u.value === "bob") goHome(); else f.reset(); }); };',
+      },
+      changeCancel: { body: changeForm.replace('<form id="f">', '<form id="f" method="post" action="/press-home">').replace('</form>', '<button id="cancel" name="act" value="cancel">取消</button></form>') },
+      resetOne: { body: '<form id="f" method="post" action="/press-home"><input id="p" name="password" type="password"><button id="go">重設</button></form>' },
+      resetGenerate: { body: newPasswordForm('重設', makePassword), script: makeScript },
+      resetForgotGenerate: { body: newPasswordForm('完成忘記密碼', makePassword), script: makeScript },
+      // 按 Enter 送出被網頁攔下，1.3 秒後網頁把密碼換成看不出加密的字串，再自己按「重設」
+      resetEnterThenScript: {
+        body: newPasswordForm('重設'),
+        script:
+          'let again = false; f.onsubmit = (e) => { if (again) return; e.preventDefault(); setTimeout(() => { p.value = "HASHED-0123456789"; p2.value = p.value; again = true; go.click(); }, 1300); };',
+      },
+      // 打對密碼才看得到內容的網頁
+      protectedPage: { body: '<form id="f" method="post" action="/press-home"><input id="p" name="post_password" type="password"><button id="go">顯示</button></form>' },
+      // 第二步的「忘記密碼」換到別的畫面，按「改用密碼」再回到第二步
+      twoStepForgot: {
+        body:
+          '<form id="f"><div id="s1"><input id="u" name="username" autocomplete="username"><button type="button" id="next">下一步</button></div>' +
+          '<div id="s2" hidden><input id="p" name="password" type="password" autocomplete="current-password"><button id="go">登入</button><button type="button" id="forgot">忘記密碼？</button></div>' +
+          '<div id="s3" hidden><button type="button" id="back">改用密碼</button></div></form>',
+        script:
+          'const show = (step) => { for (const x of [s1, s2, s3]) x.hidden = x !== step; };' +
+          'document.getElementById("next").onclick = () => show(s2); forgot.onclick = () => show(s3); document.getElementById("back").onclick = () => show(s2);' +
+          loginByFetch,
+      },
+      // 按了登入才出現驗證碼欄，打滿四個字就由網頁換掉密碼送出
+      captchaAuto: {
+        body: form(goByScript) + '<p id="box" hidden>' + captcha + '</p>',
+        script: 'go.onclick = () => { box.hidden = false; }; cap.oninput = () => { if (cap.value.length === 4) { hash(); f.requestSubmit(); } };',
+      },
+      // 登入鈕不是送出按鈕，用程式送出，網頁上不會有 submit 事件
+      captchaByScript: {
+        body: form(captcha + goByScript) + err,
+        script: md5ByScript('err') + 'go.onclick = login; cap.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); go.click(); } };',
+      },
+      captchaLate: { body: form(captcha + goByScript) + err, script: md5ByScript('err') + 'go.onclick = () => setTimeout(login, 1300);' },
+      captchaRetry: {
+        body: form(captcha + '<button type="button" id="renew">換一張</button>' + go) + err,
+        script: md5ByFetch(captchaRight) + 'renew.onclick = () => { cap.value = ""; };',
+      },
+      signupCaptcha: { body: signupForm('', captcha) + err, script: md5ByFetch(captchaRight) },
+      iconCaptcha: { body: form(captcha + '<button id="go"><svg width="40" height="20"></svg></button>') + err, script: md5ByFetch(captchaRight) },
+      wrongName: { body: form(go) + err, script: md5ByFetch('u.value === "alice"') },
+      // 第一次按登入才出現驗證碼欄，密碼這時已經換掉。一開始就看得到驗證碼欄的話，小管家不會自己按
+      captchaLater: { body: form('<p id="box" hidden>' + captcha + '</p>' + goByScript), script: md5ByScript('box') + 'go.onclick = login;' },
+      siteGenerator: {
+        body: signupForm(' method="post" action="/press-home"', '<button type="button" id="make">產生密碼</button>'),
+        script: 'let made = 0; make.onclick = () => { p.value = "Test-Only-made-" + ++made; };',
+      },
+      // 「產生密碼」沒寫 type，就是送出按鈕。網頁攔下 submit 自己處理，ASP.NET 的 UpdatePanel 也是這樣
+      siteGeneratorSubmit: {
+        body: signupForm(' method="post" action="/press-home"', '<button id="make">產生密碼</button>'),
+        script: 'let made = 0; f.onsubmit = (e) => { if (e.submitter !== make) return; e.preventDefault(); api().then(() => { p.value = "Test-Only-made-" + ++made; }); };',
+      },
+      // 密碼太短在原地退回。密碼欄的內容夠長了，不用按按鈕，網頁自己送出
+      weakSignup: {
+        body: signupForm('', '') + err,
+        script:
+          'f.onsubmit = (e) => { e.preventDefault(); if (p.value.length > 15) goHome(); else api().then(() => { err.hidden = false; }); };' +
+          'p.oninput = () => { if (p.value.length > 15) f.requestSubmit(); };',
+      },
+      // 測試叫 freshField() 換一個新的密碼欄，打完 1 秒後網頁自己送出
+      freshField: {
+        body: form(go) + err,
+        script:
+          'f.onsubmit = (e) => { e.preventDefault(); if (p.value === "right") goHome(); else api().then(() => { err.hidden = false; }); };' +
+          'const freshField = () => { const x = p.cloneNode(); x.value = ""; x.oninput = () => setTimeout(() => f.requestSubmit(), 1000); p.replaceWith(x); x.focus(); };',
+      },
+      // 密碼欄的內容變成 right，不用按按鈕，網頁自己送出
+      autoGo: {
+        body: form(go) + err,
+        script:
+          'f.onsubmit = (e) => { e.preventDefault(); if (p.value === "right") goHome(); else api().then(() => { err.hidden = false; }); };' +
+          'p.oninput = () => { if (p.value === "right") f.requestSubmit(); };',
+      },
     };
-    const kind = kinds[url.searchParams.get('kind')];
-    return (
-      '<!doctype html><meta charset="utf-8"><title>press login</title><link rel="icon" href="data:,">' +
-      '<form method="post" action="/press-home"><input id="u" name="username" autocomplete="username"><input id="p" name="password" type="password" autocomplete="current-password">' +
-      kind.form +
-      '<button id="go">登入</button></form><script>' +
-      kind.script +
-      '</script>'
-    );
+    const name = url.searchParams.get('kind');
+    if (name === 'retry' && tries === 2) return { status: 302, headers: { Location: '/press-home' } };
+    const { body, form: extra = '', script = '' } = kinds[name];
+    return '<!doctype html><meta charset="utf-8"><title>press login</title><link rel="icon" href="data:,">' + (body || form(extra + go)) + '<script>' + shared + script + '</script>';
   },
+  '/press-api': () => ({ headers: { 'Content-Type': 'application/json' }, body: '{}' }),
   '/press-home': () => '<!doctype html><meta charset="utf-8"><title>press home</title><link rel="icon" href="data:,"><h1>home</h1>',
+  // 登入後的網頁，裡面也有一個密碼欄
+  '/press-box': () =>
+    '<!doctype html><meta charset="utf-8"><title>press box</title><link rel="icon" href="data:,"><form><input name="pin" type="password"><button>解鎖</button></form><a id="more" href="/press-help">使用說明</a>',
+  '/press-forgot': () => '<!doctype html><meta charset="utf-8"><title>press forgot</title><link rel="icon" href="data:,"><h1>forgot</h1>',
+  '/press-help': () => '<!doctype html><meta charset="utf-8"><title>press help</title><link rel="icon" href="data:,"><h1>help</h1>',
   // 別的網站（用 localhost 開，主機名稱跟 127.0.0.1 不同）去碰要帳密的假設備：iframe、自動送出的 POST 表單、fetch
   '/x-iframe': () => '<!doctype html><meta charset="utf-8"><title>x iframe</title><iframe src="http://127.0.0.1:' + AUTH_PORT + '/iframe/auth"></iframe>',
   '/x-post': () => '<!doctype html><meta charset="utf-8"><title>x post</title><form method="post" action="http://127.0.0.1:' + AUTH_PORT + '/post/auth"><input name="a" value="1"></form><script>document.forms[0].submit();</script>',

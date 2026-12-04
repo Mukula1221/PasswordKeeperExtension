@@ -63,12 +63,15 @@
   }
 
   // 看和刪在同一個工作裡。分成兩步的話，新網頁剛好在中間來問，會拿到要丟掉的帳密。回傳有沒有刪，排滿時不刪。
-  function clearPendingIf(tabId, matches) {
+  // keepUsername 是只丟密碼，留著兩段式登入第一步打的帳號。時間照原本的算，不會因為離開又多放 2 分鐘。
+  function clearPendingIf(tabId, matches, keepUsername = false) {
     if (tabId == null || isFull(tabId)) return Promise.resolve(false);
     return queued(tabId, async () => {
       const p = await readPending(tabId);
       if (!p || !matches(p)) return false;
-      await chrome.storage.session.remove(pendingKey(tabId));
+      const { host, origin, username, submitUrl, at } = p;
+      if (keepUsername && username) await chrome.storage.session.set({ [pendingKey(tabId)]: { host, origin, username, submitUrl, at } });
+      else await chrome.storage.session.remove(pendingKey(tabId));
       return true;
     });
   }
@@ -88,7 +91,8 @@
       else if (old && (old.host !== data.host || old.origin !== data.origin)) old = old.password ? null : { username: old.username };
       const merged = { ...(old || {}), at: Date.now() };
       // submitUrl 是按下登入時的網址（不含查詢字串），新頁面用它判斷是不是登入失敗被退回同一頁
-      for (const k of ['host', 'origin', 'username', 'password', 'submitUrl']) {
+      // signup 是註冊、改密碼的表單送出的。false 也要蓋過去，註冊之後又登入一次就算登入
+      for (const k of ['host', 'origin', 'username', 'password', 'submitUrl', 'signup']) {
         if (data[k] != null && data[k] !== '') merged[k] = data[k];
       }
       await chrome.storage.session.set({ [pendingKey(tabId)]: merged });
@@ -142,7 +146,7 @@
     if (!askerOrigin || askerOrigin !== p.origin) {
       return { pending: { host: p.host, origin: p.origin, username: p.username }, mode, existingUsername };
     }
-    const { at, ...pending } = p;
+    const { at, signup, ...pending } = p;
     return { pending, mode, existingId: existing ? existing.id : null, existingUsername };
   }
 

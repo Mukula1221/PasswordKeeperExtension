@@ -364,6 +364,107 @@ test('離開登入頁：從同一頁送出的才丟，同來源的 iframe 也可
   }
 });
 
+// 註冊成功的網頁上常常另外有登入框，使用者在那裡點連結離開，不代表註冊沒成功
+test('離開登入頁：註冊、改密碼送出的那組不丟，按「不用」才丟', async () => {
+  const left = { type: 'pending.clear', page: 'https://login.example/signin' };
+  const bg = loadBackground();
+  await loggedIn(bg, { signup: true });
+  for (const sender of [page('https://login.example/signin'), SAME_FRAME]) {
+    assert.equal(await ok(bg, left, sender), false, '給了 page 不能丟：' + sender.frameId);
+  }
+  assert.equal((await ok(bg, { type: 'pending.get' }, SAME_TOP)).pending.username, 'alice');
+  await ok(bg, { type: 'pending.clear' }, SAME_TOP);
+  assert.equal((await ok(bg, { type: 'pending.get' }, SAME_TOP)).pending, null, '沒給 page 照舊丟');
+});
+
+test('離開登入頁：註冊之後同一個分頁又登入一次，就照登入的規則丟', async () => {
+  // 只有 true 才算註冊，網頁送別的值來也當成登入
+  for (const signup of [false, undefined, null, 1, 'true', {}]) {
+    const bg = loadBackground();
+    await loggedIn(bg, { signup: true });
+    await loggedIn(bg, { signup });
+    assert.equal(await ok(bg, { type: 'pending.clear', page: 'https://login.example/signin' }, page('https://login.example/signin')), true, JSON.stringify(signup));
+    assert.equal((await ok(bg, { type: 'pending.get' }, SAME_TOP)).pending, null, JSON.stringify(signup));
+  }
+});
+
+test('暫存的帳密：是不是註冊只有背景程式自己用，不回給網頁', async () => {
+  const bg = loadBackground();
+  await loggedIn(bg, { signup: true });
+  const got = await ok(bg, { type: 'pending.get' }, SAME_TOP);
+  assert.deepEqual(Object.keys(got.pending).sort(), ['host', 'origin', 'password', 'submitUrl', 'username']);
+});
+
+// 兩段式登入的第二頁只有密碼欄，照第一頁打的帳號決定填哪一組。帳號在 tab 7 的 first 打，再到 second
+async function secondPage(first, second) {
+  const bg = loadBackground();
+  for (const username of ['alice', 'bob']) {
+    await saveFromOptions(bg, { url: second, username, password: 'Test-Only-' + username });
+    // 隔開幾毫秒，最近用過的才一定是最後存的 bob
+    await new Promise((r) => setTimeout(r, 5));
+  }
+  await ok(bg, { type: 'pending.set', username: first.username }, page(first.url));
+  return (await ok(bg, { type: 'entries.forHost' }, page(second))).autoFillEntry;
+}
+
+test('兩段式登入：同一個主網域的第二頁，填第一頁打的那個帳號，沒存過就不填', async () => {
+  for (const second of ['https://login.example.com/pass', 'https://auth.example.com/pass']) {
+    assert.equal((await secondPage({ url: 'https://login.example.com/name', username: 'alice' }, second)).username, 'alice', second);
+    assert.equal(await secondPage({ url: 'https://login.example.com/name', username: 'carol' }, second), null, second);
+  }
+});
+
+test('在一個網站只打了帳號就到別的網站，不影響別的網站的自動填入', async () => {
+  for (const username of ['alice', 'carol']) {
+    assert.equal((await secondPage({ url: 'https://id.example.com/name', username }, 'https://shop.example.org/login')).username, 'bob', username);
+  }
+});
+
+const LEFT = { type: 'pending.clear', page: 'https://login.example/signin' };
+const SIGNIN = page('https://login.example/signin');
+const stored = (bg) => bg.chrome.storage.session.data['pending:7'];
+
+// 兩段式登入的第二步沒有帳號欄。帳號也丟掉的話，使用者回來打對密碼，存到的就沒有帳號
+test('離開兩段式登入的第二步：只丟密碼，帳號留著，跟下一次送的密碼合併', async () => {
+  const bg = loadBackground();
+  await loggedIn(bg);
+  // 往前調 1 分鐘，看得出時間有沒有重算
+  const at = (stored(bg).at -= 60 * 1000);
+  // 丟掉之後馬上來問，不能問到剛丟的密碼
+  const [cleared, asked] = await Promise.all([ok(bg, { ...LEFT, keepUsername: true }, SIGNIN), ok(bg, { type: 'pending.get' }, SAME_TOP)]);
+  assert.equal(cleared, true);
+  assert.deepEqual(asked, { pending: null, mode: null });
+  assert.deepEqual({ ...stored(bg) }, { host: 'login.example', origin: 'https://login.example', username: 'alice', submitUrl: 'https://login.example/signin', at });
+  assert.deepEqual(await ok(bg, { type: 'pending.get' }, SAME_TOP), { pending: null, mode: null });
+  await loggedIn(bg, { username: '', password: 'Test-Only-2' });
+  const { pending } = await ok(bg, { type: 'pending.get' }, SAME_TOP);
+  assert.deepEqual([pending.username, pending.password], ['alice', 'Test-Only-2']);
+});
+
+test('離開登入頁：只有 keepUsername 是 true 才留帳號，沒給 page 的不看', async () => {
+  for (const [msg, sender] of [
+    ...[false, undefined, null, 1, 'true', {}].map((keepUsername) => [{ ...LEFT, keepUsername }, SIGNIN]),
+    [{ type: 'pending.clear', keepUsername: true }, SAME_TOP],
+  ]) {
+    const bg = loadBackground();
+    await loggedIn(bg);
+    assert.equal(await ok(bg, msg, sender), true, JSON.stringify(msg));
+    assert.equal(stored(bg), undefined, JSON.stringify(msg));
+  }
+});
+
+test('離開兩段式登入的第二步：暫存裡沒有帳號就整筆刪掉，註冊的照舊不丟', async () => {
+  const noName = loadBackground();
+  await loggedIn(noName, { username: '' });
+  assert.equal(await ok(noName, { ...LEFT, keepUsername: true }, SIGNIN), true);
+  assert.equal(stored(noName), undefined);
+
+  const signup = loadBackground();
+  await loggedIn(signup, { signup: true });
+  assert.equal(await ok(signup, { ...LEFT, keepUsername: true }, SIGNIN), false);
+  assert.equal(stored(signup).password, 'Test-Only-pass');
+});
+
 test('網頁存完的回答不帶密碼、歷史和備註，管理頁照舊拿到整筆', async () => {
   for (const sender of [OTHER_TOP, SAME_TOP]) {
     const bg = loadBackground();

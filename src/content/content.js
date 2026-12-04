@@ -6,7 +6,7 @@
 // 4. 點帳號或密碼欄時跳出帳號清單讓使用者選（可以用鍵盤操作）
 // 5. 設新密碼的表單裡提供「產生強密碼」
 // 6. 讓使用者選一顆按鈕，之後開到那一頁就自動點（自動點選）
-// 所有畫面都畫在 shadow DOM 裡，網頁本身的 CSS 和 JS 碰不到（見 ui.js）。找欄位在 fields.js，自動點選找按鈕在 click-target.js。
+// 所有畫面都畫在 shadow DOM 裡，網頁本身的 CSS 和 JS 碰不到（見 ui.js）。找欄位在 fields.js，自動點選找按鈕在 click-target.js，分辨按的是不是登入在 login-press.js，記住使用者打的帳密在 typed-login.js。
 (() => {
   const PK = (globalThis.PK ??= {});
   // 同一個環境載入第二次時不要重複掛事件
@@ -17,6 +17,8 @@
   const { el, hiddenFromUser, logoMark, refreshShadowStyle, setTheme, toast, ui } = PK.contentUi;
   const { attrText, canFill, clearFilledPasswords, detectGroups, isPasswordField, isTextInput, isUsable, isVisible, notePassword, seenByUser, setValue, typeChanged, usableInputs } = PK.contentFields;
   const { CLICKABLE, clickableOf, elementText, findClickTarget, fireClick, selectorFor } = PK.clickTarget;
+  const { AUTO_SUBMIT_WORDS, pressKind, submitCounts } = PK.loginPress;
+  const { forget: forgetPressed, forgetField, remember, valuesFor } = PK.typedLogin;
 
   const HOST = location.hostname.toLowerCase();
   const ORIGIN = location.origin;
@@ -214,14 +216,21 @@
 
   // ---- 填值 ----
 
+  // 使用者按登入那一刻記的帳密（見 typed-login.js）要先作廢才填。
+  // 填的時候會發 input 事件，有些網頁收到就自己送出，那時要交出去的是剛填的。
+  function fillField(field, value) {
+    forgetPressed();
+    setValue(field, value);
+  }
+
   function fillGroup(group, entry, force) {
     let did = false;
     if (group.user && entry.username && canFill(group.user, force)) {
-      setValue(group.user, entry.username);
+      fillField(group.user, entry.username);
       did = true;
     }
     if (group.pass && entry.password && canFill(group.pass, force)) {
-      setValue(group.pass, entry.password);
+      fillField(group.pass, entry.password);
       did = true;
     }
     if (did && entry.id) send({ type: 'entries.touch', id: entry.id });
@@ -456,7 +465,7 @@
     // 沒標 autocomplete 的話：三欄以上是「目前、新、確認」，取最後兩欄；兩欄以下全填
     if (!targets.length) targets = group.passList.length >= 3 ? group.passList.slice(-2) : group.passList;
     if (!targets.length) return false;
-    for (const p of targets) setValue(p, password);
+    for (const p of targets) fillField(p, password);
     return true;
   }
 
@@ -670,7 +679,7 @@
   // ---- 攔截登入動作 ----
 
   let groups = [];
-  let lastSent = { key: '', at: 0 };
+  let lastSent = { key: '', at: 0, signup: false };
   let watchTimer = null;
 
   function groupContaining(node) {
@@ -688,14 +697,41 @@
     return g.pass ? g.pass.value : '';
   }
 
+  function readGroup(g) {
+    return { username: g.user ? g.user.value.trim() : '', password: readPassword(g) };
+  }
+
+  // 要交給背景程式的帳密：按下去那一刻記的和現在的，照 typed-login.js 的規則挑
+  function valuesOf(g) {
+    return valuesFor(g.container, readGroup(g));
+  }
+
+  // 真人按的時候記，小管家自己按之前也記。網頁自己點的不記，點之前可能已經把密碼換掉了
+  function rememberPressed(button) {
+    remember(new Map(groups.map((g) => [g.container, readGroup(g)])), button);
+  }
+
+  // 按的東西不在任何登入框裡時，當作是按給打了密碼的那個
+  function typedGroup() {
+    return groups.find((g) => valuesOf(g).password) || null;
+  }
+
+  // 跟按的東西對應的登入欄位在哪個表單，不在表單裡就是 null
+  function loginFormOf(node) {
+    const g = groupContaining(node) || typedGroup();
+    const field = g && (g.pass || g.user);
+    return field ? field.form : null;
+  }
+
   function capture(g) {
     if (!g) return;
-    const username = g.user ? g.user.value.trim() : '';
-    const password = readPassword(g);
+    const { username, password } = valuesOf(g);
     if (!password && !(g.kind === 'useronly' && username)) return;
     const key = username + '\u0000' + password;
     if (lastSent.key === key && Date.now() - lastSent.at < 1500) return;
-    lastSent = { key, at: Date.now() };
+    // 註冊、改密碼的表單，只有一個密碼欄、網站標了 new-password 的也算
+    const signup = isNewPasswordGroup(g);
+    lastSent = { key, at: Date.now(), signup };
     send({
       type: 'pending.set',
       host: HOST,
@@ -703,6 +739,7 @@
       username,
       password: password || null,
       submitUrl: location.origin + location.pathname,
+      signup,
     }).then((res) => {
       if (!res.ok) {
         console.warn(TAG, res.error);
@@ -731,10 +768,38 @@
     }, 500);
   }
 
+  // 使用者不登入了。登入框還看得到，剛才那次多半沒有登入成功，叫背景程式丟掉從這一頁送出的那組。
+  // 註冊、改密碼的不丟：成功後表單常常留在原地，旁邊也可能另外有登入框，到下一頁還是要問，所以也繼續盯著有沒有換頁。
+  function leaveLogin() {
+    if (lastSent.signup) return;
+    const boxes = detectGroups().filter((g) => g.kind === 'login' && seenByUser(g.pass));
+    if (!boxes.length) return;
+    clearInterval(watchTimer);
+    // 網站晚一點還是可能送出剛才那組，那時要重新交給背景程式，不能當成剛交過的跳過
+    lastSent = { key: '', at: 0, signup: false };
+    // 兩段式登入的第二步沒有帳號欄，帳號是第一步記的。只丟密碼，使用者回來重打時才接得起來
+    const keepUsername = boxes.every((g) => !g.user);
+    send({ type: 'pending.clear', page: location.origin + location.pathname, keepUsername }).then((res) => {
+      if (!res.ok) console.warn(TAG, res.error);
+    });
+  }
+
+  // 真人剛點的、點的時候不記的那顆按鈕，等 submit 事件來了才記
+  let skippedPress = null;
+
   document.addEventListener(
     'submit',
     (e) => {
-      capture(groupContaining(e.target) || groups.find((g) => readPassword(g)));
+      // 送出別的表單（換語言、搜尋）不是登入。密碼欄不在任何表單裡時看不出是哪個，照樣算
+      const g = groupContaining(e.target) || groups.find((x) => x.pass && !x.pass.form && valuesOf(x).password);
+      if (!g) return;
+      // 「忘記密碼」「取消」也可能是送出按鈕，那不是登入
+      if (e.submitter && !submitCounts(e.submitter, isNewPasswordGroup(g))) return;
+      // 真人剛點的「重設」「忘記密碼」這類按鈕，點的時候沒記，送出才算登入，這時才記。
+      // 不然會交出更早按「產生密碼」記的值。網頁自己用程式按的不記，那時密碼欄可能已經被網頁換掉
+      if (e.submitter && e.submitter.contains(skippedPress)) rememberPressed(e.submitter);
+      skippedPress = null;
+      capture(g);
     },
     true
   );
@@ -742,18 +807,47 @@
   document.addEventListener(
     'click',
     (e) => {
-      const target = e.target instanceof Element ? e.target : null;
-      if (!target) return;
-      const btn = target.closest('button, input[type=submit], input[type=button], input[type=image], [role=button], a');
-      if (!btn) return;
+      skippedPress = null;
+      if (!groups.length || !(e.target instanceof Element)) return;
+      const press = pressKind(e.target, loginFormOf);
+      if (e.isTrusted && (!press || press.kind === 'leave')) skippedPress = e.target;
+      if (!press) return;
+      // 有些網站登入成功後用程式點連結換頁，不是使用者要離開，照樣當成登入
+      if (press.kind === 'leave' && e.isTrusted) {
+        // 按著 Ctrl、Shift、Meta 點的連結開在別的分頁或視窗，使用者還在登入頁
+        if (!e.ctrlKey && !e.shiftKey && !e.metaKey) leaveLogin();
+        return;
+      }
+      if (e.isTrusted) rememberPressed(press.node);
+      // 按鈕可能馬上被網頁拿掉，要先找好是哪個登入框的
+      const g = groupContaining(press.node);
       // 等網頁自己的 click handler 跑完再讀值，有些網站會在 click 時才把值組好
-      setTimeout(() => capture(groupContaining(btn) || groups.find((g) => readPassword(g))), 0);
+      setTimeout(() => capture(g || typedGroup()), 0);
+    },
+    true
+  );
+
+  // 又打了帳號或密碼，按下去那一刻記的就過時了。
+  // 只作廢打字的那一欄：帳號打錯時只會改帳號，密碼欄裡這時可能是網頁換掉後的字串。
+  // 在別的欄位打字不算：有些網站按了登入才要驗證碼，打完才把密碼換掉送出。
+  document.addEventListener(
+    'input',
+    (e) => {
+      if (!e.isTrusted) return;
+      const g = groupForField(e.target);
+      if (g) forgetField(g.container, e.target === g.user ? 'username' : 'password');
+      else if (isPasswordField(e.target)) forgetPressed();
     },
     true
   );
 
   function groupForField(node) {
     return groups.find((x) => x.user === node || x.pass === node || x.passList.includes(node)) || null;
+  }
+
+  // 登入框裡帳號、密碼以外的輸入欄位，例如驗證碼。按鈕不算，在按鈕上按 Enter 會另外收到點擊
+  function isOtherLoginInput(node) {
+    return !!groupContaining(node) && node.matches('input:not([type=button], [type=submit], [type=reset], [type=image])');
   }
 
   // 清單打開時：上下鍵選、Enter 填、Esc 關。沒打開時在欄位按下鍵會打開。
@@ -793,6 +887,8 @@
       }
       if (e.key === 'Enter') {
         const g = groupForField(e.target);
+        // 在驗證碼欄按 Enter 時只先記，網頁送出或點登入按鈕時才交給背景程式
+        if (e.isTrusted && (g || isOtherLoginInput(e.target))) rememberPressed();
         if (g) capture(g);
       }
     },
@@ -940,6 +1036,7 @@
 
   // 幫使用者按登入：先找表單的送出按鈕，沒有就找文字像「登入」的按鈕，再沒有就直接送出表單
   function submitGroup(g) {
+    rememberPressed();
     const buttons = Array.from(
       g.container.querySelectorAll('button, input[type=submit], input[type=button], input[type=image], [role=button]')
     ).filter(isUsable);
@@ -947,11 +1044,7 @@
       (b) => b.matches('button[type=submit], input[type=submit], input[type=image]') || (b.tagName === 'BUTTON' && !b.getAttribute('type'))
     );
     if (!btn) {
-      btn = buttons.find((b) =>
-        /登入|登錄|login|log in|sign ?in|submit|進入|確定|下一步|next|continue|ログイン|サインイン|送信|次へ/i.test(
-          (b.value || '') + ' ' + (b.textContent || '') + ' ' + (b.getAttribute('aria-label') || '')
-        )
-      );
+      btn = buttons.find((b) => AUTO_SUBMIT_WORDS.test((b.value || '') + ' ' + (b.textContent || '') + ' ' + (b.getAttribute('aria-label') || '')));
     }
     if (btn) {
       btn.click();
@@ -1081,6 +1174,7 @@
     // 「我同意」這種勾選框已經勾了就不要再點，再點會變成取消勾選
     const box = target instanceof HTMLLabelElement ? target.control : target;
     if (box instanceof HTMLInputElement && /^(checkbox|radio)$/.test(box.type) && box.checked) return;
+    rememberPressed();
     fireClick(target);
     toast(formatText(TEXT.clickDone, (rule.text || TEXT.clickButtonFallback).slice(0, 20)));
   }
@@ -1398,6 +1492,7 @@
       cache = null;
       closeDropdown();
       closeBanner();
+      forgetPressed();
       clearFilledPasswords();
       sendResponse({ ok: true });
       return false;

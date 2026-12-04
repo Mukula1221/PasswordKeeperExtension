@@ -654,6 +654,7 @@
         username: data.username,
         password: data.password,
         submitUrl: data.submitUrl,
+        signup: data.signup === true,
       });
       // 合併後的帳密不回給呼叫的網頁，同來源的 iframe 也不行
       return !!merged;
@@ -667,11 +668,14 @@
 
     // 登入框可能在 iframe 裡，在 iframe 裡點「忘記密碼」也要丟得掉，所以給了 page 時 iframe 也收。
     // 但不管是不是最上層，都要跟暫存同一個來源，不然別的網站可以一個一個猜登入頁的路徑。
-    async 'pending.clear'({ page }, sender) {
+    // 註冊、改密碼送出的不丟。註冊成功的網頁上常常另外有登入框，看起來跟登入失敗被退回來一樣。
+    // 兩段式登入的第二步沒有帳號欄，content.js 會帶 keepUsername。帳號也丟掉的話，使用者回來打對密碼，存到的就沒有帳號。
+    async 'pending.clear'({ page, keepUsername }, sender) {
       if (!sender.tab) return true;
       if (page == null) return PK.callers.fromTopFrame(sender) ? PK.pending.clearPendingIf(sender.tab.id, () => true) : false;
       const askerOrigin = originFromUrl(sender.url);
-      return PK.pending.clearPendingIf(sender.tab.id, (p) => p.submitUrl === page && !!askerOrigin && askerOrigin === p.origin);
+      const fromHere = (p) => !p.signup && p.submitUrl === page && !!askerOrigin && askerOrigin === p.origin;
+      return PK.pending.clearPendingIf(sender.tab.id, fromHere, keepUsername === true);
     },
 
   };
