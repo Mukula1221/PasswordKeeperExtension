@@ -23,14 +23,26 @@
     return hostFromUrl(sender && sender.url);
   }
 
+  // frameId 是瀏覽器填的。沒有 frameId 的不算最上層。
+  function fromTopFrame(sender) {
+    return !!sender && sender.frameId === 0;
+  }
+
   // content.js 能存的網站：它自己所在的網站，加上這個分頁暫存的登入資料那個網站。
   // 登入後跳到別的網域、或登入框在 iframe 裡時，跳「要儲存嗎？」的是另一個網站的 content.js。
   // 暫存的 host 和 origin 是 pending.set 時用那個 content.js 的網址算的，不是網頁給的。
+  // 只有最上層的網頁能存，iframe 一律回空的。
+  // 跟登入時不同來源的網頁要存的話，密碼用這裡的 password（背景程式記著的那組），暫存裡還沒有密碼就不列。
   async function contentSaveSites(sender) {
+    if (!fromTopFrame(sender)) return [];
     const sites = [];
     // 暫存的排前面：同一個網站時，用登入當時那一頁的 origin
     const pending = sender.tab ? await PK.pending.getPending(sender.tab.id) : null;
-    if (pending && pending.host) sites.push({ host: pending.host, origin: pending.origin });
+    if (pending && pending.host) {
+      const askerOrigin = originFromUrl(sender.url);
+      if (askerOrigin && askerOrigin === pending.origin) sites.push({ host: pending.host, origin: pending.origin });
+      else if (pending.password) sites.push({ host: pending.host, origin: pending.origin, password: pending.password });
+    }
     sites.push({ host: hostFromUrl(sender.url), origin: originFromUrl(sender.url) });
     return sites;
   }
@@ -45,5 +57,5 @@
     return !fromExtensionPage(sender) && PK.platform.privateBlocked(sender && sender.tab && sender.tab.incognito);
   }
 
-  PK.callers = { callerHost, contentSaveSites, fromBlockedPrivateTab, fromExtensionPage, requireExtensionPage, siteNotAllowed };
+  PK.callers = { callerHost, contentSaveSites, fromBlockedPrivateTab, fromExtensionPage, fromTopFrame, requireExtensionPage, siteNotAllowed };
 })();

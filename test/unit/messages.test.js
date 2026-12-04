@@ -60,6 +60,14 @@ test('網頁送來只限擴充功能頁面的訊息，一律拒絕', async () =>
   await rejected(bg, { type: 'entries.all' }, {}, 'bg_extension_page_only');
 });
 
+test('網頁可以叫醒背景程式，鎖住時也可以，回答裡沒有資料', async () => {
+  const bg = loadBackground();
+  await bg.settle();
+  assert.equal(await ok(bg, { type: 'ping' }, EVIL), 'pong');
+  await bg.chrome.storage.local.set({ settings: { lock: { enabled: true, mode: 'password' } }, vaultKeyLock: { mode: 'password' } });
+  assert.equal(await ok(bg, { type: 'ping' }, EVIL), 'pong');
+});
+
 test('不認得的訊息和 Object 內建的名字都拒絕', async () => {
   const bg = loadBackground();
   for (const type of ['nope', 'toString', 'constructor', '__proto__', 'hasOwnProperty', 'valueOf']) {
@@ -144,6 +152,16 @@ test('網頁只能把自己的網站設成永遠不問', async () => {
   await ok(bg, { type: 'neverSave.add', host: 'evil.example' }, EVIL);
   const settings = await ok(bg, { type: 'settings.get' }, OPTIONS);
   assert.deepEqual(settings.neverSave, ['evil.example']);
+});
+
+// 設定裡有使用者設過的其他網站、自動點選的網址、備份檔的路徑
+test('網頁設「永遠不問」只拿得到 true，管理頁照舊拿到整份設定', async () => {
+  const bg = loadBackground();
+  await ok(bg, { type: 'neverSave.add', host: 'clinic.example' }, OPTIONS);
+  for (const times of ['第一次', '設過了又設一次']) assert.equal(await ok(bg, { type: 'neverSave.add', host: 'evil.example' }, EVIL), true, times);
+  const full = await ok(bg, { type: 'neverSave.add', host: 'other.example' }, OPTIONS);
+  assert.deepEqual(full.neverSave, ['clinic.example', 'evil.example', 'other.example']);
+  assert.deepEqual(full, await ok(bg, { type: 'settings.get' }, OPTIONS));
 });
 
 test('網頁產生密碼時不能改掉產生密碼的設定', async () => {
@@ -262,4 +280,280 @@ test('網頁拿到的帳號只有填入要用的五個欄位，小視窗照舊�
   const fromPopup = await ok(bg, { type: 'entries.forHost', host: 'x.example', url: 'https://x.example/login' }, POPUP);
   assert.equal(fromPopup.entries[0].note, '部門共用');
   assert.equal(fromPopup.entries[0].history.length, 1);
+});
+
+// 在 login.example 登入，暫存在分頁 7。後面的測試從不同的網頁來問
+async function loggedIn(bg, extra) {
+  await ok(bg, { type: 'pending.set', username: 'alice', password: 'Test-Only-pass', submitUrl: 'https://login.example/signin', ...extra }, page('https://login.example/signin'));
+}
+const SAME_TOP = page('https://login.example/home');
+const OTHER_TOP = page('https://app.other/home');
+const SAME_FRAME = page('https://login.example/frame', 7, 3);
+const OTHER_FRAME = page('https://ads.other/frame', 7, 4);
+const savedPasswords = async (bg) => (await ok(bg, { type: 'entries.all' }, OPTIONS)).map((e) => [e.host, e.username, e.password]);
+
+test('暫存的帳密：最上層、同一個來源的網頁拿得到密碼，存的是提示上改過的', async () => {
+  const bg = loadBackground();
+  await loggedIn(bg);
+  const got = await ok(bg, { type: 'pending.get' }, SAME_TOP);
+  assert.equal(got.pending.password, 'Test-Only-pass');
+  assert.equal(got.pending.submitUrl, 'https://login.example/signin');
+  await ok(bg, { type: 'entries.save', entry: { host: 'login.example', username: 'alice', password: 'Test-Only-edited' } }, SAME_TOP);
+  assert.deepEqual(await savedPasswords(bg), [['login.example', 'alice', 'Test-Only-edited']]);
+});
+
+test('暫存的帳密：最上層、不同來源的網頁只拿得到帳號和網站，存的是背景程式記著的密碼', async () => {
+  const bg = loadBackground();
+  await loggedIn(bg);
+  const got = await ok(bg, { type: 'pending.get' }, OTHER_TOP);
+  assert.deepEqual(Object.keys(got.pending).sort(), ['host', 'origin', 'username']);
+  assert.equal('existingId' in got, false);
+  await ok(bg, { type: 'entries.save', entry: { host: 'login.example', username: 'alice', password: 'Test-Only-forged' } }, OTHER_TOP);
+  assert.deepEqual(await savedPasswords(bg), [['login.example', 'alice', 'Test-Only-pass']]);
+});
+
+test('暫存的帳密：不同來源的網頁不帶密碼也存得了，改過的帳號照存', async () => {
+  const bg = loadBackground();
+  await loggedIn(bg);
+  await ok(bg, { type: 'entries.save', entry: { host: 'login.example', username: 'alice2' } }, OTHER_TOP);
+  assert.deepEqual(await savedPasswords(bg), [['login.example', 'alice2', 'Test-Only-pass']]);
+});
+
+test('同一台主機換了通訊協定或連接埠，算不同來源', async () => {
+  for (const url of ['http://login.example/home', 'https://login.example:8443/home']) {
+    const bg = loadBackground();
+    await loggedIn(bg);
+    assert.equal('password' in (await ok(bg, { type: 'pending.get' }, page(url))).pending, false, url);
+    await ok(bg, { type: 'entries.save', entry: { host: 'login.example', username: 'alice', password: 'Test-Only-forged' } }, page(url));
+    assert.deepEqual(await savedPasswords(bg), [['login.example', 'alice', 'Test-Only-pass']], url);
+  }
+});
+
+test('只記到帳號、還沒有密碼時，不同來源的網頁不能替登入的網站存密碼', async () => {
+  const bg = loadBackground();
+  await loggedIn(bg, { password: null });
+  await rejected(bg, { type: 'entries.save', entry: { host: 'login.example', username: 'alice', password: 'Test-Only-forged' } }, OTHER_TOP, 'bg_site_not_allowed');
+});
+
+test('暫存的帳密：iframe 問不到，不能存，也不能設成永遠不問', async () => {
+  for (const frame of [SAME_FRAME, OTHER_FRAME]) {
+    const bg = loadBackground();
+    await loggedIn(bg);
+    assert.deepEqual(await ok(bg, { type: 'pending.get' }, frame), { pending: null, mode: null });
+    await rejected(bg, { type: 'entries.save', entry: { host: 'login.example', username: 'alice', password: 'x' } }, frame, 'bg_site_not_allowed');
+    await rejected(bg, { type: 'neverSave.add', host: 'login.example' }, frame, 'bg_site_not_allowed');
+    await ok(bg, { type: 'pending.clear' }, frame);
+    assert.equal((await ok(bg, { type: 'pending.get' }, SAME_TOP)).pending.username, 'alice', 'iframe 不能直接丟掉');
+  }
+});
+
+test('離開登入頁：從同一頁送出的才丟，同來源的 iframe 也可以，不同來源的 iframe 不行', async () => {
+  const left = { type: 'pending.clear', page: 'https://login.example/signin' };
+  for (const [msg, sender, gone] of [
+    [left, page('https://login.example/signin'), true],
+    [left, SAME_FRAME, true],
+    [left, OTHER_FRAME, false],
+    [{ type: 'pending.clear', page: 'https://login.example/home' }, SAME_TOP, false],
+    [{ type: 'pending.clear' }, OTHER_TOP, true],
+  ]) {
+    const bg = loadBackground();
+    await loggedIn(bg);
+    await ok(bg, msg, sender);
+    const { pending } = await ok(bg, { type: 'pending.get' }, SAME_TOP);
+    assert.equal(pending === null, gone, JSON.stringify([msg, sender.url, sender.frameId]));
+  }
+});
+
+// 註冊成功的網頁上常常另外有登入框，使用者在那裡點連結離開，不代表註冊沒成功
+test('離開登入頁：註冊、改密碼送出的那組不丟，按「不用」才丟', async () => {
+  const left = { type: 'pending.clear', page: 'https://login.example/signin' };
+  const bg = loadBackground();
+  await loggedIn(bg, { signup: true });
+  for (const sender of [page('https://login.example/signin'), SAME_FRAME]) {
+    assert.equal(await ok(bg, left, sender), false, '給了 page 不能丟：' + sender.frameId);
+  }
+  assert.equal((await ok(bg, { type: 'pending.get' }, SAME_TOP)).pending.username, 'alice');
+  await ok(bg, { type: 'pending.clear' }, SAME_TOP);
+  assert.equal((await ok(bg, { type: 'pending.get' }, SAME_TOP)).pending, null, '沒給 page 照舊丟');
+});
+
+test('離開登入頁：註冊之後同一個分頁又登入一次，就照登入的規則丟', async () => {
+  // 只有 true 才算註冊，網頁送別的值來也當成登入
+  for (const signup of [false, undefined, null, 1, 'true', {}]) {
+    const bg = loadBackground();
+    await loggedIn(bg, { signup: true });
+    await loggedIn(bg, { signup });
+    assert.equal(await ok(bg, { type: 'pending.clear', page: 'https://login.example/signin' }, page('https://login.example/signin')), true, JSON.stringify(signup));
+    assert.equal((await ok(bg, { type: 'pending.get' }, SAME_TOP)).pending, null, JSON.stringify(signup));
+  }
+});
+
+test('暫存的帳密：是不是註冊只有背景程式自己用，不回給網頁', async () => {
+  const bg = loadBackground();
+  await loggedIn(bg, { signup: true });
+  const got = await ok(bg, { type: 'pending.get' }, SAME_TOP);
+  assert.deepEqual(Object.keys(got.pending).sort(), ['host', 'origin', 'password', 'submitUrl', 'username']);
+});
+
+// 兩段式登入的第二頁只有密碼欄，照第一頁打的帳號決定填哪一組。帳號在 tab 7 的 first 打，再到 second
+async function secondPage(first, second) {
+  const bg = loadBackground();
+  for (const username of ['alice', 'bob']) {
+    await saveFromOptions(bg, { url: second, username, password: 'Test-Only-' + username });
+    // 隔開幾毫秒，最近用過的才一定是最後存的 bob
+    await new Promise((r) => setTimeout(r, 5));
+  }
+  await ok(bg, { type: 'pending.set', username: first.username }, page(first.url));
+  return (await ok(bg, { type: 'entries.forHost' }, page(second))).autoFillEntry;
+}
+
+test('兩段式登入：同一個主網域的第二頁，填第一頁打的那個帳號，沒存過就不填', async () => {
+  for (const second of ['https://login.example.com/pass', 'https://auth.example.com/pass']) {
+    assert.equal((await secondPage({ url: 'https://login.example.com/name', username: 'alice' }, second)).username, 'alice', second);
+    assert.equal(await secondPage({ url: 'https://login.example.com/name', username: 'carol' }, second), null, second);
+  }
+});
+
+test('在一個網站只打了帳號就到別的網站，不影響別的網站的自動填入', async () => {
+  for (const username of ['alice', 'carol']) {
+    assert.equal((await secondPage({ url: 'https://id.example.com/name', username }, 'https://shop.example.org/login')).username, 'bob', username);
+  }
+});
+
+const LEFT = { type: 'pending.clear', page: 'https://login.example/signin' };
+const SIGNIN = page('https://login.example/signin');
+const stored = (bg) => bg.chrome.storage.session.data['pending:7'];
+
+// 兩段式登入的第二步沒有帳號欄。帳號也丟掉的話，使用者回來打對密碼，存到的就沒有帳號
+test('離開兩段式登入的第二步：只丟密碼，帳號留著，跟下一次送的密碼合併', async () => {
+  const bg = loadBackground();
+  await loggedIn(bg);
+  // 往前調 1 分鐘，看得出時間有沒有重算
+  const at = (stored(bg).at -= 60 * 1000);
+  // 丟掉之後馬上來問，不能問到剛丟的密碼
+  const [cleared, asked] = await Promise.all([ok(bg, { ...LEFT, keepUsername: true }, SIGNIN), ok(bg, { type: 'pending.get' }, SAME_TOP)]);
+  assert.equal(cleared, true);
+  assert.deepEqual(asked, { pending: null, mode: null });
+  assert.deepEqual({ ...stored(bg) }, { host: 'login.example', origin: 'https://login.example', username: 'alice', submitUrl: 'https://login.example/signin', at });
+  assert.deepEqual(await ok(bg, { type: 'pending.get' }, SAME_TOP), { pending: null, mode: null });
+  await loggedIn(bg, { username: '', password: 'Test-Only-2' });
+  const { pending } = await ok(bg, { type: 'pending.get' }, SAME_TOP);
+  assert.deepEqual([pending.username, pending.password], ['alice', 'Test-Only-2']);
+});
+
+test('離開登入頁：只有 keepUsername 是 true 才留帳號，沒給 page 的不看', async () => {
+  for (const [msg, sender] of [
+    ...[false, undefined, null, 1, 'true', {}].map((keepUsername) => [{ ...LEFT, keepUsername }, SIGNIN]),
+    [{ type: 'pending.clear', keepUsername: true }, SAME_TOP],
+  ]) {
+    const bg = loadBackground();
+    await loggedIn(bg);
+    assert.equal(await ok(bg, msg, sender), true, JSON.stringify(msg));
+    assert.equal(stored(bg), undefined, JSON.stringify(msg));
+  }
+});
+
+test('離開兩段式登入的第二步：暫存裡沒有帳號就整筆刪掉，註冊的照舊不丟', async () => {
+  const noName = loadBackground();
+  await loggedIn(noName, { username: '' });
+  assert.equal(await ok(noName, { ...LEFT, keepUsername: true }, SIGNIN), true);
+  assert.equal(stored(noName), undefined);
+
+  const signup = loadBackground();
+  await loggedIn(signup, { signup: true });
+  assert.equal(await ok(signup, { ...LEFT, keepUsername: true }, SIGNIN), false);
+  assert.equal(stored(signup).password, 'Test-Only-pass');
+});
+
+test('網頁存完的回答不帶密碼、歷史和備註，管理頁照舊拿到整筆', async () => {
+  for (const sender of [OTHER_TOP, SAME_TOP]) {
+    const bg = loadBackground();
+    await loggedIn(bg);
+    const res = await ok(bg, { type: 'entries.save', entry: { host: 'login.example', username: 'alice', password: 'Test-Only-typed' } }, sender);
+    const text = JSON.stringify(res);
+    assert.equal(text.includes('Test-Only-typed'), false, sender.url);
+    assert.equal(text.includes('Test-Only-pass'), false, sender.url);
+    assert.equal(text.includes('history'), false, sender.url);
+    assert.equal(res.action, 'added');
+  }
+  const bg = loadBackground();
+  const full = await ok(bg, { type: 'entries.save', entry: { host: 'x.example', username: 'u', password: 'Test-Only-opt' } }, OPTIONS);
+  assert.equal(full.entry.password, 'Test-Only-opt');
+});
+
+test('沒有 frameId 的送件者不算最上層', async () => {
+  const bg = loadBackground();
+  await loggedIn(bg);
+  const noFrame = { url: 'https://login.example/home', tab: { id: 7, url: 'https://login.example/home' } };
+  assert.deepEqual(await ok(bg, { type: 'pending.get' }, noFrame), { pending: null, mode: null });
+  await rejected(bg, { type: 'neverSave.add', host: 'login.example' }, noFrame, 'bg_site_not_allowed');
+});
+
+test('記下帳密的回答裡沒有帳密，iframe 不能用這個問到剛登入的密碼', async () => {
+  const bg = loadBackground();
+  const first = await ok(bg, { type: 'pending.set', username: 'alice', password: 'Test-Only-pass', submitUrl: 'https://login.example/signin' }, page('https://login.example/signin'));
+  const frame = await ok(bg, { type: 'pending.set', username: 'alice' }, SAME_FRAME);
+  assert.deepEqual([first, frame], [true, true]);
+});
+
+test('同一台主機換了通訊協定或連接埠，暫存不見了：按「儲存」要拒絕，存著的密碼不變', async () => {
+  for (const url of ['https://login.example:8443/home', 'http://login.example/home']) {
+    for (const how of ['過期', '被只有帳號的登入換掉']) {
+      const bg = loadBackground();
+      await ok(bg, { type: 'entries.save', entry: { host: 'login.example', username: 'alice', password: 'Test-Only-old' } }, OPTIONS);
+      await loggedIn(bg);
+      const asker = page(url);
+      if (how === '過期') bg.chrome.storage.session.data['pending:7'].at = Date.now() - 121 * 1000;
+      else await ok(bg, { type: 'pending.set', username: 'alice' }, asker);
+      await rejected(bg, { type: 'entries.save', entry: { host: 'login.example', username: 'alice' } }, asker, 'bg_site_not_allowed');
+      await rejected(bg, { type: 'entries.save', entry: { host: 'login.example', username: 'bob', password: '' } }, asker, 'bg_site_not_allowed');
+      assert.deepEqual(await savedPasswords(bg), [['login.example', 'alice', 'Test-Only-old']], url + ' ' + how);
+    }
+  }
+});
+
+test('網頁存帳號時只收網站、帳號、密碼，備註不能被清掉', async () => {
+  for (const sender of [SAME_TOP, OTHER_TOP]) {
+    const bg = loadBackground();
+    await ok(bg, { type: 'entries.save', entry: { host: 'login.example', username: 'alice', password: 'Test-Only-old', note: 'Test-Only note' } }, OPTIONS);
+    await loggedIn(bg);
+    await ok(bg, { type: 'entries.save', entry: { host: 'login.example', username: 'alice', password: 'Test-Only-typed', note: '' } }, sender);
+    const [entry] = await ok(bg, { type: 'entries.all' }, OPTIONS);
+    assert.equal(entry.note, 'Test-Only note', sender.url);
+  }
+});
+
+test('離開登入頁：不同來源的最上層網頁猜登入頁的路徑也丟不掉', async () => {
+  const bg = loadBackground();
+  await loggedIn(bg);
+  assert.equal(await ok(bg, { type: 'pending.clear', page: 'https://login.example/signin' }, OTHER_TOP), false);
+  assert.equal((await ok(bg, { type: 'pending.get' }, SAME_TOP)).pending.username, 'alice');
+});
+
+test('網頁存完的回答：只有新增或更新、網站、來源、帳號，更新有歷史和備註的帳號也一樣', async () => {
+  const bg = loadBackground();
+  await loggedIn(bg);
+  const added = await ok(bg, { type: 'entries.save', entry: { host: 'login.example', username: 'alice' } }, OTHER_TOP);
+  assert.deepEqual(added, { action: 'added', entry: { host: 'login.example', origin: 'https://login.example', username: 'alice' } });
+  await ok(bg, { type: 'entries.save', entry: { host: 'login.example', username: 'alice', password: 'Test-Only-v2', note: 'Test-Only note' } }, OPTIONS);
+  const updated = await ok(bg, { type: 'entries.save', entry: { host: 'login.example', username: 'alice', password: 'Test-Only-v3' } }, SAME_TOP);
+  assert.deepEqual(updated, { action: 'updated', entry: { host: 'login.example', origin: 'https://login.example', username: 'alice' } });
+  const [entry] = await ok(bg, { type: 'entries.all' }, OPTIONS);
+  assert.ok(entry.history.length > 0 && entry.note === 'Test-Only note', '歷史和備註要真的存在，上面的比對才有意義');
+});
+
+test('不同來源的網頁問到：已存過同帳號是更新，沒有帳號的改密碼表單回那一組的帳號，存下去更新同一筆', async () => {
+  const bg = loadBackground();
+  await ok(bg, { type: 'entries.save', entry: { host: 'login.example', username: 'alice', password: 'Test-Only-old' } }, OPTIONS);
+  await loggedIn(bg);
+  const got = await ok(bg, { type: 'pending.get' }, OTHER_TOP);
+  assert.deepEqual([got.mode, got.existingUsername], ['update', 'alice']);
+
+  const bg2 = loadBackground();
+  await ok(bg2, { type: 'entries.save', entry: { host: 'login.example', username: 'alice', password: 'Test-Only-old' } }, OPTIONS);
+  await ok(bg2, { type: 'pending.set', password: 'Test-Only-pass', submitUrl: 'https://login.example/change' }, page('https://login.example/change'));
+  const noName = await ok(bg2, { type: 'pending.get' }, OTHER_TOP);
+  assert.deepEqual([noName.mode, noName.existingUsername, noName.pending.username], ['update', 'alice', undefined]);
+  await ok(bg2, { type: 'entries.save', entry: { host: 'login.example', username: noName.existingUsername } }, OTHER_TOP);
+  assert.deepEqual(await savedPasswords(bg2), [['login.example', 'alice', 'Test-Only-pass']]);
 });

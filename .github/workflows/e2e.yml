@@ -1,17 +1,32 @@
 name: E2E
 
-# 把擴充功能裝進真的 Edge、Chrome 跑完整流程，一個瀏覽器大約 3 分鐘，Firefox 另外跑主要流程。要用時到 Actions 頁面按「Run workflow」。
+# 把擴充功能裝進真的 Edge、Chrome 跑完整流程，Firefox 另外跑主要流程。
+# 2026-12-04 在開發用的電腦上量的時間：Edge 或 Chrome 整套大約 15 到 20 分鐘，Firefox 大約 2 分鐘。GitHub 的機器還沒跑過，上線後以實際時間為準。
+# 推 v1.2.3 這種標籤發版時，release.yml 會自動呼叫這個檔，只跑 Edge，沒過就不建 Release。
+# 手動要跑時到 Actions 頁面按「Run workflow」，Edge、Chrome、Firefox 都會跑。
 on:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      edge_only:
+        description: 只跑 Edge（發版用）
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
 
 jobs:
   e2e:
     name: ${{ matrix.browser }}
     runs-on: windows-latest
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        browser: [edge, chrome]
+        # Firefox 不另開一個 job 加 if 跳過：被呼叫的 workflow 有 job 被跳過時，呼叫端 needs 它的 job 可能跟著被跳過（GitHub 社群有人回報），release 就建不出來
+        # 手動按的時候 inputs.edge_only 是空的，會走到後面，三種瀏覽器都跑
+        browser: ${{ fromJSON(inputs.edge_only && '["edge"]' || '["edge","chrome","firefox"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -20,33 +35,20 @@ jobs:
           node-version: lts/*
           check-latest: true
       - name: 完整流程
+        if: matrix.browser != 'firefox'
         run: node test/e2e/run.js ${{ matrix.browser }}
         env:
           TEMP: ${{ runner.temp }}
           TMP: ${{ runner.temp }}
       - name: 打包檔能直接載入、換資料夾更新資料還在
+        if: matrix.browser != 'firefox'
         run: node test/e2e/package.js ${{ matrix.browser }}
         env:
           TEMP: ${{ runner.temp }}
           TMP: ${{ runner.temp }}
-      - name: 上傳截圖
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: e2e-shots-${{ matrix.browser }}
-          path: ${{ runner.temp }}/pk-e2e/shots/
-
-  # Firefox 用 WebDriver BiDi 控制，只跑 Firefox 跟 Edge、Chrome 不一樣、或最容易壞的流程
-  firefox:
-    name: firefox
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: lts/*
-          check-latest: true
+      # Firefox 用 WebDriver BiDi 控制，只跑 Firefox 跟 Edge、Chrome 不一樣、或最容易壞的流程
       - name: 主要流程
+        if: matrix.browser == 'firefox'
         run: node test/e2e/firefox.js
         env:
           TEMP: ${{ runner.temp }}
@@ -55,5 +57,5 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: e2e-shots-firefox
+          name: e2e-shots-${{ matrix.browser }}
           path: ${{ runner.temp }}/pk-e2e/shots/

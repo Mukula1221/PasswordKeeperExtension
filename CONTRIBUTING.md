@@ -56,6 +56,8 @@ test/                測試頁、單元測試和 e2e 測試
 | `src/content/fields.js` | 找網頁上的登入欄位和填值。 |
 | `src/content/click-target.js` | 自動點選時，找到使用者選的那顆按鈕並按下去。 |
 | `src/content/page-click.js` | 跑在網頁自己環境的小腳本，替自動點選按最後那一下，`javascript:` 連結才點得動。 |
+| `src/content/login-press.js` | 判斷使用者按的是登入、離開，還是跟登入無關。 |
+| `src/content/typed-login.js` | 記住使用者按登入那一刻打的帳號和密碼，最多 30 秒，網頁接著把密碼換成加密字串也不會存錯。 |
 | `src/popup/` | 工具列圖示點開的小視窗，含搜尋、產生密碼、備份提醒和解鎖。 |
 | `src/unlock/` | 從小視窗按「用 Windows Hello 解鎖」開出來的獨立解鎖視窗。 |
 | `src/options/options.html`、`options.js` | 管理頁，含備份和設定。 |
@@ -80,7 +82,7 @@ test/                測試頁、單元測試和 e2e 測試
 | `test/` | 開發時用的測試頁，正式版不會帶。 |
 | `test/e2e/` | 把擴充功能裝進真的瀏覽器跑完整流程的測試。 |
 | `test/unit/` | 不開瀏覽器的單元測試，把背景程式載進 Node 測訊息規則、檔案怎麼組織和計算用的函式。 |
-| `.github/workflows/` | GitHub Actions：推上去或開 PR 時檢查和打包、推 `v` 開頭的標籤時建立 Release、手動跑 e2e。 |
+| `.github/workflows/` | GitHub Actions：推上去或開 PR 時檢查和打包、推 `v` 開頭的標籤時先檢查、再跑整套 Edge 的 e2e，都過了才建立 Release。也可以手動跑 e2e（Edge、Chrome、Firefox 三種都跑）。 |
 
 `src/` 裡的頁面用相對路徑載入別的檔案，例如 `../shared/ui.css`、`../../icons/icon32.png`。背景程式的 `importScripts` 也是從 `background.js` 所在的資料夾算。只有 `chrome.runtime.getURL` 要寫從最外層算的完整路徑，例如 `src/options/options.html`。
 
@@ -184,6 +186,7 @@ Firefox 可以逐站收回擴充功能的網站權限，Chrome 也能改成「�
 - `from: 'any'` 是 `content.js` 也能叫，`from: 'extension'` 只收擴充功能自己的頁面。`content.js` 用不到的訊息一律寫 `'extension'`。
 - 鎖住時也要能叫的訊息加 `whenLocked: true`，沒寫就要先解鎖。
 - `content.js` 送來的網站一律用 `callerHost()` 從瀏覽器給的 `sender.url` 算，不信訊息裡帶的 `host`。存帳號、設成永遠不問只能是 `contentSaveSites()` 列的網站。
+- 暫存的帳密只交給最上層的網頁（`pending.get`）。iframe 拿不到，不同來源的網頁拿不到密碼，按「儲存」時 `entries.save` 用背景程式記著的那組。iframe 只能交出剛打的帳密（`pending.set`），和丟掉從自己那一頁送出的那組（`pending.clear` 帶 `page`）。
 - `test/unit/` 會比對 `MESSAGE_RULES` 和實際的訊息是不是一對一，也會比對 `from: 'any'` 的訊息和 `content.js` 送得出去的訊息是不是同一批。
 
 ## 介面文字和多國語系
@@ -215,6 +218,7 @@ Firefox 可以逐站收回擴充功能的網站權限，Chrome 也能改成「�
 4. 管理頁左側欄的語言選單（`src/options/options.html` 的 `langMenu`）加一個 `data-lang` 的選項，`src/options/options.js` 的 `renderLanguagePicker` 加上那個語言的名稱。每一份翻譯檔都加 `lang_name_<語言代碼>`，內容一律寫那個語言自己的寫法，例如 `Français`。
 5. 字型跟繁中不合的語言（例如日文、韓文、泰文），`src/shared/ui.css` 和 `src/content/ui.js` 的 `FONTS` 加上那個語言的字型。
 6. `test/e2e/run.js` 的多國語系案例（`I18N_CASES`）加上那個語言。
+7. `src/content/login-press.js` 加上那個語言的「登入」「忘記密碼」「取消」「顯示密碼」這些字，不然那個語言的網站，分不出使用者按的是登入還是離開。
 
 ## 檢查和測試
 
@@ -234,9 +238,15 @@ node test/e2e/run.js
 
 - `node tools/check.js`：檢查版本號、版本紀錄、打包清單和程式語法。要打包的程式裡出現 `innerHTML`、`eval`、`new Function`、`document.write` 這類會把字串當成 HTML 或程式執行的寫法也會擋下來，畫面一律用 `textContent`、`createElement` 建。另外也擋：檔案第一句不是 `'use strict';`、最外層定義了全域的名稱、在 `platform.js` 以外判斷瀏覽器，見「程式怎麼組織」。
 - `node --test test/unit/*.test.js`：不開瀏覽器，幾秒鐘跑完。把 `background.js` 載進 Node，配一份放在記憶體的假 chrome API，測訊息規則和計算用的函式。CI 每次都會跑。
-- `node test/e2e/run.js`：把擴充功能裝進真的 Edge 跑完整流程，大約 3 分鐘。看不到視窗，也不會動到平常用的瀏覽器設定。後面加 `chrome` 改測 Chrome，再加一個關鍵字只跑名稱含那個字的案例，例如 `node test/e2e/run.js edge 解鎖視窗`。
+- `node test/e2e/run.js`：把擴充功能裝進真的 Edge 跑完整流程，大約 15～20 分鐘（2026-12-04 在開發用的電腦上量的）。看不到視窗，也不會動到平常用的瀏覽器設定。後面加 `chrome` 改測 Chrome，再加一個關鍵字只跑名稱含那個字的案例，例如 `node test/e2e/run.js edge 解鎖視窗`。開瀏覽器時加了 `--disable-renderer-backgrounding`，不然電腦忙的時候背景程式搶不到 CPU，案例會誤報。
+- 模擬慢的電腦：下面這行讓測試只用第 5、6 顆邏輯核心，電腦慢時才會出現的偶發失敗比較容易重現。`0x30` 就是第 5、6 顆，其他電腦要自己挑比較慢的兩顆。
+
+  ```powershell
+  pwsh -NoProfile -Command "[System.Diagnostics.Process]::GetCurrentProcess().ProcessorAffinity = [IntPtr]0x30; node test/e2e/run.js edge"
+  ```
+
 - `node test/e2e/package.js`：打包之後解壓縮載入，確認擴充功能 ID 固定，解壓縮到別的資料夾裝新版時資料還在。
-- `node test/e2e/firefox.js`：把 Firefox 版裝進真的 Firefox，跑 Firefox 跟 Edge、Chrome 不一樣、或最容易壞的流程，大約 1 分鐘。一般視窗的最後一個案例會打包 Firefox 版的 zip，用 zip 本身再暫時載入一次，確認放上 Release 的檔案能用、存的資料留著。私密視窗的案例會另外開一個整個都是私密瀏覽的 Firefox（`browser.privatebrowsing.autostart`），並先在設定檔的 `extension-preferences.json` 記好允許擴充功能在私密視窗執行，跟使用者在附加元件管理員打開一樣。Firefox 已經拿掉 CDP，所以改用 WebDriver BiDi 控制，連線的程式在 `test/e2e/bidi.js`。BiDi 預設不准開 `moz-extension://` 的頁面，測試啟動 Firefox 時會設 `MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1`。
+- `node test/e2e/firefox.js`：把 Firefox 版裝進真的 Firefox，跑 Firefox 跟 Edge、Chrome 不一樣、或最容易壞的流程，大約 2 分鐘。一般視窗的最後一個案例會打包 Firefox 版的 zip，用 zip 本身再暫時載入一次，確認放上 Release 的檔案能用、存的資料留著。私密視窗的案例會另外開一個整個都是私密瀏覽的 Firefox（`browser.privatebrowsing.autostart`），並先在設定檔的 `extension-preferences.json` 記好允許擴充功能在私密視窗執行，跟使用者在附加元件管理員打開一樣。Firefox 已經拿掉 CDP，所以改用 WebDriver BiDi 控制，連線的程式在 `test/e2e/bidi.js`。BiDi 預設不准開 `moz-extension://` 的頁面，測試啟動 Firefox 時會設 `MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1`。
 
 `test/*.html` 是配假 chrome API 的測試頁，測不到 content script 隔離環境才有的問題，例如 CSP。要確認行為，以 `test/e2e/` 的結果為準。
 
@@ -254,7 +264,8 @@ node test/e2e/run.js
 2. 在 `src/options/changelog.js` 最上面加這一版的說明。
 3. 執行 `node tools/changelog.js` 更新 `CHANGELOG.md`。
 4. 執行 `node tools/check.js` 和 e2e 測試。
-5. commit 之後打標籤，推上 GitHub。標籤一定要 `v` 開頭，像 `1.13.0` 這種沒有 `v` 的標籤不會觸發發布：
+5. commit，推上 GitHub。到 Actions 頁面按 E2E 的「Run workflow」，分支選這一版的分支，Edge、Chrome、Firefox 三種都過了再往下。
+6. 合併到 `main` 之後，在 `main` 打標籤，推上 GitHub。標籤一定要 `v` 開頭，像 `1.13.0` 這種沒有 `v` 的標籤不會觸發發布：
 
    ```bash
    git tag v1.14.0
@@ -264,8 +275,24 @@ node test/e2e/run.js
    git push origin main --tags
    ```
 
-6. GitHub Actions 會再檢查一次，確認標籤跟 `manifest.json` 的版本一樣，接著打包並建立標題是 `v1.14.0` 的 Release，附上 `password-keeper-1.14.0.zip`、`password-keeper-1.14.0-chromium-store.zip`、`password-keeper-1.14.0-firefox.zip` 和各自的 `.sha256`。Release 頁面上 GitHub 自己加的「Source code (zip)」是原始碼，不能直接載入，要下載的是 `password-keeper-版本號.zip`。
-7. 從 Release 下載 `-chromium-store.zip` 和 `-firefox.zip`，到各商店的後台上傳，見「各瀏覽器的版本」的「上架」。
+7. 推標籤之後，GitHub Actions 分三段跑，前一段過了才跑下一段：
+   1. 檢查：確認標籤跟 `manifest.json` 的版本一樣，再跑單元測試。
+   2. 整套 Edge 的 e2e。
+   3. 打包並建立標題是 `v1.14.0` 的 Release，附上 `password-keeper-1.14.0.zip`、`password-keeper-1.14.0-chromium-store.zip`、`password-keeper-1.14.0-firefox.zip` 和各自的 `.sha256`。Release 頁面上 GitHub 自己加的「Source code (zip)」是原始碼，不能直接載入，要下載的是 `password-keeper-版本號.zip`。
+
+   整個大約要等 30 分鐘以上。GitHub 的機器要跑多久還沒量過，量到之後再改這裡。
+
+   測試沒過時，先到那一次的摘要頁看哪個案例沒過，偶發的按「Re-run failed jobs」重跑。真的要改程式時，刪掉標籤、修好、再推一次。刪標籤的指令（以 `v1.22.3` 為例）：
+
+   ```bash
+   git push origin :refs/tags/v1.22.3
+   ```
+
+   ```bash
+   git tag -d v1.22.3
+   ```
+
+8. 從 Release 下載 `-chromium-store.zip` 和 `-firefox.zip`，到各商店的後台上傳，見「各瀏覽器的版本」的「上架」。
 
 想在本機先看打包結果，執行 `node tools/build.js`，檔案會在 `dist/`。同一版每次打包出來的 zip 都一模一樣。
 

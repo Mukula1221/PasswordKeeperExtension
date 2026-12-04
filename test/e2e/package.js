@@ -5,7 +5,7 @@
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
-const { findBrowser, launch, findServiceWorker, attachWorker, sleep, WORK } = require('./lib');
+const { findBrowser, launch, findServiceWorker, attachWorker, sleep, reportFailure, WORK } = require('./lib');
 const { build } = require('../../tools/build');
 
 const RELEASE_ID = 'fgmjnolhbeohanamhnomcpmolhdapdkg';
@@ -76,11 +76,13 @@ function check(cond, label) {
   } catch (err) {
     failed = true;
     console.log('FAIL', err.message);
+    reportFailure('打包檔', err.message);
   } finally {
     await b.close();
   }
   process.exit(failed ? 1 : 0);
 })().catch((err) => {
   console.error('跑不起來：', err);
+  reportFailure('跑不起來', String(err && err.message ? err.message : err));
   process.exit(2);
 });

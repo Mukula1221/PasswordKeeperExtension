@@ -2667,6 +2667,9 @@
   "cs_banner_edit": {
     "message": "Edit"
   },
+  "cs_banner_password_kept": {
+    "message": "Uses the password you just signed in with. To change it, save first, then edit it on the manager page."
+  },
   "cs_save_failed": {
     "message": "Couldn't save: $1",
     "description": "$1 is the error message."

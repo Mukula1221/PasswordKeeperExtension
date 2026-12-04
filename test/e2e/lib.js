@@ -42,6 +42,75 @@ function sleep(ms) {
   return new Promise((r) => setTimeout(r, ms));
 }
 
+// 開發用的電腦常常同時在忙別的事，所有等條件的時間上限都放寬這麼多倍。條件成立就馬上往下，不會真的多等。
+const WAIT_FACTOR = 3;
+
+// 等 fn 回傳真值，出現了就馬上回傳。頁面正在跳轉時 eval 會失敗，那一輪當作還沒好。
+async function until(fn, ms = 8000, step = 150) {
+  const end = Date.now() + ms * WAIT_FACTOR;
+  let last;
+  while (Date.now() < end) {
+    try {
+      last = await fn();
+      if (last) return last;
+    } catch {
+      // 頁面正在跳轉時 eval 會失敗，再試一次
+    }
+    await sleep(step);
+  }
+  return last;
+}
+
+// 頁面卡在帳密視窗、已經關掉的時候，CDP 的呼叫會一直等不到回覆。要設時間上限的呼叫用這個包起來。
+function within(promise, ms) {
+  promise.catch(() => {
+    // 逾時之後才失敗的呼叫沒人等了，不用理
+  });
+  return Promise.race([promise, sleep(ms).then(() => Promise.reject(new Error('等了 ' + ms + ' 毫秒沒有回應')))]);
+}
+
+// 在 GitHub Actions 上，印成 ::error 讓沒過的案例列在那一次執行的摘要頁。
+// 換行和 % 不換掉，訊息會在第一行就被切斷。標題的 : 和 , 是欄位分隔字元，也要換掉。
+function reportFailure(name, message) {
+  if (process.env.GITHUB_ACTIONS !== 'true') return;
+  const escapeData = (s) => String(s).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+  const escapeTitle = (s) => escapeData(s).replace(/:/g, '%3A').replace(/,/g, '%2C');
+  console.log('::error title=' + escapeTitle(name) + '::' + escapeData(message));
+}
+
+// 瀏覽器設定檔刪不掉不算測試沒過（Windows 上防毒或索引程式偶爾還抓著檔案），印個警告，下次開跑時會清
+async function removeProfile(dir) {
+  try {
+    await fs.promises.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
+  } catch {
+    console.log('  刪不掉暫存的瀏覽器設定檔，下次開跑時再清：' + dir);
+  }
+}
+
+// 上次沒刪掉的設定檔（測試中途被砍、檔案被占住）每個都好幾百 MB，開跑時順便清。
+// 只清超過一小時沒動的，同時在跑的另一個測試用的設定檔不會被刪到。
+let cleanedOldProfiles = false;
+function cleanOldProfiles() {
+  if (cleanedOldProfiles) return;
+  cleanedOldProfiles = true;
+  const limit = Date.now() - 60 * 60 * 1000;
+  let names = [];
+  try {
+    names = fs.readdirSync(WORK);
+  } catch {
+    // 還沒跑過任何測試，資料夾不存在
+  }
+  for (const name of names) {
+    if (!/^(ff-)?profile-/.test(name)) continue;
+    const dir = path.join(WORK, name);
+    try {
+      if (fs.statSync(dir).mtimeMs < limit) fs.rmSync(dir, { recursive: true, force: true });
+    } catch {
+      // 刪不掉的略過，下次開跑再試
+    }
+  }
+}
+
 // 擴充功能的程式都包在閉包裡，只留全域的 PK，函式在 PK.<檔名> 底下（例如 PK.settings.getSettings）。
 // 測試照舊寫 getSettings()：這裡用 with 讓 PK 底下的名稱變成這次執行看得到的名稱。
 // 不放進全域，正式程式漏寫 PK. 的地方才不會被測試蓋過去。網頁裡沒有 PK 時就是一般的執行。
@@ -101,8 +170,16 @@ function startServer(port, routes = {}) {
     const url = new URL(req.url, 'http://x');
     hits.push(req.url);
     if (routes[url.pathname]) {
-      res.writeHead(200, { 'Content-Type': types['.html'], 'Cache-Control': 'no-store' });
-      return res.end(routes[url.pathname](url));
+      // 回傳字串就是 200 的 HTML。要指定狀態、標頭或慢慢回的話，回傳 { status, headers, body, delayMs }
+      const r = routes[url.pathname](url);
+      const { status = 200, headers = {}, body = '', delayMs = 0 } = r != null && typeof r === 'object' && !Buffer.isBuffer(r) ? r : { body: r };
+      const reply = () => {
+        res.writeHead(status, { 'Content-Type': types['.html'], 'Cache-Control': 'no-store', ...headers });
+        res.end(body);
+      };
+      if (delayMs) setTimeout(reply, delayMs);
+      else reply();
+      return;
     }
     const file = path.join(ROOT, url.pathname);
     if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
@@ -170,6 +247,7 @@ class Cdp {
 
 // lang 是瀏覽器的介面語言，擴充功能的文字跟著它。預設繁體中文，測試檢查的中文字才對得上，在英文系統上跑也一樣。
 async function launch(browserPath, extDir, { lang = 'zh-TW' } = {}) {
+  cleanOldProfiles();
   const profile = path.join(WORK, 'profile-' + Date.now());
   fs.mkdirSync(profile, { recursive: true });
   const proc = spawn(
@@ -183,6 +261,8 @@ async function launch(browserPath, extDir, { lang = 'zh-TW' } = {}) {
       '--no-default-browser-check',
       '--disable-sync',
       '--window-size=1280,900',
+      // 擴充功能的背景程式在背景的 renderer 程序裡，Windows 會把背景程序的優先權調低，電腦忙的時候背景程式讀一次儲存區要好幾秒，案例會誤報
+      '--disable-renderer-backgrounding',
       '--headless=new',
       'about:blank',
     ],
@@ -202,7 +282,7 @@ async function launch(browserPath, extDir, { lang = 'zh-TW' } = {}) {
       if (proc.exitCode == null) proc.kill();
       // Windows 要等瀏覽器放開檔案才刪得掉
       await sleep(500);
-      fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
+      await removeProfile(profile);
     },
   };
 }
@@ -227,8 +307,17 @@ class Page {
     this.sessionId = sessionId;
     this.console = [];
     this.dialogs = [];
+    // 小管家的 content script 跑在擴充功能自己的隔離環境，網頁的主環境看不到 PK。記下它的 contextId，waitReady 才問得到。
+    this.extContexts = new Set();
     cdp.on((m) => {
       if (m.sessionId !== sessionId) return;
+      if (m.method === 'Runtime.executionContextCreated') {
+        const c = m.params.context;
+        const aux = c.auxData || {};
+        if (aux.type === 'isolated' && String(c.origin).startsWith('chrome-extension://') && aux.frameId === targetId) this.extContexts.add(c.id);
+      }
+      if (m.method === 'Runtime.executionContextDestroyed') this.extContexts.delete(m.params.executionContextId);
+      if (m.method === 'Runtime.executionContextsCleared') this.extContexts.clear();
       if (m.method === 'Runtime.consoleAPICalled') {
         this.console.push(m.params.type + ': ' + m.params.args.map((a) => a.value ?? a.description ?? '').join(' '));
       }
@@ -256,7 +345,29 @@ class Page {
   }
   async goto(url, waitMs = 0) {
     await this.send('Page.navigate', { url });
-    if (waitMs) await sleep(waitMs);
+    if (waitMs) {
+      // 先等滿 waitMs，舊頁面這時已經換掉了，再等新頁面載好，不然 readyState 還是舊頁面的 complete
+      await sleep(waitMs);
+      await this.waitReady();
+    }
+  }
+  // 等頁面載完。網址是 http、https 時，還要等小管家的 content script 跑完，不然一開頁就操作，慢的電腦上會搶在它前面。
+  // 等不到就往下，由後面的檢查說明哪裡不對。不丟例外，頁面正在跳轉、已經關掉、卡在帳密視窗都是正常的情形。
+  async waitReady(ms = 10000) {
+    const probe = async (expression, contextId) => {
+      const r = await within(this.send('Runtime.evaluate', { expression, contextId, returnByValue: true }), 3000);
+      if (r.exceptionDetails) throw new Error('probe 失敗');
+      return r.result.value;
+    };
+    await until(async () => {
+      const [state, protocol] = (await probe("document.readyState + ' ' + location.protocol")).split(' ');
+      if (state !== 'complete') return false;
+      if (protocol !== 'http:' && protocol !== 'https:') return true;
+      for (const contextId of this.extContexts) {
+        if ((await probe('!!(globalThis.PK && PK.contentLoaded)', contextId)) === true) return true;
+      }
+      return false;
+    }, ms);
   }
   url() {
     return this.eval('location.href');
@@ -286,8 +397,9 @@ class Page {
     const c = await this.centerOf(selector);
     await this.clickAt(c.x, c.y);
   }
-  async press(key, code, vk) {
-    await this.send('Input.dispatchKeyEvent', { type: 'keyDown', key, code, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk });
+  // text 是這個鍵打出來的字。在輸入框按 Enter 送出表單要給 '\r'，不給的話瀏覽器只當成單純的按鍵，不會送出。
+  async press(key, code, vk, text) {
+    await this.send('Input.dispatchKeyEvent', { type: 'keyDown', key, code, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk, ...(text ? { text } : {}) });
     await this.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk });
   }
   // 小管家的畫面在 closed shadow DOM 裡，網頁的程式碰不到，要用 CDP 的 pierce 才看得到
@@ -330,6 +442,9 @@ class Page {
   }
 }
 
+// 還開著的頁面。案例沒過時，run.js 拿來截圖和印網址、主控台
+const openPages = new Set();
+
 // 跨網站的 iframe 跑在別的行程，要另外接上去
 async function attachFrame(cdp, urlPart) {
   const { targetInfos } = await cdp.send('Target.getTargets');
@@ -337,20 +452,28 @@ async function attachFrame(cdp, urlPart) {
   if (!t) throw new Error('找不到 iframe ' + urlPart + '，現有：' + JSON.stringify(targetInfos.map((x) => x.type + ' ' + x.url)));
   const { sessionId } = await cdp.send('Target.attachToTarget', { targetId: t.targetId, flatten: true });
   const page = new Page(cdp, t.targetId, sessionId);
+  openPages.add(page);
   await page.send('Runtime.enable');
   await page.send('DOM.enable');
   return page;
 }
 
-async function openPage(cdp, url = 'about:blank', extraInit) {
-  const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank' });
+// 接到已經開著的分頁。用 Target.detachFromTarget 放開的分頁，也從這裡再接上去。
+async function attachPage(cdp, targetId, extraInit) {
   const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true });
   const page = new Page(cdp, targetId, sessionId);
+  openPages.add(page);
   await page.send('Page.enable');
   await page.send('Runtime.enable');
   await page.send('Log.enable');
   await page.send('DOM.enable');
   if (extraInit) await page.send('Page.addScriptToEvaluateOnNewDocument', { source: extraInit });
+  return page;
+}
+
+async function openPage(cdp, url = 'about:blank', extraInit) {
+  const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank' });
+  const page = await attachPage(cdp, targetId, extraInit);
   if (url !== 'about:blank') await page.goto(url);
   return page;
 }
@@ -380,4 +503,4 @@ async function attachWorker(cdp, sw) {
   };
 }
 
-module.exports = { findBrowser, copyExtension, startServer, launch, findServiceWorker, openPage, attachFrame, attachWorker, sleep, WORK };
+module.exports = { findBrowser, copyExtension, startServer, launch, findServiceWorker, openPage, attachPage, attachFrame, attachWorker, sleep, until, within, reportFailure, removeProfile, cleanOldProfiles, openPages, WAIT_FACTOR, WORK };

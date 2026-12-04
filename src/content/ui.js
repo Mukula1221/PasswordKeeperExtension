@@ -95,7 +95,8 @@
     .bar-form input { background: ${c.barField}; border-color: ${c.barButtonBorder}; color: ${c.barText}; }
     .bar-form input:focus { border-color: ${c.barPrimary}; }
     .bar-form .pwwrap button { background: transparent; color: ${c.barLink}; border: 0; }
-    @media (max-width: 520px) { .bar-form { grid-template-columns: minmax(0, 1fr); } }
+    .bar-form .bar-note { display: flex; align-items: center; min-height: 36px; margin-top: 24px; color: ${c.barMuted}; font-size: 12px; line-height: 1.4; }
+    @media (max-width: 520px) { .bar-form { grid-template-columns: minmax(0, 1fr); } .bar-form .bar-note { min-height: 0; margin-top: 8px; padding-bottom: 4px; } }
     .dropdown { position: fixed; background: ${c.card}; border: 1px solid ${c.border}; border-radius: 10px; box-shadow: 0 10px 26px ${c.shadow}; min-width: 220px; max-width: 360px; overflow: hidden; }
     .dropdown .head { padding: 6px 12px; font-size: 11px; color: ${c.muted}; border-bottom: 1px solid ${c.divider}; }
     .dropdown .head.warn { padding: 8px 12px; font-size: 12px; color: ${c.warnText}; background: ${c.warnBg}; }

@@ -43,7 +43,15 @@
     return isEncryptedMode(settings.lock.mode) && !vaultKey;
   }
 
+  // 鎖上的次數。解鎖、換保護方式開始時記下數字，排到佇列時數字變了，代表中途又鎖上，要以鎖上為準。
+  let lockCount = 0;
+
+  function currentLockCount() {
+    return lockCount;
+  }
+
   async function setLocked(locked) {
+    if (locked) lockCount++;
     // 先寫 locked，之後才清暫存和金鑰。這樣清除期間進來的 setPending 看得到鎖著，不會再存。
     await chrome.storage.session.set({ locked: !!locked });
     const encrypted = isEncryptedMode((await PK.settings.getSettings()).lock.mode);
@@ -67,15 +75,14 @@
     await PK.settings.settingsIdle();
     // 排在正在寫的帳號資料後面，寫完才刪金鑰，不然寫到一半會解不開。
     // 排隊期間使用者可能已經解鎖並放回新的金鑰，所以刪之前要再確認還鎖著。
-    // 錯誤要在佇列裡接住，不然帳號資料的寫入佇列會停在失敗，下一次寫入直接收到這個錯誤。
-    await PK.vault.queueAfterWrites(async () => {
-      try {
+    try {
+      await PK.vault.queueAfterWrites(async () => {
         const { locked: stillLocked } = await chrome.storage.session.get('locked');
         if (stillLocked) await chrome.storage.session.remove('vaultKey');
-      } catch (err) {
-        failure = failure || err;
-      }
-    });
+      });
+    } catch (err) {
+      failure = failure || err;
+    }
     if (failure) {
       console.error('[密碼小管家] 鎖定時刪除金鑰失敗', failure); // i18n-ignore：給開發者看的
       throw failure;
@@ -122,8 +129,9 @@
   //   { mode: 'password', password: { kdf, iv, data } }                  vault 金鑰用自訂密碼加密
   //   { mode: 'hello', hello: { credentialId, prfSalt, iv, data } }       vault 金鑰用系統驗證吐出的 PRF 秘密值加密
 
-  // 自訂密碼對了就把金鑰放進記憶體
+  // 自訂密碼對了就解鎖：金鑰放進記憶體，通知開著的頁面
   async function unlockWithPassword(password) {
+    const startCount = lockCount;
     const { vaultKeyLock } = await chrome.storage.local.get('vaultKeyLock');
     if (!vaultKeyLock || !vaultKeyLock.password) throw new Error(t('bg_master_password_not_set'));
     let keyB64;
@@ -133,17 +141,30 @@
       // AES-GCM 密碼不對會直接解不開，丟給畫面的是「自訂密碼不對」
       throw new Error(t('bg_master_password_wrong'));
     }
-    await chrome.storage.session.set({ vaultKey: keyB64 });
+    await finishUnlock(keyB64, startCount);
+  }
+
+  // 排在寫入佇列裡，跟 clearKeyAndPending 的「確認還鎖著再刪金鑰」一個一個來。
+  // 不排隊的話，金鑰會在那個檢查之後、實際刪除之前放回去，接著就被刪掉。
+  // keyB64 是 null 代表沒加密的舊設定，只改 locked。
+  async function finishUnlock(keyB64, startCount) {
+    await PK.vault.queueAfterWrites(async () => {
+      // 解鎖排隊或驗證期間又鎖上，以後到的鎖上為準。不然 locked 會被蓋回 false，後面的清除看到沒鎖就不刪金鑰。
+      if (lockCount !== startCount) throw lockedError();
+      await chrome.storage.session.set(keyB64 == null ? { locked: false } : { vaultKey: keyB64, locked: false });
+    });
+    await notifyLockChanged(false, isEncryptedMode((await PK.settings.getSettings()).lock.mode));
   }
 
   // 系統驗證通過之後：金鑰不在記憶體的話（瀏覽器重開過），系統驗證加密用 PRF 秘密值解開。
   // 自訂密碼加密不管什麼時候都只能打自訂密碼，系統驗證解不開。
-  async function unlockWithHello(prfB64url) {
+  // startCount 是核對驗證結果之前的 currentLockCount()，核對的中間又鎖上才看得出來。
+  async function unlockWithHello(prfB64url, startCount = lockCount) {
     const settings = await PK.settings.getSettings();
     if (settings.lock.mode === 'password') throw new Error(t('bg_need_master_password'));
-    if (!isEncryptedMode(settings.lock.mode)) return;
+    if (!isEncryptedMode(settings.lock.mode)) return finishUnlock(null, startCount);
     const { vaultKey } = await chrome.storage.session.get('vaultKey');
-    if (vaultKey) return;
+    if (vaultKey) return finishUnlock(vaultKey, startCount);
     const { vaultKeyLock } = await chrome.storage.local.get('vaultKeyLock');
     if (!vaultKeyLock || !vaultKeyLock.hello || !prfB64url) throw new Error(t('bg_hello_no_secret'));
     let keyB64;
@@ -153,7 +174,7 @@
       // 秘密值不對多半是用了別把鑰匙（例如重新註冊過），丟給畫面的是「解不開」
       throw new Error(t('bg_hello_wrong_secret'));
     }
-    await chrome.storage.session.set({ vaultKey: keyB64 });
+    await finishUnlock(keyB64, startCount);
   }
 
   // 拿掉加密、關掉鎖定算「降低保護」，要再驗一次；改自訂密碼也要打舊的。
@@ -183,6 +204,7 @@
   // setup.assertion：系統驗證加密時，用新鑰匙驗一次拿到的結果，裡面的 prf 是秘密值；setup.prfSalt 是要秘密值用的 salt。
   async function setLockMode({ mode, proof, setup, idleMinutes, onStartup }) {
     if (!LOCK_MODES.includes(mode)) throw new Error(t('bg_lock_mode_unknown'));
+    const startCount = lockCount;
     setup = setup || {};
     const settings = await PK.settings.getSettings();
     const current = settings.lock.mode;
@@ -231,7 +253,12 @@
       if (onStartup != null) next.onStartup = !!onStartup;
       return { lock: next };
     });
-    await chrome.storage.session.set({ locked: false });
+    // 換到一半又鎖上就維持鎖著。換成「關閉」之後沒有鎖，一定要寫
+    await PK.vault.queueAfterWrites(async () => {
+      if (mode === 'off' || lockCount === startCount) await chrome.storage.session.set({ locked: false });
+    });
+    // 鎖上的時候可能還沒換成加密的保護方式，金鑰是後來才放進記憶體的，要再清一次
+    if (isEncryptedMode(mode) && lockCount !== startCount) await clearKeyAndPending();
     applyIdleInterval();
     PK.badge.refreshActiveBadges();
     await PK.autoBackup.refreshAutoBackupReadyLater();
@@ -245,11 +272,14 @@
     chrome.idle.setDetectionInterval(seconds);
   }
 
-  chrome.idle.onStateChanged.addListener(async (state) => {
+  async function handleIdleState(state) {
     if (state === 'active') return;
     const settings = await PK.settings.getSettings();
     if (settings.lock.enabled) await setLocked(true);
-  });
+  }
+
+  // 透過 PK.lock 叫，e2e 才換得掉 handleIdleState，不然瀏覽器測試時真的閒置會把工具鎖上
+  chrome.idle.onStateChanged.addListener((state) => PK.lock.handleIdleState(state));
 
   chrome.runtime.onStartup.addListener(async () => {
     const settings = await PK.settings.getSettings();
@@ -274,5 +304,5 @@
 
   migrateLock().catch((err) => console.warn('[密碼小管家] 鎖定設定升級失敗', err)); // i18n-ignore：給開發者看的
 
-  PK.lock = { applyIdleInterval, isEncryptedMode, isLocked, lockStatus, lockedError, normalizeLock, setLockMode, setLocked, unlockWithHello, unlockWithPassword };
+  PK.lock = { applyIdleInterval, currentLockCount, handleIdleState, isEncryptedMode, isLocked, lockStatus, lockedError, normalizeLock, setLockMode, setLocked, unlockWithHello, unlockWithPassword };
 })();

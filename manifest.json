@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "__MSG_ext_name__",
   "short_name": "__MSG_ext_name__",
-  "version": "1.22.2",
+  "version": "1.22.3",
   "description": "__MSG_ext_description__",
   "default_locale": "en",
   "minimum_chrome_version": "111",
@@ -30,6 +30,8 @@
         "src/content/ui.js",
         "src/content/fields.js",
         "src/content/click-target.js",
+        "src/content/login-press.js",
+        "src/content/typed-login.js",
         "src/content/content.js"
       ],
       "run_at": "document_idle",

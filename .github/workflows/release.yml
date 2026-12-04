@@ -1,18 +1,26 @@
 name: Release
 
-# 推上 v1.2.3 這種標籤時：確認標籤跟 manifest.json 的版本一樣、打包，建立標題是 v1.2.3 的 GitHub Release。
+# 推上 v1.2.3 這種標籤時：確認標籤跟 manifest.json 的版本一樣、跑單元測試，再到真的 Edge 跑完整套 e2e，全過才打包，建立標題是 v1.2.3 的 GitHub Release。
 # Release 附上三種 zip 和各自的 .sha256：GitHub 版給使用者裝，Chromium 商店版和 Firefox 版從這裡下載後手動上傳到各商店的後台。
+# 只有最後的 release 工作能寫入，檢查和 e2e 都只有讀取權限。
 on:
   push:
     tags: ['v*.*.*']
 
 permissions:
-  contents: write
+  contents: read
+
+# 同一個標籤一次只跑一個，後來的會停掉前面的。
+# 測試沒過、刪掉標籤重推時，前一次如果還在跑，舊程式打包的檔會先掛到 Release 上
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  release:
-    name: 打包並建立 Release
+  check:
+    name: 檢查和單元測試
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -22,13 +30,36 @@ jobs:
           check-latest: true
       - name: 檢查，標籤要跟版本號一樣
         run: node tools/check.js --tag "$GITHUB_REF_NAME"
+      # 單一測試 60 秒沒跑完就算沒過，不然程式裡的佇列互相等的話，整個工作會停住不報錯
       - name: 單元測試
-        run: node --test test/unit/*.test.js
+        run: node --test --test-timeout=60000 test/unit/*.test.js
+
+  e2e:
+    name: 真的 Edge 完整測試
+    needs: check
+    uses: ./.github/workflows/e2e.yml
+    with:
+      edge_only: true
+
+  release:
+    name: 打包並建立 Release
+    needs: e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: lts/*
+          check-latest: true
       - name: 打包
         run: node tools/build.js all
       - name: 產生這一版的說明
         run: node tools/release-notes.js "$GITHUB_REF_NAME" > release-notes.md
+      # --verify-tag：標籤已經刪掉時就失敗，不然 gh 會自己從預設分支建一個同名的標籤
       - name: 建立 Release 並附上打包檔
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/*.zip dist/*.sha256 dist/store/*.zip dist/store/*.sha256 --title "$GITHUB_REF_NAME" --notes-file release-notes.md
+        run: gh release create "$GITHUB_REF_NAME" --verify-tag dist/*.zip dist/*.sha256 dist/store/*.zip dist/store/*.sha256 --title "$GITHUB_REF_NAME" --notes-file release-notes.md

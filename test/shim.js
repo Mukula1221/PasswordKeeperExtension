@@ -39,7 +39,7 @@
           if (cb) setTimeout(() => cb(r), 0);
         };
         // 測試頁把小視窗、管理頁、content.js 放在同一頁，背景程式一律當成擴充功能自己的頁面
-        const sender = { tab: { id: 1, url: location.href }, url: location.href };
+        const sender = { tab: { id: 1, url: location.href }, url: location.href, frameId: 0 };
         for (const fn of listeners) fn(msg, sender, respond);
       },
       openOptionsPage() {},
@@ -83,7 +83,7 @@
   document.write('<script src="../src/shared/platform.js"><\/script>');
   document.write('<script src="../src/shared/i18n.js"><\/script>');
   document.write('<script src="../src/shared/domain.js"><\/script>');
-  for (const f of ['ui.js', 'fields.js', 'click-target.js']) document.write('<script src="../src/content/' + f + '"><\/script>');
+  for (const f of ['ui.js', 'fields.js', 'click-target.js', 'login-press.js', 'typed-login.js']) document.write('<script src="../src/content/' + f + '"><\/script>');
   // background.js 用 importScripts 依序載入背景程式的各檔。測試頁用 document.write 插 script，
   // 會排在 background.js 後面、依序執行，跟 importScripts 一樣是一個跑完才換下一個。路徑從 src/background 算。
   window.importScripts = (...files) => {

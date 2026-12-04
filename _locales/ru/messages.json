@@ -3041,6 +3041,9 @@
   "cs_banner_edit": {
     "message": "Изменить"
   },
+  "cs_banner_password_kept": {
+    "message": "Используется пароль, с которым вы только что вошли. Чтобы изменить его, сначала сохраните, затем отредактируйте на странице управления."
+  },
   "cs_save_failed": {
     "message": "Не удалось сохранить: $1",
     "description": "$1 is the error message."

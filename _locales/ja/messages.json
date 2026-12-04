@@ -2667,6 +2667,9 @@
   "cs_banner_edit": {
     "message": "内容を編集"
   },
+  "cs_banner_password_kept": {
+    "message": "パスワードは今ログインしたときのものを使います。変更するときは、保存してから管理ページで編集してください。"
+  },
   "cs_save_failed": {
     "message": "保存できませんでした：$1",
     "description": "$1 is the error message."

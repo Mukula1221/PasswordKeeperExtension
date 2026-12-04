@@ -6,7 +6,7 @@
 const fs = require('fs');
 const http = require('http');
 const path = require('path');
-const { findBrowser, startServer, sleep, WORK } = require('./lib');
+const { findBrowser, startServer, sleep, until, within, reportFailure, WORK } = require('./lib');
 const { launchFirefox, openTab } = require('./bidi');
 const PACKAGE_FILES = require('../../tools/files');
 const { targetManifest, build } = require('../../tools/build');
@@ -57,21 +57,6 @@ function check(cond, label) {
   if (!cond) throw new Error('沒過：' + label);
 }
 
-async function until(fn, ms = 8000, step = 200) {
-  const end = Date.now() + ms;
-  let last;
-  while (Date.now() < end) {
-    try {
-      last = await fn();
-      if (last) return last;
-    } catch {
-      // 頁面正在跳轉時 eval 會失敗，再試一次
-    }
-    await sleep(step);
-  }
-  return last;
-}
-
 // 照 Firefox 版的 manifest 放一份解開的擴充功能，跟打包的 zip 內容一樣
 function copyFirefoxExtension() {
   const dest = path.join(WORK, 'ext-firefox');
@@ -102,6 +87,17 @@ function startAuthServer(realm = 'pk-e2e') {
 
 let fx;
 let options;
+let caseNo = 0;
+
+// 電腦閒置時背景程式會自己把工具鎖上，跑到一半的案例就解不開或讀不到帳號。換成背景程式自己的 isLocked（只讀，沒有副作用）。
+// 換成管理頁建立的函式不行：管理頁重新載入後那個函式就失效，閒置通知一來會丟例外。
+// 私密瀏覽那組拿不到背景頁，略過。
+const quietIdle = () =>
+  options.eval(`chrome.runtime.getBackgroundPage().then((bg) => {
+    if (!bg) return false;
+    bg.PK.lock.handleIdleState = bg.PK.lock.isLocked;
+    return true;
+  })`);
 
 // 從管理頁送訊息給背景程式，跟管理頁自己送的一樣
 const send = (msg) => options.eval(`new Promise((resolve) => chrome.runtime.sendMessage(${JSON.stringify(msg)}, resolve))`);
@@ -438,12 +434,16 @@ async function runSuite(firefoxPath, extDir, { prefs: extraPrefs = {}, files = {
     options = await openTab(fx.bidi, EXT + 'src/options/options.html', 1500);
     for (const c of list) {
       const start = Date.now();
+      caseNo++;
       try {
+        await quietIdle();
         await c.fn();
         console.log('PASS ' + c.name + ' (' + (Date.now() - start) + 'ms)');
       } catch (err) {
         failed++;
         console.log('FAIL ' + c.name + '：' + err.message);
+        reportFailure(c.name, err.message);
+        await within(options.screenshot(path.join(SHOTS, 'fail-' + caseNo + '.png')), 5000).catch((e) => console.log('  存不了截圖：' + e.message));
       }
     }
   } finally {
@@ -458,6 +458,7 @@ async function runSuite(firefoxPath, extDir, { prefs: extraPrefs = {}, files = {
     firefoxPath = findBrowser(process.argv[2] || 'firefox');
   } catch (err) {
     console.error(err.message);
+    reportFailure('跑不起來', err.message);
     process.exit(2);
   }
   const { server } = await startServer(PORT, ROUTES);
@@ -488,6 +489,7 @@ async function runSuite(firefoxPath, extDir, { prefs: extraPrefs = {}, files = {
     );
   } catch (err) {
     console.error('跑不起來：' + err.message);
+    reportFailure('跑不起來', err.message);
     failed = -1;
   } finally {
     server.close();
@@ -496,4 +498,8 @@ async function runSuite(firefoxPath, extDir, { prefs: extraPrefs = {}, files = {
   console.log('結果：' + (total - failed) + ' 過、' + failed + ' 沒過，共 ' + total);
   console.log('截圖在 ' + SHOTS);
   process.exit(failed ? 1 : 0);
-})();
+})().catch((err) => {
+  console.error('跑不起來：', err);
+  reportFailure('跑不起來', String(err && err.message ? err.message : err));
+  process.exit(2);
+});

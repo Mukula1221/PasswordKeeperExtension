@@ -44,8 +44,105 @@
     return left < Math.max(doc.scrollWidth, doc.clientWidth) && top < Math.max(doc.scrollHeight, doc.clientHeight);
   }
 
+  // 看過是 type="password" 的欄位。網站的「顯示密碼」會把欄位切成 type="text"，
+  // 只看 type 的話，切過去的欄位會被當成帳號欄，密碼也只記到切換前的那一半。
+  const passwordInputs = new WeakMap();
+
+  // 用來認出欄位換了用途。Vue、React 的網站常重複使用同一個 input，例如登入後原地換成驗證碼欄。
+  // 不比 label 的字，裡面可能有「顯示」「隱藏」的按鈕
+  function nameKey(el) {
+    const attrs = ['autocomplete', 'placeholder', 'aria-label', 'maxlength', 'inputmode'];
+    return [el.name, el.id, ...attrs.map((a) => el.getAttribute(a))].join('\n');
+  }
+
+  // 加上欄位現在的名稱，留最近兩個。有些網站游標一進欄位就清掉 placeholder，離開再放回去，兩個都是密碼欄的名稱。
+  function withName(names, el) {
+    const name = nameKey(el);
+    return names.includes(name) ? names : [name, ...names].slice(0, 2);
+  }
+
+  const MARK_SEED = crypto.getRandomValues(new Uint32Array(1))[0];
+
+  // 只用來比是不是同一串字。不存字本身，密碼才不會在記憶體多留一份。起始值每頁隨機，只拿到這個數字也猜不回去
+  function textMark(text) {
+    let mark = MARK_SEED;
+    for (let i = 0; i < text.length; i++) mark = Math.imul(mark ^ text.charCodeAt(i), 0x01000193);
+    return mark;
+  }
+
+  // 這幾個字不加進 SKIP_HINT，找帳號欄也用那一份，加了會改變找到的欄位
+  const CODE_HINT =
+    /code|驗證碼|验证码|認証コード|인증번호|(一次性|動態|簡訊)密碼|(一次性|动态|短信)密码|ワンタイムパスワード|일회용 ?비밀번호|one[ _]?time[ _-]?pass/i;
+  const looksLikeCode = (name) => SKIP_HINT.test(name) || CODE_HINT.test(name);
+
+  const PASSWORD_HINT = /password|passwd|pwd|密碼|密码|パスワード|비밀번호/i;
+
+  // 這次換掉的屬性，有沒有一個符合 matches(現在的值, 先前的值)。
+  // 不看整串名稱，因為沒換的屬性會誤導：換成帳號欄時 name 可能還留著 password，密碼欄的 id 也可能是 login-password。
+  function someChanged(name, names, matches) {
+    const before = names.map((old) => old.split('\n'));
+    return name.split('\n').some((value, i) => {
+      const olds = before.map((old) => old[i]);
+      return !olds.includes(value) && matches(value, olds);
+    });
+  }
+
+  const saysPassword = (value) => PASSWORD_HINT.test(value);
+  // 提示文字寫「帳號的密碼」的還是密碼欄。先前就有 login 這類字的，也不是換成帳號
+  const becameAccount = (value, olds) => USER_HINT.test(value) && !saysPassword(value) && !olds.some((old) => USER_HINT.test(old));
+
+  // 記下還是 type="password" 時的樣子，切成 text 之後才分得出是「顯示密碼」，還是換成別的用途。
+  // 要搶在網頁動手之前記，所以重新掃描、真人一有動作、小管家自己填的時候都會叫。
+  function notePassword(el) {
+    if (el.type !== 'password') return;
+    const { names = [] } = passwordInputs.get(el) || {};
+    passwordInputs.set(el, {
+      names: withName(names, el),
+      hadText: el.value !== '',
+      mark: textMark(el.value),
+      // 切成 text 之後還算不算密碼欄，還沒切過是 null
+      shown: null,
+    });
+  }
+
+  // 網頁改了 type 的那一刻叫，決定還算不算密碼欄。
+  // 晚一點才決定的話，使用者可能已經在裡面打了字，看不出網頁有沒有清空過。
+  function typeChanged(el) {
+    const seen = passwordInputs.get(el);
+    if (!seen) return;
+    if (el.type === 'password') notePassword(el);
+    // 「顯示密碼」只會切成 text，換成 email、tel 的是別的用途
+    else if (el.type !== 'text') seen.shown = false;
+    else if (seen.shown === null) {
+      seen.shown = stillPassword(seen, el);
+      if (seen.shown) seen.names = withName(seen.names, el);
+    }
+  }
+
+  // 剛切成 text 的欄位，還算不算密碼欄
+  function stillPassword(seen, el) {
+    const name = nameKey(el);
+    // 原本有字、現在是空的，是網頁換用途時清掉的
+    if (seen.names.includes(name)) return !(seen.hadText && el.value === '');
+    if (!seen.hadText || el.value === '') return false;
+    // 換成驗證碼欄、帳號欄的網站，有的晚一步才清空或填上別的，這時字還在
+    if (looksLikeCode(name) && !seen.names.some(looksLikeCode)) return false;
+    if (someChanged(name, seen.names, becameAccount)) return false;
+    // 網站的「產生密碼」會同時填上新密碼、切成明碼、換提示文字，所以換上的名稱還寫著密碼就不比字
+    if (someChanged(name, seen.names, saysPassword)) return true;
+    // 有些網站的「顯示密碼」會連提示文字一起換。換成別的用途也會換名稱，但字會清掉，或填上別的，例如帳號
+    return textMark(el.value) === seen.mark;
+  }
+
+  function isPasswordField(el) {
+    if (!(el instanceof HTMLInputElement)) return false;
+    if (el.type === 'password') return true;
+    const seen = passwordInputs.get(el);
+    return !!seen && seen.shown === true && el.type === 'text' && seen.names.includes(nameKey(el));
+  }
+
   function isTextInput(el) {
-    return el instanceof HTMLInputElement && TEXT_TYPES.has(el.type);
+    return el instanceof HTMLInputElement && TEXT_TYPES.has(el.type) && !isPasswordField(el);
   }
 
   function looksLikeUsername(el) {
@@ -89,23 +186,19 @@
     return pool[pool.length - 1];
   }
 
-  // 找登入欄位時看過的密碼欄。網站的「顯示密碼」可能在小管家填值之前就把欄位切成 type="text"，
-  // 欄位的事件處理函式拿的還是舊的群組，照樣會填進去，填的時候只看 type 就認不出它是密碼欄。
-  const passwordInputs = new WeakSet();
-
   // 回傳頁面上的登入群組：{ kind, user, pass, passList, container }
   // kind: 'login' 一般登入；'signup' 有兩個以上密碼欄（註冊、改密碼）；'useronly' 只有帳號欄（兩段式登入第一頁）
   function detectGroups() {
     const groups = [];
     const seen = new Set();
-    const passFields = Array.from(document.querySelectorAll('input[type=password]')).filter(isUsable);
+    const passFields = usableInputs(document).filter((el) => isPasswordField(el) && isUsable(el));
     for (const pass of passFields) {
       // passList 是同一個時間點、範圍更小的查詢，一定都在 passFields 裡，記這裡就夠了
-      passwordInputs.add(pass);
+      notePassword(pass);
       const container = containerFor(pass);
       if (seen.has(container)) continue;
       seen.add(container);
-      const passList = Array.from(container.querySelectorAll('input[type=password]')).filter(isUsable);
+      const passList = Array.from(container.querySelectorAll('input')).filter((el) => isPasswordField(el) && isUsable(el));
       const user = findUsernameFor(passList[0], container);
       groups.push({ kind: passList.length >= 2 ? 'signup' : 'login', user, pass: passList[0], passList, container });
     }
@@ -135,6 +228,8 @@
   function setValue(el, value) {
     // React 會攔截 input.value 的 setter，直接設 el.value 它不會發現值變了，要用原生的 setter 再補發事件。
     nativeValueSetter.call(el, value);
+    // 接下來可能由小管家自己按登入，中間沒有真人的動作
+    notePassword(el);
     el.dispatchEvent(new Event('input', { bubbles: true }));
     el.dispatchEvent(new Event('change', { bubbles: true }));
     el.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true }));
@@ -161,5 +256,5 @@
     return cleared;
   }
 
-  PK.contentFields = { attrText, canFill, clearFilledPasswords, detectGroups, isTextInput, isUsable, isVisible, seenByUser, setValue, usableInputs };
+  PK.contentFields = { attrText, canFill, clearFilledPasswords, detectGroups, isPasswordField, isTextInput, isUsable, isVisible, notePassword, seenByUser, setValue, typeChanged, usableInputs };
 })();

@@ -24,6 +24,8 @@
     }
     const entries = PK.entries.rankEntries(await PK.vault.loadEntries(), host);
     if (!entries.length) return;
+    // 讀帳號的中間可能鎖上了。locked 通知已經送出去，fill 晚到就沒人清得掉填進去的密碼
+    if (await PK.lock.isLocked()) return;
     try {
       // 網頁沒加密、帳號卻是在 https 存的，不直接填，請使用者從清單選，清單會先問一次
       if (insecureFill(tab.url, entries[0].origin)) await chrome.tabs.sendMessage(tab.id, { type: 'fillBlocked' });
