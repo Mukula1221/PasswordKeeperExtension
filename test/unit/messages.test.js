@@ -60,6 +60,14 @@ test('網頁送來只限擴充功能頁面的訊息，一律拒絕', async () =>
   await rejected(bg, { type: 'entries.all' }, {}, 'bg_extension_page_only');
 });
 
+test('網頁可以叫醒背景程式，鎖住時也可以，回答裡沒有資料', async () => {
+  const bg = loadBackground();
+  await bg.settle();
+  assert.equal(await ok(bg, { type: 'ping' }, EVIL), 'pong');
+  await bg.chrome.storage.local.set({ settings: { lock: { enabled: true, mode: 'password' } }, vaultKeyLock: { mode: 'password' } });
+  assert.equal(await ok(bg, { type: 'ping' }, EVIL), 'pong');
+});
+
 test('不認得的訊息和 Object 內建的名字都拒絕', async () => {
   const bg = loadBackground();
   for (const type of ['nope', 'toString', 'constructor', '__proto__', 'hasOwnProperty', 'valueOf']) {

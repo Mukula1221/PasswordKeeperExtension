@@ -780,6 +780,45 @@
     true
   );
 
+  // 瀏覽器會把閒置的背景程式關掉。登入頁一有動作就叫醒它，按登入時才送得到帳密。
+  // 送失敗不印警告：擴充功能更新後，舊網頁裡的這支程式會一直失敗。
+  const WAKE_GAP_MS = 10 * 1000;
+  const KEEP_AWAKE_MS = 20 * 1000;
+  const KEEP_AWAKE_FOR_MS = 5 * 60 * 1000;
+  let lastWakeAt = 0;
+  let lastTypedAt = 0;
+  let keepAwakeTimer = null;
+
+  function wakeBackground() {
+    lastWakeAt = Date.now();
+    send({ type: 'ping' });
+  }
+
+  function keepAwakeWhileTyping() {
+    lastTypedAt = Date.now();
+    if (keepAwakeTimer) return;
+    keepAwakeTimer = setInterval(() => {
+      if (Date.now() - lastTypedAt > KEEP_AWAKE_FOR_MS) {
+        clearInterval(keepAwakeTimer);
+        keepAwakeTimer = null;
+        return;
+      }
+      wakeBackground();
+    }, KEEP_AWAKE_MS);
+  }
+
+  for (const name of ['input', 'keydown', 'focusin', 'pointermove', 'pointerdown']) {
+    document.addEventListener(
+      name,
+      (e) => {
+        if (!e.isTrusted || groups.length === 0) return;
+        if (name === 'input' && groupForField(e.target)) keepAwakeWhileTyping();
+        if (Date.now() - lastWakeAt >= WAKE_GAP_MS) wakeBackground();
+      },
+      { capture: true, passive: true }
+    );
+  }
+
   // 同網站 iframe 裡登入後，由最上層頁面來顯示儲存提示（iframe 太小會被裁掉）
   if (IS_TOP) {
     window.addEventListener('message', (e) => {

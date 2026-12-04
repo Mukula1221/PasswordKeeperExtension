@@ -24,12 +24,13 @@
     'pending.set': { from: 'any', whenLocked: true },
     'pending.get': { from: 'any', whenLocked: true },
     'pending.clear': { from: 'any', whenLocked: true },
+    // 登入頁有動作時叫醒背景程式，不給任何資料
+    ping: { from: 'any', whenLocked: true },
     'entries.save': { from: 'any' },
     'entries.touch': { from: 'any' },
     'neverSave.add': { from: 'any' },
     'clickRules.save': { from: 'any' },
 
-    ping: { from: 'extension', whenLocked: true },
     'lock.status': { from: 'extension', whenLocked: true },
     // webauthn.unlock 自己會核對系統驗證結果，lock.unlockPassword 會核對自訂密碼，鎖住時也要能叫
     'lock.unlockPassword': { from: 'extension', whenLocked: true },

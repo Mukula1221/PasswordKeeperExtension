@@ -14,11 +14,11 @@
     return 'pending:' + tabId;
   }
 
-  async function getPending(tabId) {
-    if (tabId == null) return null;
+  // 不排隊的讀取，只給已經在佇列工作裡的程式用。
+  // 在佇列裡面呼叫 getPending 會排到自己後面，永遠等不到。
+  async function readPending(tabId) {
     const key = pendingKey(tabId);
-    const stored = await chrome.storage.session.get(key);
-    const p = stored[key];
+    const p = (await chrome.storage.session.get(key))[key];
     if (!p) return null;
     if (Date.now() - p.at > PENDING_TTL_MS) {
       await chrome.storage.session.remove(key);
@@ -27,8 +27,9 @@
     return p;
   }
 
-  // 暫存的寫入和清除全部排隊一次一個。上鎖時的 clearAllPending 排在後面，
+  // 暫存的讀、寫、清除全部排隊一次一個。上鎖時的 clearAllPending 排在後面，
   // 上鎖當下才到的 setPending 就不會在清完之後又寫進去。
+  // 讀也要排，不然登入後的網頁來問時，前一頁的帳密可能還沒寫完，會被回答「沒有」。
   let writeQueue = Promise.resolve();
 
   function queued(job) {
@@ -39,12 +40,28 @@
     return run;
   }
 
+  function getPending(tabId) {
+    if (tabId == null) return Promise.resolve(null);
+    return queued(() => readPending(tabId));
+  }
+
+  // 看和刪在同一個工作裡，中間不會有別的寫入插進來。回傳有沒有刪。
+  function clearPendingIf(tabId, matches) {
+    if (tabId == null) return Promise.resolve(false);
+    return queued(async () => {
+      const p = await readPending(tabId);
+      if (!p || !matches(p)) return false;
+      await chrome.storage.session.remove(pendingKey(tabId));
+      return true;
+    });
+  }
+
   function setPending(tabId, data) {
     if (tabId == null) return Promise.resolve(null);
     return queued(async () => {
       // 加密的保護方式鎖著時 vault 解不開，也不該把帳密放在記憶體裡。要在佇列裡、寫入前才判斷。
       if (PK.lock.isEncryptedMode((await PK.settings.getSettings()).lock.mode) && (await PK.lock.isLocked())) return null;
-      let old = await getPending(tabId);
+      let old = await readPending(tabId);
       // 兩段式登入（第一頁打帳號、第二頁才打密碼）要把兩頁的資料合併成一筆。
       // 換到別的網站不能合併，不然 A 站的帳號會配到 B 站的密碼。
       // 同主網域但不同主機（例如 xxx.github.io）是不同人的網站，前一筆已經有密碼就不能帶過去，最多帶帳號。
@@ -106,5 +123,5 @@
     };
   }
 
-  PK.pending = { clearAllPending, clearPending, getPending, pendingDecision, setPending };
+  PK.pending = { clearAllPending, clearPending, clearPendingIf, getPending, pendingDecision, setPending };
 })();

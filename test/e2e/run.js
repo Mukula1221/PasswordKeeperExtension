@@ -149,9 +149,9 @@ const seedRules = (rules) =>
 
 const getRules = () => w.eval('getSettings().then((s) => s.clickRules)');
 
-async function open(url, waitMs) {
-  const page = await openPage(b.cdp);
-  await b.cdp.send('Target.activateTarget', { targetId: page.targetId });
+async function open(url, waitMs, cdp = b.cdp) {
+  const page = await openPage(cdp);
+  await cdp.send('Target.activateTarget', { targetId: page.targetId });
   await page.send('Page.bringToFront');
   await page.send('Emulation.setDeviceMetricsOverride', { width: 1100, height: 800, deviceScaleFactor: 1, mobile: false });
   if (url) await page.goto(url, waitMs);
@@ -4538,15 +4538,77 @@ test('儲存橫條：網站和帳號太長被截成「…」時，滑鼠停在�
   await closePage(page);
 });
 
+// ---- 1.22.3：登入後馬上跳頁，儲存提示照樣跳 ----
+
+const JUMP_KINDS = ['post', 'fetch', 'js'];
+
+// 登入後馬上跳頁的網站，三種跳法各登入一次。登入前不碰背景程式，看提示會不會跳。
+async function jumpLogin(page, kind) {
+  await page.goto(ORIGIN + '/jump-login?kind=' + kind, 500);
+  await typeInto(page, '#u', 'test-user@example.test');
+  await typeInto(page, '#p', 'Test-Only-Jump-1');
+}
+
+test('儲存提示：背景程式還在存，登入後的網頁就來問，照樣跳', async () => {
+  await w.eval(`(() => {
+    const original = chrome.storage.session.set;
+    globalThis.__pkOriginalSessionSet = original;
+    chrome.storage.session.set = function (items, ...rest) {
+      const slow = items && Object.keys(items).some((k) => k.startsWith('pending:'));
+      return slow ? new Promise((r) => setTimeout(r, 600)).then(() => original.call(this, items, ...rest)) : original.call(this, items, ...rest);
+    };
+    return true;
+  })()`);
+  try {
+    for (const kind of JUMP_KINDS) {
+      const page = await open();
+      await jumpLogin(page, kind);
+      await page.click('#go');
+      check(await promptShown(page), kind + '：背景程式還在存的時候，登入後的網頁應該跳儲存提示');
+      await closePage(page);
+    }
+  } finally {
+    // 用指派換回原本的函式，delete 會讓整個 chrome.storage.session.set 不見
+    await w.eval('(chrome.storage.session.set = globalThis.__pkOriginalSessionSet, true)');
+  }
+});
+
+test('儲存提示：背景程式睡著時登入，動一下滑鼠再按，照樣跳', async () => {
+  await withPlainBrowser(async ({ cdp, stopWorker }) => {
+    for (const kind of JUMP_KINDS) {
+      const page = await open(undefined, 0, cdp);
+      await jumpLogin(page, kind);
+      // 超過 10 秒的間隔，滑鼠移動才會再送一次叫醒
+      await sleep(11000);
+      await stopWorker();
+      const c = await page.centerOf('#go');
+      await page.moveTo(c.x, c.y);
+      await sleep(600);
+      await page.clickAt(c.x, c.y);
+      check(await promptShown(page), kind + '：背景程式睡著時動滑鼠再按登入，應該跳儲存提示');
+      openPages.delete(page);
+      await cdp.send('Target.closeTarget', { targetId: page.targetId }).catch(() => {});
+    }
+  });
+});
+
+test('儲存提示：打完停 45 秒，什麼都不碰直接按 Enter，照樣跳', async () => {
+  await withPlainBrowser(async ({ cdp, workerAlive }) => {
+    const page = await open(undefined, 0, cdp);
+    await jumpLogin(page, 'post');
+    await sleep(45000);
+    check(await workerAlive(), '打完停 45 秒，背景程式應該還醒著');
+    await page.press('Enter', 'Enter', 13, '\r');
+    check(await promptShown(page), '停 45 秒直接按 Enter，應該跳儲存提示');
+  });
+});
+
 // ---- 多國語系：另外開繁中以外介面的瀏覽器 ----
 
 // 同一個擴充功能、同一個測試伺服器，只換瀏覽器的介面語言。用完就關。
 // pick 是開好之後從語言選單選的語言：瀏覽器沒有台語介面，台語要用繁中瀏覽器開再選。
 async function withLang(lang, fn, { pick } = {}) {
-  const lb = await launch(browserPath, extDir, { lang });
-  const pagesBefore = new Set(openPages);
-  const mine = () => [...openPages].filter((p) => !pagesBefore.has(p));
-  try {
+  await inOwnBrowser(lang, { lang }, async (lb) => {
     const sw = await findServiceWorker(lb.cdp);
     if (!sw) throw new Error(lang + ' 的瀏覽器沒裝起來擴充功能');
     const lw = await attachWorker(lb.cdp, sw);
@@ -4554,15 +4616,52 @@ async function withLang(lang, fn, { pick } = {}) {
     await quietIdle(lw);
     if (pick) await lw.eval(`handlers['language.set']({ language: ${JSON.stringify(pick)} }).then(() => true)`);
     await fn({ cdp: lb.cdp, lw, base: 'chrome-extension://' + sw.url.split('/')[2] + '/' });
+  });
+}
+
+// 另外開一個瀏覽器跑 body，用完一定關掉。沒過時，關之前先把這個瀏覽器裡的頁面截圖。
+async function inOwnBrowser(tag, launchOptions, body) {
+  const lb = await launch(browserPath, extDir, launchOptions);
+  const pagesBefore = new Set(openPages);
+  const mine = () => [...openPages].filter((p) => !pagesBefore.has(p));
+  try {
+    await body(lb);
   } catch (err) {
     // 瀏覽器關掉之後就截不到圖了，要在關之前存
-    await dumpPages(mine(), currentCaseNo, lang);
+    await dumpPages(mine(), currentCaseNo, tag);
     throw err;
   } finally {
     // 這個瀏覽器關掉之後，裡面的頁面截不了圖，不留在 openPages 裡
     for (const page of mine()) openPages.delete(page);
     await lb.close();
   }
+}
+
+// 不接除錯器到背景程式的瀏覽器。接了除錯器的背景程式不會被瀏覽器關掉，測不到睡著的情形。
+// stopWorker() 把背景程式關掉，跟瀏覽器閒置 30 秒關掉它一樣，等到它不見了才回來。
+async function withPlainBrowser(fn) {
+  await inOwnBrowser('plain', {}, async (lb) => {
+    const workers = async () =>
+      (await lb.cdp.send('Target.getTargets')).targetInfos.filter((t) => t.type === 'service_worker' && t.url.endsWith('/src/background/background.js'));
+    const workerAlive = async () => (await workers()).length > 0;
+    const stopWorker = async () => {
+      for (const t of await workers()) await lb.cdp.send('Target.closeTarget', { targetId: t.targetId });
+      check(await until(async () => !(await workerAlive()), 5000), '背景程式關不掉');
+    };
+    check(await findServiceWorker(lb.cdp), '沒接除錯器的瀏覽器沒裝起來擴充功能');
+    await fn({ cdp: lb.cdp, stopWorker, workerAlive });
+  });
+}
+
+// 點欄位，再用 Input.insertText 打字，input 事件的 isTrusted 是 true，跟真人打的一樣
+async function typeInto(page, selector, text) {
+  await page.click(selector);
+  await page.send('Input.insertText', { text });
+}
+
+// 等網頁上出現「要儲存這組密碼嗎？」
+async function promptShown(page, ms = 8000) {
+  return !!(await until(async () => (await page.shadowTexts()).some((t) => /要儲存這組密碼嗎/.test(t)), ms));
 }
 
 // 日文本來就有漢字，改找只有繁體中文才用的字，出現了就是漏翻
@@ -5063,6 +5162,18 @@ test('瀏覽器的帳密視窗：自己開的頁面回答，別的網站框進�
 const RIGHT_SHA1 = createHash('sha1').update('right').digest('hex').toUpperCase();
 
 const ROUTES = {
+  // 登入後馬上跳頁的網站。kind：post 用表單送出，fetch 先呼叫 API 再跳頁，js 直接跳頁。伺服器都立刻回應
+  '/jump-login': (url) => {
+    const kind = url.searchParams.get('kind');
+    const go = {
+      post: '<form method="post" action="/jump-home"><input id="u" name="username" autocomplete="username"><input id="p" name="password" type="password" autocomplete="current-password"><button id="go">登入</button></form>',
+      fetch: '<input id="u" name="username" autocomplete="username"><input id="p" name="password" type="password" autocomplete="current-password"><button id="go" type="button">登入</button><script>go.onclick = () => fetch("/jump-api").then(() => { location.href = "/jump-home"; });</script>',
+      js: '<input id="u" name="username" autocomplete="username"><input id="p" name="password" type="password" autocomplete="current-password"><button id="go" type="button">登入</button><script>go.onclick = () => { location.href = "/jump-home"; };</script>',
+    }[kind];
+    return '<!doctype html><meta charset="utf-8"><title>jump login</title><link rel="icon" href="data:,">' + go;
+  },
+  '/jump-api': () => ({ headers: { 'Content-Type': 'application/json' }, body: '{}' }),
+  '/jump-home': () => '<!doctype html><meta charset="utf-8"><title>jump home</title><link rel="icon" href="data:,"><h1>home</h1>',
   // 別的網站（用 localhost 開，主機名稱跟 127.0.0.1 不同）去碰要帳密的假設備：iframe、自動送出的 POST 表單、fetch
   '/x-iframe': () => '<!doctype html><meta charset="utf-8"><title>x iframe</title><iframe src="http://127.0.0.1:' + AUTH_PORT + '/iframe/auth"></iframe>',
   '/x-post': () => '<!doctype html><meta charset="utf-8"><title>x post</title><form method="post" action="http://127.0.0.1:' + AUTH_PORT + '/post/auth"><input name="a" value="1"></form><script>document.forms[0].submit();</script>',
