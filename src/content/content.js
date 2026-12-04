@@ -51,6 +51,7 @@
       bannerUpdate: t('cs_banner_update'),
       bannerNeverDone: t('cs_banner_never_done', '$1'),
       bannerEdit: t('cs_banner_edit'),
+      bannerPasswordKept: t('cs_banner_password_kept'),
       saveFailed: t('cs_save_failed', '$1'),
       passwordUpdated: t('cs_password_updated'),
       passwordSaved: t('cs_password_saved'),
@@ -323,38 +324,52 @@
     userField.appendChild(userLabel);
     form.appendChild(userField);
 
+    // 登入後跳到別的來源的網頁時，背景程式不把密碼交出來，橫條只能照記住的那組存
+    const keepsPassword = typeof pending.password !== 'string';
     const pwField = el('div');
-    const pwLabel = el('label', null, TEXT.bannerPassword);
-    const wrap = el('div', 'pwwrap');
-    const pwInput = el('input');
-    pwInput.type = 'password';
-    pwInput.value = pending.password || '';
-    const eye = el('button', null, TEXT.bannerShow);
-    eye.type = 'button';
-    eye.addEventListener('click', () => {
-      const show = pwInput.type === 'password';
-      pwInput.type = show ? 'text' : 'password';
-      eye.textContent = show ? TEXT.bannerHide : TEXT.bannerShow;
-    });
-    wrap.appendChild(pwInput);
-    wrap.appendChild(eye);
-    pwLabel.appendChild(wrap);
-    pwField.appendChild(pwLabel);
+    let pwInput = null;
+    if (keepsPassword) {
+      pwField.appendChild(el('div', 'bar-note', TEXT.bannerPasswordKept));
+    } else {
+      const pwLabel = el('label', null, TEXT.bannerPassword);
+      const wrap = el('div', 'pwwrap');
+      pwInput = el('input');
+      pwInput.type = 'password';
+      pwInput.value = pending.password;
+      const eye = el('button', null, TEXT.bannerShow);
+      eye.type = 'button';
+      eye.addEventListener('click', () => {
+        const show = pwInput.type === 'password';
+        pwInput.type = show ? 'text' : 'password';
+        eye.textContent = show ? TEXT.bannerHide : TEXT.bannerShow;
+      });
+      wrap.appendChild(pwInput);
+      wrap.appendChild(eye);
+      pwLabel.appendChild(wrap);
+      pwField.appendChild(pwLabel);
+    }
     form.appendChild(pwField);
     box.appendChild(form);
 
     let shownAt = Date.now();
-    edit.addEventListener('click', (e) => {
-      if (!e.isTrusted) return;
-      form.hidden = !form.hidden;
-      edit.setAttribute('aria-expanded', String(!form.hidden));
+    function setFormOpen(open) {
+      form.hidden = !open;
+      edit.setAttribute('aria-expanded', String(open));
       // 橫條變高了，畫面跟剛出現時不一樣，重新等一下才收「儲存」，跟剛出現時一樣擋點擊劫持
       shownAt = Date.now();
+    }
+    edit.addEventListener('click', (e) => {
+      if (!e.isTrusted) return;
+      setFormOpen(form.hidden);
       if (!form.hidden) userInput.focus();
     });
     never.addEventListener('click', async (e) => {
       if (!userMeant(e, box, shownAt, closeBanner)) return;
-      await send({ type: 'neverSave.add', host: pending.host });
+      const res = await send({ type: 'neverSave.add', host: pending.host });
+      if (!res.ok) {
+        toast(formatText(TEXT.saveFailed, res.error));
+        return;
+      }
       await send({ type: 'pending.clear' });
       closeBanner();
       toast(formatText(TEXT.bannerNeverDone, pending.host));
@@ -365,15 +380,19 @@
     });
     yes.addEventListener('click', async (e) => {
       if (!userMeant(e, box, shownAt, closeBanner)) return;
+      // 密碼被清空就不送，背景程式也會擋，但使用者要看到問題在哪，把焦點放回密碼欄
+      if (pwInput && !pwInput.value) {
+        if (form.hidden) setFormOpen(true);
+        pwInput.focus();
+        return;
+      }
       const username = userInput.value.trim();
       // 使用者在橫條上把帳號改掉了，那就是另一個帳號，要新增而不是蓋掉舊的
       const id = mode === 'update' && username === (existingUsername || '') ? existingId : undefined;
       yes.disabled = true;
-      const res = await send({
-        type: 'entries.save',
-        id,
-        entry: { host: pending.host, origin: pending.origin, username, password: pwInput.value },
-      });
+      const entry = { host: pending.host, origin: pending.origin, username };
+      if (pwInput) entry.password = pwInput.value;
+      const res = await send({ type: 'entries.save', id, entry });
       if (!res.ok) {
         yes.disabled = false;
         toast(formatText(TEXT.saveFailed, res.error));
@@ -1415,5 +1434,9 @@
 
   scan().catch((err) => console.warn(TAG, err));
   armPageClicks().catch((err) => console.warn(TAG, err));
-  if (IS_TOP) askToSave();
+  if (IS_TOP) {
+    // 預先載入的頁面不是最上層，背景程式只回「沒有」，使用者真的打開時就不會再問了
+    if (document.prerendering) document.addEventListener('prerenderingchange', () => askToSave(), { once: true });
+    else askToSave();
+  }
 })();

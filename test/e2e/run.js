@@ -7,7 +7,7 @@ const path = require('path');
 const http = require('http');
 const fs = require('fs');
 const { createHash, generateKeyPairSync, randomBytes } = require('crypto');
-const { findBrowser, copyExtension, startServer, launch, findServiceWorker, openPage, attachFrame, attachWorker, sleep, until, within, openPages, WORK } = require('./lib');
+const { findBrowser, copyExtension, startServer, launch, findServiceWorker, openPage, attachPage, attachFrame, attachWorker, sleep, until, within, openPages, WORK } = require('./lib');
 
 const PORT = 8770;
 const ORIGIN = 'http://127.0.0.1:' + PORT;
@@ -158,9 +158,9 @@ async function open(url, waitMs, cdp = b.cdp) {
   return page;
 }
 
-async function closePage(page) {
+async function closePage(page, cdp = b.cdp) {
   openPages.delete(page);
-  await b.cdp.send('Target.closeTarget', { targetId: page.targetId }).catch(() => {});
+  await cdp.send('Target.closeTarget', { targetId: page.targetId }).catch(() => {});
 }
 
 // 跟小視窗按鈕送的是同一個訊息，只是改從背景程式送
@@ -4514,6 +4514,43 @@ test('管理頁：清單的網站和帳號、關於分頁的連結說明被截�
   await closePage(page);
 });
 
+// name 的處理函式換成一律失敗，跑完 body 再換回來
+async function withFailing(name, body) {
+  await w.eval(`(() => {
+    globalThis.__originalHandler = handlers[${JSON.stringify(name)}];
+    handlers[${JSON.stringify(name)}] = async () => { throw new Error('測試用的失敗'); };
+    return true;
+  })()`);
+  try {
+    await body();
+  } finally {
+    await w.eval(`(handlers[${JSON.stringify(name)}] = globalThis.__originalHandler, true)`);
+  }
+}
+
+test('儲存橫條：按「永遠不問」被拒絕時說明原因，橫條留著，再按一次照常', async () => {
+  const page = await open();
+  await page.goto(ORIGIN + '/jump-login?kind=post', 500);
+  await typeLogin(page);
+  await page.click('#go');
+  check(await promptShown(page), '登入後應該跳儲存提示');
+  await sleep(700);
+  const never = await msgOf('cs_banner_never');
+  const failed = await msgOf('cs_save_failed', '測試用的失敗');
+  await withFailing('neverSave.add', async () => {
+    await page.clickShadow(never);
+    check(await until(async () => (await page.toastText()) === failed, 3000), '要顯示「' + failed + '」，實際 ' + (await page.toastText()));
+    check((await page.shadowTexts()).includes(never), '橫條要留著');
+  });
+  check((await w.eval('getSettings().then((s) => s.neverSave.length)')) === 0, '沒設成功');
+  await page.clickShadow(never);
+  const done = await msgOf('cs_banner_never_done', '127.0.0.1');
+  check(await until(async () => (await page.toastText()) === done, 3000), '要顯示「' + done + '」，實際 ' + (await page.toastText()));
+  check(!(await page.shadowTexts()).includes(never), '橫條要收掉');
+  check((await w.eval('getSettings().then((s) => s.neverSave.join())')) === '127.0.0.1', '要設成功');
+  await closePage(page);
+});
+
 test('儲存橫條：網站和帳號太長被截成「…」時，滑鼠停在上面有完整文字', async () => {
   const page = await open(T + 'harness.html', 800);
   await page.click('#u');
@@ -4586,8 +4623,7 @@ test('儲存提示：背景程式睡著時登入，動一下滑鼠再按，照�
       await sleep(600);
       await page.clickAt(c.x, c.y);
       check(await promptShown(page), kind + '：背景程式睡著時動滑鼠再按登入，應該跳儲存提示');
-      openPages.delete(page);
-      await cdp.send('Target.closeTarget', { targetId: page.targetId }).catch(() => {});
+      await closePage(page, cdp);
     }
   });
 });
@@ -4601,6 +4637,146 @@ test('儲存提示：打完停 45 秒，什麼都不碰直接按 Enter，照樣�
     await page.press('Enter', 'Enter', 13, '\r');
     check(await promptShown(page), '停 45 秒直接按 Enter，應該跳儲存提示');
   });
+});
+
+test('儲存提示：瀏覽器預先載入的下一頁，打開後照樣跳', async () => {
+  // 接著除錯器的分頁，瀏覽器不會預先載入。按完登入就放開，等頁面自己跳到下一頁再接回來
+  const page = await open();
+  await page.goto(ORIGIN + '/pre-login', 500);
+  await typeInto(page, '#u', 'test-user@example.test');
+  await typeInto(page, '#p', 'Test-Only-Pre-1');
+  await page.click('#go');
+  openPages.delete(page);
+  await b.cdp.send('Target.detachFromTarget', { sessionId: page.sessionId });
+  const onNext = async () => (await b.cdp.send('Target.getTargets')).targetInfos.some((t) => t.targetId === page.targetId && t.url.endsWith('/pre-next'));
+  // 網頁等到瀏覽器來要下一頁才跳，最多等 20 秒
+  check(await until(onNext, 30000, 200), '登入後的網頁沒有跳到下一頁');
+  await sleep(2500);
+  const next = await attachPage(b.cdp, page.targetId);
+  check(await next.eval('performance.getEntriesByType("navigation")[0].activationStart > 0'), '瀏覽器沒有預先載入下一頁，這個案例什麼都證明不了');
+  check(await promptShown(next), '預先載入的下一頁，打開後應該跳儲存提示');
+  await closePage(next);
+});
+
+// ---- 1.22.3：登入後跳到別的網址時的儲存提示 ----
+
+// 儲存橫條裡的輸入框，依序是帳號、密碼（沒有密碼欄時只有帳號）
+const barInputs = async (page) => (await page.shadowNodes()).filter((n) => n.name === 'INPUT');
+const attrOf = (node, name) => {
+  const i = node.attrs.indexOf(name);
+  return i >= 0 ? node.attrs[i + 1] : undefined;
+};
+const savedLogins = () => w.eval(`loadEntries().then((list) => list.map((e) => ({ host: e.host, username: e.username, password: e.password })))`);
+
+test('儲存提示：登入後跳到別的網址，看不到密碼，存的是打的那組', async () => {
+  const page = await open();
+  await page.goto(ORIGIN + '/jump-login?kind=other', 500);
+  await typeInto(page, '#u', 'alice');
+  await typeInto(page, '#p', 'Test-Only-1');
+  await page.click('#go');
+  check(await promptShown(page), '登入後跳到別的網址，應該跳儲存提示');
+  check((await page.eval('location.origin')) === 'http://localhost:' + PORT, '登入後要在 localhost 的網頁上');
+  const res = await evalInContentScript(page, `chrome.runtime.sendMessage({ type: 'pending.get' })`);
+  check(res && res.ok && res.data.pending && !('password' in res.data.pending), '別的來源問 pending.get，回答裡不能有密碼：' + JSON.stringify(res));
+  await sleep(700);
+  await page.clickShadow('修改內容');
+  await sleep(200);
+  const inputs = await barInputs(page);
+  check(inputs.length === 1 && attrOf(inputs[0], 'type') === 'text', '展開後只有帳號欄，沒有密碼欄：' + JSON.stringify(inputs.map((n) => n.attrs)));
+  const note = await w.eval(`chrome.i18n.getMessage('cs_banner_password_kept')`);
+  check(note === '密碼用剛才登入的那組，要改請存完再到管理頁改。', '瀏覽器語言是繁體中文，文字要對：' + note);
+  const texts = await page.shadowTexts();
+  check(texts.includes(note), '要顯示說明文字：' + JSON.stringify(texts));
+  check(!texts.includes('顯示'), '沒有「顯示」按鈕：' + JSON.stringify(texts));
+  await page.screenshot(path.join(SHOTS, 'save-bar-other-site.png'));
+  await sleep(700);
+  await page.clickShadow('儲存');
+  const saved = await until(async () => {
+    const list = await savedLogins();
+    return list.length ? list : null;
+  }, 4000);
+  check(saved && saved.length === 1 && saved[0].host === '127.0.0.1' && saved[0].username === 'alice' && saved[0].password === 'Test-Only-1', '存的要是 127.0.0.1、alice、打的那組密碼：' + JSON.stringify(saved));
+  await closePage(page);
+});
+
+test('儲存提示：框在網頁裡的別的網站問不到剛登入的帳密', async () => {
+  const page = await open();
+  await page.goto(ORIGIN + '/jump-login?kind=post', 500);
+  await typeInto(page, '#u', 'alice');
+  await typeInto(page, '#p', 'Test-Only-1');
+  await page.click('#go');
+  check(await promptShown(page), '登入後應該跳儲存提示');
+  await page.eval(`(() => { const f = document.createElement('iframe'); f.src = 'http://localhost:${PORT}/jump-home'; document.body.appendChild(f); })()`);
+  await sleep(1500);
+  const frame = await attachFrame(b.cdp, 'localhost');
+  const res = await evalInContentScript(frame, `chrome.runtime.sendMessage({ type: 'pending.get' })`);
+  check(res && res.ok && res.data.pending === null, '別的網站的 iframe 問 pending.get，要拿到 null：' + JSON.stringify(res));
+  await closePage(page);
+});
+
+test('儲存提示：同網站 iframe 裡登入，最上層換頁後照常跳，密碼改得了', async () => {
+  const page = await open();
+  await page.goto(ORIGIN + '/wrap?src=' + encodeURIComponent('/jump-login?kind=top'), 1000);
+  // 同網站的 iframe 跟外框頁在同一個行程，CDP 沒有另外的分頁可接，點的位置要加上 iframe 在外框頁的位移
+  const clickInFrame = async (selector) => {
+    const r = await page.eval(`(() => {
+      const f = document.getElementById('f');
+      const o = f.getBoundingClientRect();
+      const e = f.contentDocument.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
+      return { x: o.left + f.clientLeft + e.left + e.width / 2, y: o.top + f.clientTop + e.top + e.height / 2 };
+    })()`);
+    await page.clickAt(r.x, r.y);
+  };
+  await clickInFrame('#u');
+  await page.send('Input.insertText', { text: 'alice' });
+  await clickInFrame('#p');
+  await page.send('Input.insertText', { text: 'Test-Only-1' });
+  await clickInFrame('#go');
+  check(await promptShown(page), '同網站 iframe 裡登入、最上層換頁後，應該跳儲存提示');
+  await sleep(700);
+  await page.clickShadow('修改內容');
+  await sleep(200);
+  const inputs = await barInputs(page);
+  check(inputs.length === 2 && attrOf(inputs[1], 'type') === 'password', '展開後要有密碼欄：' + JSON.stringify(inputs.map((n) => n.attrs)));
+  const { object } = await page.send('DOM.resolveNode', { nodeId: inputs[1].nodeId });
+  const value = await page.send('Runtime.callFunctionOn', { objectId: object.objectId, functionDeclaration: 'function () { return this.value; }', returnByValue: true });
+  check(value.result.value === 'Test-Only-1', '密碼欄的值要是打的那組：' + value.result.value);
+  await closePage(page);
+});
+
+test('儲存提示：把密碼欄清空再按「儲存」，不會存，焦點回到密碼欄', async () => {
+  const page = await open();
+  await page.goto(ORIGIN + '/jump-login?kind=post', 500);
+  await typeInto(page, '#u', 'alice');
+  await typeInto(page, '#p', 'Test-Only-1');
+  await page.click('#go');
+  check(await promptShown(page), '登入後應該跳儲存提示');
+  await sleep(700);
+  await page.clickShadow('修改內容');
+  await sleep(200);
+  check((await barInputs(page))[1], '展開後要有密碼欄');
+  // 每次重抓節點，shadowNodes 重新取過 DOM 後，舊的 nodeId 就不能用了
+  const onPw = async (fn) => {
+    const pw = (await barInputs(page))[1];
+    const { object } = await page.send('DOM.resolveNode', { nodeId: pw.nodeId });
+    return (await page.send('Runtime.callFunctionOn', { objectId: object.objectId, functionDeclaration: fn, returnByValue: true })).result.value;
+  };
+  await onPw('function () { this.value = ""; }');
+  await sleep(700);
+  await page.clickShadow('儲存');
+  await sleep(600);
+  check((await savedLogins()).length === 0, '密碼是空的，不能存');
+  check((await page.shadowTexts()).some((t) => /要儲存這組密碼嗎/.test(t)), '橫條還要在');
+  check(await onPw('function () { return this.getRootNode().activeElement === this; }'), '焦點要回到密碼欄');
+  await page.send('Input.insertText', { text: 'Test-Only-2' });
+  await sleep(700);
+  await page.clickShadow('儲存');
+  const saved = await until(async () => {
+    const list = await savedLogins();
+    return list.length ? list : null;
+  }, 4000);
+  check(saved && saved.length === 1 && saved[0].password === 'Test-Only-2', '打了密碼再按「儲存」要存進去：' + JSON.stringify(saved));
+  await closePage(page);
 });
 
 // ---- 多國語系：另外開繁中以外介面的瀏覽器 ----
@@ -5161,7 +5337,23 @@ test('瀏覽器的帳密視窗：自己開的頁面回答，別的網站框進�
 // 測試帳號的密碼 right 的 SHA-1，假的 HIBP 用它決定回什麼
 const RIGHT_SHA1 = createHash('sha1').update('right').digest('hex').toUpperCase();
 
+// /pre-next 被要過幾次，瀏覽器預先載入的那一次也算
+let preNextHits = 0;
+
 const ROUTES = {
+  // 登入後的網頁叫瀏覽器預先載入 /pre-next。等瀏覽器真的來要了，再過 1.5 秒才跳過去，最多等 20 秒。
+  // 慢的電腦上瀏覽器可能很晚才開始預先載入，固定等幾秒的話，跳頁時下一頁還沒開始載入
+  '/pre-login': () => {
+    preNextHits = 0;
+    return '<!doctype html><meta charset="utf-8"><title>pre login</title><link rel="icon" href="data:,"><form method="post" action="/pre-home"><input id="u" name="username" autocomplete="username"><input id="p" name="password" type="password" autocomplete="current-password"><button id="go">登入</button></form>';
+  },
+  '/pre-home': () =>
+    '<!doctype html><meta charset="utf-8"><title>pre home</title><link rel="icon" href="data:,"><h1>home</h1><script type="speculationrules">{"prerender":[{"source":"list","urls":["' + ORIGIN + '/pre-next"],"eagerness":"immediate"}]}</script><script>const next = () => { location.href = "' + ORIGIN + '/pre-next"; }; setTimeout(next, 20000); const timer = setInterval(() => fetch("/pre-count").then((r) => r.text()).then((n) => { if (+n > 0) { clearInterval(timer); setTimeout(next, 1500); } }), 300);</script>',
+  '/pre-next': () => {
+    preNextHits++;
+    return '<!doctype html><meta charset="utf-8"><title>pre next</title><link rel="icon" href="data:,"><h1>next</h1>';
+  },
+  '/pre-count': () => String(preNextHits),
   // 登入後馬上跳頁的網站。kind：post 用表單送出，fetch 先呼叫 API 再跳頁，js 直接跳頁。伺服器都立刻回應
   '/jump-login': (url) => {
     const kind = url.searchParams.get('kind');
@@ -5169,6 +5361,9 @@ const ROUTES = {
       post: '<form method="post" action="/jump-home"><input id="u" name="username" autocomplete="username"><input id="p" name="password" type="password" autocomplete="current-password"><button id="go">登入</button></form>',
       fetch: '<input id="u" name="username" autocomplete="username"><input id="p" name="password" type="password" autocomplete="current-password"><button id="go" type="button">登入</button><script>go.onclick = () => fetch("/jump-api").then(() => { location.href = "/jump-home"; });</script>',
       js: '<input id="u" name="username" autocomplete="username"><input id="p" name="password" type="password" autocomplete="current-password"><button id="go" type="button">登入</button><script>go.onclick = () => { location.href = "/jump-home"; };</script>',
+      // other：表單送到另一個來源（localhost 跟 127.0.0.1 不同源）。top：放在 iframe 裡用，送出後換掉最上層的網頁
+      other: '<form method="post" action="http://localhost:' + PORT + '/jump-home"><input id="u" name="username" autocomplete="username"><input id="p" name="password" type="password" autocomplete="current-password"><button id="go">登入</button></form>',
+      top: '<form method="post" action="/jump-home" target="_top"><input id="u" name="username" autocomplete="username"><input id="p" name="password" type="password" autocomplete="current-password"><button id="go">登入</button></form>',
     }[kind];
     return '<!doctype html><meta charset="utf-8"><title>jump login</title><link rel="icon" href="data:,">' + go;
   },

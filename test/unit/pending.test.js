@@ -159,3 +159,181 @@ test('兩個分頁同時登入不同的網站，各記各的', async () => {
     assert.deepEqual([pending.host, pending.username], ['site' + tab + '.example.com', 'user' + tab]);
   }
 });
+
+test('同一個分頁連續登入兩次，第一組已經存過：丟掉第一組時不能丟到第二組', async () => {
+  const bg = await fresh();
+  await bg.send({ type: 'entries.save', entry: { url: 'https://a.example.com', username: 'alice', password: 'Test-Only-old' } }, OPTIONS);
+  const login = page('https://a.example.com/login');
+  const home = page('https://a.example.com/home');
+  await bg.send({ type: 'pending.set', username: 'alice', password: 'Test-Only-old' }, login);
+  // 背景程式正在查存著的帳號時，第二次登入才到
+  const realGet = bg.chrome.storage.local.get;
+  let second = null;
+  bg.chrome.storage.local.get = async (keys) => {
+    if (!second && [].concat(keys).includes('vault')) {
+      second = bg.send({ type: 'pending.set', username: 'alice', password: 'Test-Only-new' }, login);
+      await second;
+    }
+    return realGet.call(bg.chrome.storage.local, keys);
+  };
+  const first = await bg.send({ type: 'pending.get' }, home);
+  bg.chrome.storage.local.get = realGet;
+  assert.equal(first.data.pending, null);
+  const next = await bg.send({ type: 'pending.get' }, home);
+  assert.equal(next.data.mode, 'update');
+  assert.equal(next.data.pending.password, 'Test-Only-new');
+});
+
+test('帳密還在存，登入後跳到的另一個網站就按了「儲存」：等存完才判斷能不能存', async () => {
+  const bg = await fresh();
+  const open = holdPendingWrites(bg);
+  const setting = bg.send({ type: 'pending.set', username: 'alice', password: 'Test-Only-pass', submitUrl: 'https://login.example/signin' }, page('https://login.example/signin'));
+  const saving = bg.send({ type: 'entries.save', entry: { host: 'login.example', username: 'alice' } }, page('https://app.other/home'));
+  await bg.settle();
+  open();
+  await setting;
+  const res = await saving;
+  assert.equal(res.ok, true, JSON.stringify(res));
+  const saved = await bg.send({ type: 'entries.all' }, OPTIONS);
+  assert.deepEqual(saved.data.map((e) => [e.host, e.password]), [['login.example', 'Test-Only-pass']]);
+});
+
+test('同一台主機換了通訊協定或連接埠：前一筆已經有密碼就不帶過去，只有帳號照樣帶', async () => {
+  for (const url of ['http://login.example/next', 'https://login.example:8443/next']) {
+    const signin = page('https://login.example/signin');
+    const done = await fresh();
+    await done.send({ type: 'pending.set', username: 'alice', password: 'Test-Only-pass' }, signin);
+    await done.send({ type: 'pending.set', username: 'mallory' }, page(url));
+    assert.deepEqual((await done.send({ type: 'pending.get' }, page(url))).data, { pending: null, mode: null }, url);
+    const twoStep = await fresh();
+    await twoStep.send({ type: 'pending.set', username: 'alice' }, signin);
+    await twoStep.send({ type: 'pending.set', password: 'Test-Only-pass' }, page(url));
+    const { pending } = (await twoStep.send({ type: 'pending.get' }, page(url))).data;
+    assert.deepEqual([pending.username, pending.password], ['alice', 'Test-Only-pass'], url);
+  }
+});
+
+test('永遠不問的網站：丟掉的時候，同一個分頁剛登入的別的網站不能一起丟掉', async () => {
+  const bg = await fresh();
+  await bg.send({ type: 'neverSave.add', host: 'a.example.com' }, OPTIONS);
+  await bg.send({ type: 'pending.set', username: 'alice', password: 'Test-Only-a' }, page('https://a.example.com/login'));
+  // 背景程式正在讀設定時，同一個分頁又登入了另一個網站
+  const realGet = bg.chrome.storage.local.get;
+  let second = null;
+  bg.chrome.storage.local.get = async (keys) => {
+    if (!second && [].concat(keys).includes('settings')) {
+      second = bg.send({ type: 'pending.set', username: 'bob', password: 'Test-Only-b' }, page('https://b.example.org/login'));
+      await second;
+    }
+    return realGet.call(bg.chrome.storage.local, keys);
+  };
+  const first = await bg.send({ type: 'pending.get' }, page('https://a.example.com/home'));
+  bg.chrome.storage.local.get = realGet;
+  assert.equal(first.data.pending, null);
+  const next = await bg.send({ type: 'pending.get' }, page('https://b.example.org/home'));
+  assert.equal(next.data.pending.password, 'Test-Only-b');
+});
+
+const loginPage = (tab) => page('https://site' + tab + '.example.com/login', tab);
+const login = (bg, tab, username) => bg.send({ type: 'pending.set', username, password: 'Test-Only-' + username, submitUrl: loginPage(tab).url }, loginPage(tab));
+// 不用等前面的工作就該有回答的，等超過 2 秒算沒過，不然整個測試會停住
+const soon = (promise) => Promise.race([promise, new Promise((_, reject) => setTimeout(reject, 2000, new Error('不應該等前面排著的')))]);
+
+test('一個分頁塞滿，另一個分頁的讀取不用等', async () => {
+  const bg = await fresh();
+  const open = holdPendingWrites(bg);
+  const flood = Array.from({ length: 200 }, (_, i) => login(bg, 7, 'u' + i));
+  await bg.settle();
+  assert.equal((await soon(bg.send({ type: 'entries.forHost' }, loginPage(9)))).ok, true);
+  assert.equal((await soon(bg.send({ type: 'pending.get' }, loginPage(9)))).data.pending, null);
+  open();
+  await Promise.all(flood);
+});
+
+test('同一個分頁最多排 50 個：再來的寫入、讀取、網頁叫的清除都不收，做完之後又收得到', async () => {
+  const bg = await fresh();
+  const open = holdPendingWrites(bg);
+  const first = Array.from({ length: 50 }, (_, i) => login(bg, 7, 'u' + i));
+  await bg.settle();
+  assert.equal((await soon(login(bg, 7, 'late'))).data, false);
+  assert.equal(await soon(bg.run(`setPending(7, ${site('site7.example.com', { username: 'late' })})`)), null);
+  assert.equal(await soon(bg.run('getPending(7)')), null);
+  for (const left of [{}, { page: loginPage(7).url }]) assert.equal((await soon(bg.send({ type: 'pending.clear', ...left }, loginPage(7)))).data, false, JSON.stringify(left));
+  open();
+  assert.ok((await Promise.all(first)).every((res) => res.data === true), '前 50 個都要收');
+  assert.equal(bg.chrome.storage.session.data['pending:7'].username, 'u49');
+  assert.equal((await login(bg, 7, 'again')).data, true);
+  assert.equal((await bg.run('getPending(7)')).username, 'again');
+});
+
+test('分頁關掉時一定要清，排滿了也一樣', async () => {
+  const bg = await fresh();
+  const open = holdPendingWrites(bg);
+  const first = Array.from({ length: 50 }, (_, i) => login(bg, 7, 'u' + i));
+  await bg.settle();
+  for (const closed of bg.chrome.tabs.onRemoved.listeners) closed(7);
+  open();
+  await Promise.all(first);
+  await bg.settle();
+  assert.deepEqual(pendingKeys(bg), []);
+});
+
+test('很多分頁各排一些，鎖上之後一筆都不剩，清到一半才到的寫入也不留', async () => {
+  const bg = await fresh();
+  await bg.chrome.storage.local.set({ settings: { lock: { enabled: true, mode: 'password' } }, vaultKeyLock: { mode: 'password' } });
+  await bg.chrome.storage.session.set({ vaultKey: Buffer.alloc(32).toString('base64'), locked: false });
+  const open = holdPendingWrites(bg);
+  const early = [];
+  for (let tab = 1; tab <= 20; tab++) for (const name of ['a', 'b', 'c']) early.push(login(bg, tab, name));
+  await bg.settle();
+  // 清的時候先看有哪些才刪，卡在這兩步中間
+  const realGet = bg.chrome.storage.session.get;
+  let looked, goOn;
+  const atGap = new Promise((r) => (looked = r));
+  const gate = new Promise((r) => (goOn = r));
+  bg.chrome.storage.session.get = async (keys) => {
+    const found = await realGet.call(bg.chrome.storage.session, keys);
+    if (keys === null) {
+      looked(Object.keys(found).filter((k) => k.startsWith('pending:')).length);
+      await gate;
+    }
+    return found;
+  };
+  const lock = bg.run('setLocked(true)');
+  await bg.settle();
+  open();
+  assert.equal(await atGap, 20, '每個分頁排著的都要先寫完才清，不然這個測試沒測到東西');
+  const late = [15, 21, 22].map((tab) => login(bg, tab, 'late'));
+  await bg.settle();
+  goOn();
+  await lock;
+  await Promise.all(early);
+  assert.deepEqual((await Promise.all(late)).map((res) => res.data), [false, false, false]);
+  assert.deepEqual(pendingKeys(bg), []);
+});
+
+test('沒有工作在排的分頁要從清單拿掉，失敗過的也一樣', async () => {
+  const bg = await fresh();
+  // 佇列的清單在 pending.js 的閉包裡。從這裡開始，記下用數字當 key 的 Map，分頁編號就是數字
+  const lists = bg.run(`(() => {
+    const seen = new Set();
+    const set = Map.prototype.set;
+    Map.prototype.set = function (key, value) {
+      if (typeof key === 'number') seen.add(this);
+      return set.call(this, key, value);
+    };
+    return seen;
+  })()`);
+  for (let tab = 1; tab <= 30; tab++) {
+    await login(bg, tab, 'alice');
+    await bg.send({ type: 'pending.get' }, loginPage(tab));
+  }
+  const realSet = bg.chrome.storage.session.set;
+  bg.chrome.storage.session.set = () => Promise.reject(new Error('session is full'));
+  await assert.rejects(bg.run(`setPending(31, ${site('a.example.com', { username: 'u' })})`), /session is full/);
+  bg.chrome.storage.session.set = realSet;
+  assert.equal((await login(bg, 31, 'again')).data, true, '失敗一次之後，同一個分頁還收得到');
+  await bg.settle();
+  assert.ok(lists.size > 0, '沒看到佇列的清單，這個測試沒測到東西');
+  assert.deepEqual([...lists].map((list) => list.size), [...lists].map(() => 0));
+});

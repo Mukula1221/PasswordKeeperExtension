@@ -112,8 +112,9 @@
       // insecure：網頁沒加密、帳號卻是在 https 存的。這種帳號不自動填，從清單或小視窗填要先問。
       const entries = PK.entries.rankEntries(await PK.vault.loadEntries(), host).map((e) => (insecureFill(pageUrl, e.origin) ? { ...e, insecure: true } : e));
       // 兩段式登入的第二頁只有密碼欄。第一頁打的帳號有存過就填那一組，沒存過就不能拿別組帳號的密碼來填。
+      // 兩頁可能在不同的子網域。在別的網站打的帳號不算，不然打完帳號就到別的網站，那個網站會不自動填
       let autoFillEntry = entries[0] || null;
-      if (pending && pending.username && !pending.password) {
+      if (pending && pending.username && !pending.password && baseDomain(pending.host) === baseDomain(host)) {
         autoFillEntry = entries.find((e) => e.username === pending.username) || null;
       }
       if (autoFillEntry && autoFillEntry.insecure) autoFillEntry = null;
@@ -349,12 +350,16 @@
     // 網頁上的「要儲存嗎？」只能存 contentSaveSites 列的網站，origin 也用那裡記的，不收網頁給的
     async 'entries.save'({ entry, id }, sender) {
       let raw = entry || {};
-      const sites = PK.callers.fromExtensionPage(sender) ? null : await PK.callers.contentSaveSites(sender);
+      const fromPage = !PK.callers.fromExtensionPage(sender);
+      const sites = fromPage ? await PK.callers.contentSaveSites(sender) : null;
       const host = sites ? PK.entries.normalizeInput(raw).host : null;
       if (sites) {
         const site = sites.find((s) => s.host === host);
         if (!site) throw PK.callers.siteNotAllowed();
-        raw = { ...raw, origin: site.origin };
+        // 網頁只能送網站、帳號、密碼。不同來源的網頁送來的密碼不理，用背景程式記著的。
+        raw = { host, username: raw.username, password: site.password || raw.password, origin: site.origin };
+        // 暫存不見了（過期、被換掉）時，不能存成空密碼，也不能把存著的密碼換成空的
+        if (!raw.password) throw PK.callers.siteNotAllowed();
       }
       const result = await PK.vault.modifyEntries((entries) => {
         // 用 id 更新時，那一筆原本也要是同一個網站的，不然網頁可以拿 id 改掉別的網站的帳號
@@ -362,7 +367,10 @@
         return PK.entries.upsert(entries, raw, id);
       });
       PK.badge.refreshActiveBadges();
-      return result;
+      // 網頁只拿得到新增還是更新，加上網站和帳號。密碼、歷史密碼、備註不回給網頁
+      if (!sites) return result;
+      const { host: savedHost, origin, username } = result.entry;
+      return { action: result.action, entry: { host: savedHost, origin, username } };
     },
 
     // 刪掉的先進回收桶，放滿保留天數（預設 30 天）之前都可以復原
@@ -624,10 +632,13 @@
       return chrome.downloads.download({ url: latest.zipUrl });
     },
 
+    // 設定裡有別的網站和備份檔的路徑，網頁只拿得到 true
     async 'neverSave.add'({ host }, sender) {
       host = String(host || '').toLowerCase();
-      if (!PK.callers.fromExtensionPage(sender) && !(await PK.callers.contentSaveSites(sender)).some((s) => s.host === host)) throw PK.callers.siteNotAllowed();
-      return PK.settings.updateSettings((settings) => ({ neverSave: host && !settings.neverSave.includes(host) ? [...settings.neverSave, host] : settings.neverSave }));
+      const fromPage = !PK.callers.fromExtensionPage(sender);
+      if (fromPage && !(await PK.callers.contentSaveSites(sender)).some((s) => s.host === host)) throw PK.callers.siteNotAllowed();
+      const settings = await PK.settings.updateSettings(({ neverSave }) => ({ neverSave: host && !neverSave.includes(host) ? [...neverSave, host] : neverSave }));
+      return fromPage ? true : settings;
     },
 
     async 'neverSave.remove'({ host }) {
@@ -637,23 +648,30 @@
     // 之後存檔只認這裡記下的網站，所以 host、origin 用 content.js 所在的網址算
     async 'pending.set'(data, sender) {
       if (!sender.tab) return null;
-      return PK.pending.setPending(sender.tab.id, {
+      const merged = await PK.pending.setPending(sender.tab.id, {
         host: PK.callers.callerHost(data.host, sender),
         origin: PK.callers.fromExtensionPage(sender) ? data.origin : originFromUrl(sender.url),
         username: data.username,
         password: data.password,
         submitUrl: data.submitUrl,
       });
+      // 合併後的帳密不回給呼叫的網頁，同來源的 iframe 也不行
+      return !!merged;
     },
 
     async 'pending.get'(_, sender) {
       if (!sender.tab) return { pending: null, mode: null };
-      return PK.pending.pendingDecision(sender.tab.id);
+      if (!PK.callers.fromTopFrame(sender)) return { pending: null, mode: null };
+      return PK.pending.pendingDecision(sender.tab.id, originFromUrl(sender.url));
     },
 
-    async 'pending.clear'(_, sender) {
-      if (sender.tab) await PK.pending.clearPending(sender.tab.id);
-      return true;
+    // 登入框可能在 iframe 裡，在 iframe 裡點「忘記密碼」也要丟得掉，所以給了 page 時 iframe 也收。
+    // 但不管是不是最上層，都要跟暫存同一個來源，不然別的網站可以一個一個猜登入頁的路徑。
+    async 'pending.clear'({ page }, sender) {
+      if (!sender.tab) return true;
+      if (page == null) return PK.callers.fromTopFrame(sender) ? PK.pending.clearPendingIf(sender.tab.id, () => true) : false;
+      const askerOrigin = originFromUrl(sender.url);
+      return PK.pending.clearPendingIf(sender.tab.id, (p) => p.submitUrl === page && !!askerOrigin && askerOrigin === p.origin);
     },
 
   };

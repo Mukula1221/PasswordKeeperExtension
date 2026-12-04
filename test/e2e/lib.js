@@ -449,8 +449,8 @@ async function attachFrame(cdp, urlPart) {
   return page;
 }
 
-async function openPage(cdp, url = 'about:blank', extraInit) {
-  const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank' });
+// 接到已經開著的分頁。用 Target.detachFromTarget 放開的分頁，也從這裡再接上去。
+async function attachPage(cdp, targetId, extraInit) {
   const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true });
   const page = new Page(cdp, targetId, sessionId);
   openPages.add(page);
@@ -459,6 +459,12 @@ async function openPage(cdp, url = 'about:blank', extraInit) {
   await page.send('Log.enable');
   await page.send('DOM.enable');
   if (extraInit) await page.send('Page.addScriptToEvaluateOnNewDocument', { source: extraInit });
+  return page;
+}
+
+async function openPage(cdp, url = 'about:blank', extraInit) {
+  const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank' });
+  const page = await attachPage(cdp, targetId, extraInit);
   if (url !== 'about:blank') await page.goto(url);
   return page;
 }
@@ -488,4 +494,4 @@ async function attachWorker(cdp, sw) {
   };
 }
 
-module.exports = { findBrowser, copyExtension, startServer, launch, findServiceWorker, openPage, attachFrame, attachWorker, sleep, until, within, removeProfile, cleanOldProfiles, openPages, WAIT_FACTOR, WORK };
+module.exports = { findBrowser, copyExtension, startServer, launch, findServiceWorker, openPage, attachPage, attachFrame, attachWorker, sleep, until, within, removeProfile, cleanOldProfiles, openPages, WAIT_FACTOR, WORK };
