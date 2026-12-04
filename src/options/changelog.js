@@ -9,6 +9,50 @@
   const PK = (globalThis.PK ??= {});
   PK.changelog = [
     {
+      version: '1.22.3',
+      date: '2026-12-04',
+      items: {
+        zh_TW: [
+          '登入後跳頁的網站，常常漏掉「要儲存這組密碼嗎？」的問題修好了。電腦慢，或打完密碼停了很久才按登入，也會問。',
+          '登入按鈕不是標準按鈕的網站，用滑鼠按登入也會問要不要儲存。',
+          '登入時會把密碼加密的網站，存的是你打的密碼，不再是加密後的字串。小管家自動按登入的網站也一樣，不會再每次都問要不要更新密碼。按過網站的「顯示密碼」再登入，也不會漏問或只存到一半。',
+          '沒登入成功就離開，例如點「忘記密碼」「找回密碼」，不再問要不要儲存。',
+          '登入後跳到別的網址時，提示上看不到密碼，存的是你剛才打的那組。要改就存完再到管理頁改。',
+          '加強安全：剛登入、還沒決定要不要存的密碼，只交給跟登入時同一個來源的網頁，框在網頁裡的 iframe 拿不到。',
+          '工具鎖定：剛鎖上就解鎖，不會再要你解鎖第二次。正在解鎖時又鎖上，會維持鎖著。自動填入、用快捷鍵填入、或儲存提示正要跳出來的時候鎖上，密碼不會再出現在網頁上。鎖上之後按瀏覽器的「上一頁」，網頁上小管家填的密碼也會清掉。',
+        ],
+        en: [
+          'Fixed "Save this password?" often going missing on sites that move to another page after you sign in. It also appears on slow computers, or when you pause for a long time before signing in.',
+          "Sites whose sign-in button isn't a standard button now ask too when you click it.",
+          'On sites that encrypt the password when you sign in, the password you typed is saved instead of the encrypted text. Sites where the extension signs in for you no longer ask you to update the password every time. Using a site\'s "Show password" before signing in no longer skips the prompt or saves only part of the password.',
+          'Leaving without signing in, for example by clicking "Forgot password", no longer asks you to save.',
+          "When a site takes you to a different address after you sign in, the prompt doesn't show the password. It saves the one you just typed. To change it, save first, then edit it on the manager page.",
+          "Stronger security: a password you just signed in with and haven't decided to save is only given to pages from the same origin as the sign-in page. Iframes can't get it.",
+          "App lock: unlocking right after it locks no longer asks you to unlock a second time. If it locks again while you're unlocking, it stays locked. If it locks while autofill or the shortcut is filling in a password, or while the save prompt is about to appear, the password no longer shows up on the page. After it locks, going back in the browser also clears the passwords the extension filled in.",
+        ],
+        ja: [
+          'ログイン後に別のページへ移動するサイトで、「このパスワードを保存しますか？」がよく表示されなかった問題を修正しました。動作の遅いパソコンや、入力してからしばらくしてログインしたときも表示されます。',
+          'ログインボタンが標準のボタンではないサイトでも、クリックしてログインすると保存するか確認します。',
+          'ログイン時にパスワードを暗号化するサイトで、暗号化後の文字列ではなく、入力したパスワードを保存します。拡張機能が自動でログインするサイトで、毎回パスワードを更新するか聞かれることもなくなりました。サイトの「パスワードを表示」を使ってからログインしても、確認が出なかったり、途中までしか保存されなかったりすることがなくなりました。',
+          '「パスワードを忘れた場合」をクリックするなど、ログインせずに離れたときは、保存するか確認しなくなりました。',
+          'ログイン後に別のアドレスへ移動したときは、確認にパスワードを表示しません。保存されるのは、今入力したパスワードです。変更するときは、保存してから管理ページで編集してください。',
+          'セキュリティ強化：ログインした直後で、保存するかまだ決めていないパスワードは、ログインページと同じオリジンのページにだけ渡します。iframe には渡しません。',
+          'アプリロック：ロック直後に解除したとき、もう一度解除を求められることがなくなりました。解除の途中でもう一度ロックされたときは、ロックされたままになります。自動入力やショートカットでの入力の途中、または保存の確認が表示される直前にロックしたとき、パスワードがページに表示されることがなくなりました。ロックしたあとにブラウザーの「戻る」を押したときも、拡張機能が入力したパスワードは消去されます。',
+        ],
+      },
+      notes: {
+        zh_TW: [
+          '以前存到加密字串或一半密碼的帳號，用正確的密碼登入一次，提示出現時按「更新」就會改好。',
+        ],
+        en: [
+          'If an account was saved with encrypted text or only part of the password, sign in once with the correct password and click "Update" when asked.',
+        ],
+        ja: [
+          '暗号化後の文字列や途中までのパスワードが保存されているアカウントは、正しいパスワードで一度ログインし、確認が表示されたら「更新」を押すと直ります。',
+        ],
+      },
+    },
+    {
       version: '1.22.2',
       date: '2026-12-03',
       items: {
