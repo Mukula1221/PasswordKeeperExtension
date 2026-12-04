@@ -2497,6 +2497,23 @@ test('說明：每個「?」都有內容，視窗很窄或在最下面時不會�
   await closePage(page);
 });
 
+test('左側欄：視窗矮到要直向捲動時，不會跑出橫向捲軸', async () => {
+  const page = await open('chrome-extension://' + extId + '/src/options/options.html#about', 1200);
+  // 瀏覽器放大 125% 時，左側欄放不下全部按鈕，直向捲軸會吃掉左側欄的寬度
+  for (const deviceScaleFactor of [1, 1.25, 1.5]) {
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1100, height: 400, deviceScaleFactor, mobile: false });
+    await sleep(200);
+    const rail = await page.eval(`(() => {
+      const r = document.querySelector('.rail');
+      return { sh: r.scrollHeight, ch: r.clientHeight, sw: r.scrollWidth, cw: r.clientWidth };
+    })()`);
+    check(rail.sh > rail.ch, deviceScaleFactor + ' 倍時左側欄要能直向捲動，測試才有意義：' + JSON.stringify(rail));
+    check(rail.sw <= rail.cw, deviceScaleFactor + ' 倍時左側欄不能橫向捲動：' + JSON.stringify(rail));
+  }
+  await page.send('Emulation.setDeviceMetricsOverride', { width: 1100, height: 800, deviceScaleFactor: 1, mobile: false });
+  await closePage(page);
+});
+
 test('說明：小視窗的「?」看得到，點了不會勾到旁邊的方框', async () => {
   await seedEntry('right');
   const target = await open(T + 'harness.html', 800);
