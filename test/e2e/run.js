@@ -3072,6 +3072,95 @@ test('工具鎖定：自訂密碼加密鎖上時，網頁清掉小管家填的�
   await closePage(page);
 });
 
+test('工具鎖定：自動填入問資料的中間鎖上，密碼欄不會又被填回去', async () => {
+  await seedEntry('right');
+  await setBackupPassword();
+  check((await setMode({ mode: 'password', setup: { password: MASTER } })) === 'ok', '換成自訂密碼加密');
+  // slowKey 的處理函式拖慢 1.5 秒。afterwards 為 true 時做完才等，結果已經拿到了，回覆晚到。
+  // __slowStarted 是「開始等了」：afterwards 時結果已經拿到。__slowReplied 是回覆已經送出
+  const slowDown = (slowKey, afterwards) => w.eval(`(() => {
+    globalThis.__slowStarted = false;
+    globalThis.__slowReplied = false;
+    globalThis.__originalHandler = handlers[${JSON.stringify(slowKey)}];
+    handlers[${JSON.stringify(slowKey)}] = async (...args) => {
+      const wait = () => new Promise((r) => setTimeout(r, 1500));
+      if (!${afterwards}) {
+        globalThis.__slowStarted = true;
+        await wait();
+      }
+      const res = await globalThis.__originalHandler(...args);
+      if (${afterwards}) {
+        globalThis.__slowStarted = true;
+        await wait();
+      }
+      globalThis.__slowReplied = true;
+      return res;
+    };
+    return true;
+  })()`);
+  const restore = (slowKey) => w.eval(`(() => { handlers[${JSON.stringify(slowKey)}] = globalThis.__originalHandler; return true; })()`);
+  for (const [slowKey, afterwards, what] of [
+    ['clickRules.forHost', false, '問自動點的規則'],
+    ['entries.forHost', true, '問帳號之後才回覆'],
+  ]) {
+    await slowDown(slowKey, afterwards);
+    try {
+      const page = await open(T + 'harness.html', 100);
+      check(await until(() => w.eval('globalThis.__slowStarted')), what + '的處理函式要開始跑');
+      // 回覆還沒送出時就點欄位，帳號清單也在等同一個回覆
+      await page.click('#u');
+      await w.eval('setLocked(true)');
+      check(!(await w.eval('globalThis.__slowReplied')), what + '：鎖上時回覆應該還沒送出，不然這一輪沒測到東西');
+      await sleep(2500);
+      check(!(await page.shadowTexts()).includes('test-user@example.test'), what + '的中間鎖上，帳號清單不能列出帳號');
+      check((await page.eval(`document.getElementById('p').value`)) === '', what + '的中間鎖上，密碼欄不能被填：' + (await page.eval(`document.getElementById('p').value`)));
+      // 遲到的帳號不能留在網頁的暫存裡，不然再點欄位又列出帳號
+      await page.click('#u');
+      const lockedText = await msgOf('cs_dropdown_locked');
+      check(await until(async () => (await page.shadowTexts()).includes(lockedText), 3000), what + '的中間鎖上，再點欄位要顯示已鎖定');
+      check(!(await page.shadowTexts()).includes('test-user@example.test'), what + '的中間鎖上，不能列出帳號');
+      await closePage(page);
+    } finally {
+      await restore(slowKey);
+      check((await unlockPassword(MASTER)) === 'ok', '打自訂密碼要解得開');
+    }
+  }
+});
+
+test('工具鎖定：登入後的網頁問要不要儲存的中間鎖上，不跳提示', async () => {
+  await setBackupPassword();
+  check((await setMode({ mode: 'password', setup: { password: MASTER } })) === 'ok', '換成自訂密碼加密');
+  // 背景程式先查好暫存的帳密，回覆晚 1.5 秒才到，鎖上的通知比回覆早到網頁
+  await w.eval(`(() => {
+    globalThis.__slowStarted = false;
+    globalThis.__originalHandler = handlers['pending.get'];
+    handlers['pending.get'] = async (...args) => {
+      const res = await globalThis.__originalHandler(...args);
+      // 登入頁自己載入時也會問一次，那時還沒有暫存的帳密，不算
+      if (!args[1].url.endsWith('/jump-home')) return res;
+      globalThis.__slowStarted = true;
+      await new Promise((r) => setTimeout(r, 1500));
+      return res;
+    };
+    return true;
+  })()`);
+  try {
+    const page = await open();
+    await page.goto(ORIGIN + '/jump-login?kind=post', 500);
+    await typeInto(page, '#u', 'alice');
+    await typeInto(page, '#p', 'Test-Only-1');
+    await page.click('#go');
+    check(await until(() => w.eval('globalThis.__slowStarted')), '背景程式要查到暫存的帳密');
+    await w.eval('setLocked(true)');
+    check(!(await anyPromptShown(page, 2500)), '問的中間鎖上，不能跳儲存提示');
+    check((await barInputs(page)).length === 0, '提示裡不能有打的密碼');
+    await closePage(page);
+  } finally {
+    await w.eval("handlers['pending.get'] = globalThis.__originalHandler; true");
+    check((await unlockPassword(MASTER)) === 'ok', '打自訂密碼要解得開');
+  }
+});
+
 test('工具鎖定：帳號清單開著時鎖上，清單收起，再點欄位顯示已鎖定', async () => {
   await seedEntry('right');
   await setBackupPassword();
@@ -3089,6 +3178,155 @@ test('工具鎖定：帳號清單開著時鎖上，清單收起，再點欄位�
   check(await until(async () => (await page.shadowTexts()).includes(lockedText), 3000), '再點欄位要顯示已鎖定');
   check(!(await page.shadowTexts()).includes('test-user@example.test'), '不能再顯示舊的帳號');
   if (elapsed >= 5000) console.log('  （再點時已經過了 ' + elapsed + 'ms，舊的帳號本來就過期了，這一次看不出來）');
+  await closePage(page);
+});
+
+// 從現在這一頁點「下一頁」，做 away，再按瀏覽器的「上一頁」。回傳瀏覽器是不是把原本那一頁從記憶體拿回來，重新載入的不算
+async function comeBack(page, away) {
+  const from = await page.url();
+  await page.click('#next');
+  check(await until(async () => (await page.url()).endsWith('/back-next')), '應該到下一頁');
+  await page.waitReady();
+  await away();
+  await page.eval('setTimeout(() => history.back(), 0), true');
+  check(await until(async () => (await page.url()) === from && (await page.eval('window.__shows.length > 0'))), '應該回到上一頁');
+  return page.eval('window.__shows.at(-1)');
+}
+
+// 網頁留在瀏覽器的記憶體時收不到鎖上的通知，回來的時候要自己問
+test('工具鎖定：鎖上之後按上一頁，密碼欄和儲存提示都清掉', async () => {
+  await seedEntry('right');
+  await setBackupPassword();
+  check((await setMode({ mode: 'password', setup: { password: MASTER } })) === 'ok', '換成自訂密碼加密');
+  const lock = () => w.eval('setLocked(true).then(() => true)');
+  const reasons = [];
+  b.cdp.on((m) => {
+    if (m.method === 'Page.backForwardCacheNotUsed') reasons.push(...m.params.notRestoredExplanations.map((x) => x.reason));
+  });
+  // 瀏覽器剛開的那幾秒可能清掉留著的網頁，回來時變成重新載入，什麼都測不到。解鎖再做一次，最多 5 次
+  const onKeptPage = async (what, act) => {
+    for (let i = 0; i < 5; i++) {
+      const page = await open(ORIGIN + '/back-login', 800);
+      const kept = await act(page);
+      await closePage(page);
+      check((await unlockPassword(MASTER)) === 'ok', '打自訂密碼要解得開');
+      if (kept) return;
+    }
+    check(false, what + '：瀏覽器一直沒有從記憶體拿回上一頁，原因 ' + JSON.stringify(reasons));
+  };
+
+  await onKeptPage('密碼欄', async (page) => {
+    const pass = () => page.eval(`document.getElementById('p').value`);
+    check(await until(async () => (await pass()) === 'right'), '要先自動填好');
+    if (!(await comeBack(page, async () => {}))) return false;
+    await sleep(800);
+    check((await pass()) === 'right', '沒鎖的話，填好的密碼要留著');
+    if (!(await comeBack(page, lock))) return false;
+    check(await until(async () => (await pass()) === ''), '鎖上之後按上一頁，小管家填的密碼要清空：' + (await pass()));
+    return true;
+  });
+
+  await noAutoFill();
+  await onKeptPage('儲存提示', async (page) => {
+    await typeThenClick('#go')(page);
+    check(await promptShown(page), '登入後要跳儲存提示');
+    if (!(await comeBack(page, lock))) return false;
+    check(await until(async () => (await barInputs(page)).length === 0), '鎖上之後按上一頁，儲存提示和裡面的密碼要收掉');
+    return true;
+  });
+});
+
+test('安全：網頁自己發的 pageshow 不理，不能一直叫背景程式解密', async () => {
+  const page = await open(ORIGIN + '/back-login', 800);
+  await w.eval(`(() => {
+    globalThis.__asked = 0;
+    globalThis.__originalHandler = handlers['entries.forHost'];
+    handlers['entries.forHost'] = (...args) => {
+      globalThis.__asked++;
+      return globalThis.__originalHandler(...args);
+    };
+    return true;
+  })()`);
+  try {
+    await page.eval(`(() => { for (let i = 0; i < 20; i++) dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })); return true; })()`);
+    check(await until(() => page.eval('window.__shows.length > 20')), '網頁要收得到自己發的事件，不然沒測到東西');
+    await sleep(800);
+    check((await w.eval('globalThis.__asked')) === 0, '背景程式被叫了 ' + (await w.eval('globalThis.__asked')) + ' 次');
+  } finally {
+    await w.eval("handlers['entries.forHost'] = globalThis.__originalHandler; true");
+  }
+  await closePage(page);
+});
+
+test('工具鎖定：鎖上之後，網頁不再叫醒背景程式', async () => {
+  await setBackupPassword();
+  check((await setMode({ mode: 'password', setup: { password: MASTER } })) === 'ok', '換成自訂密碼加密');
+  await w.eval(`(() => {
+    globalThis.__pings = 0;
+    globalThis.__originalPing = handlers.ping;
+    handlers.ping = (...args) => {
+      globalThis.__pings++;
+      return globalThis.__originalPing(...args);
+    };
+    return true;
+  })()`);
+  const pings = () => w.eval('globalThis.__pings');
+  try {
+    const page = await open(ORIGIN + '/press-login?kind=plain', 800);
+    // 打過字之後每 20 秒叫醒一次，等不了那麼久，把這支計時器的間隔換成 0.3 秒
+    await evalInContentScript(page, `(() => {
+      const real = globalThis.setInterval;
+      globalThis.setInterval = (fn, ms) => real(fn, ms === 20000 ? 300 : ms);
+      return true;
+    })()`);
+    const keepsPinging = async (from) => until(async () => (await pings()) >= from + 4, 4000);
+    await typeInto(page, '#u', 'alice');
+    check(await keepsPinging(0), '打過字之後要一直叫醒背景程式，不然這個案例沒測到東西');
+    await w.eval('setLocked(true).then(() => true)');
+    // 鎖上的通知到網頁要一點時間
+    await sleep(700);
+    const atLock = await pings();
+    await sleep(1500);
+    check((await pings()) === atLock, '鎖上之後不能再叫醒背景程式，又叫了 ' + ((await pings()) - atLock) + ' 次');
+    await typeInto(page, '#p', 'Test-Only-1');
+    check(await keepsPinging(atLock), '鎖上之後又打字，要重新開始');
+    await closePage(page);
+  } finally {
+    await w.eval('handlers.ping = globalThis.__originalPing; true');
+  }
+});
+
+// content script 的變數都在閉包裡，網頁和測試都碰不到，從除錯器讀 submit 監聽器看得到的變數
+async function contentVariable(page, name) {
+  const props = (objectId) => page.send('Runtime.getProperties', { objectId, ownProperties: true });
+  for (const contextId of page.extContexts) {
+    const { result: doc } = await page.send('Runtime.evaluate', { expression: 'globalThis.PK && PK.contentLoaded && document', contextId, objectGroup: 'peek' });
+    if (!doc.objectId) continue;
+    const { listeners } = await page.send('DOMDebugger.getEventListeners', { objectId: doc.objectId });
+    const { handler } = listeners.find((l) => l.type === 'submit');
+    const scopes = (await props(handler.objectId)).internalProperties.find((p) => p.name === '[[Scopes]]');
+    for (const scope of (await props(scopes.value.objectId)).result) {
+      const found = scope.value.objectId && (await props(scope.value.objectId)).result.find((v) => v.name === name);
+      if (!found) continue;
+      const { result } = await page.send('Runtime.callFunctionOn', { objectId: found.value.objectId, functionDeclaration: 'function () { return this; }', returnByValue: true });
+      return result.value;
+    }
+  }
+  throw new Error('content script 裡找不到 ' + name);
+}
+
+test('工具鎖定：交給背景程式的帳密不留在網頁的記憶體，鎖上時整個清掉', async () => {
+  await setBackupPassword();
+  check((await setMode({ mode: 'password', setup: { password: MASTER } })) === 'ok', '換成自訂密碼加密');
+  // 註冊成功後留在原地的網頁
+  const page = await open(ORIGIN + '/press-login?kind=signupSingle', 800);
+  await typeThenClick('#go')(page);
+  const sent = () => contentVariable(page, 'lastSent');
+  check(await until(async () => (await sent()).signup), '要記得這是註冊送出的');
+  check(await until(async () => (await sent()).key === '', 3000), '避免重複送出用的帳密，過 1.5 秒要清掉：' + JSON.stringify(await sent()));
+  check((await sent()).signup, '是不是註冊要留著，離開的時候要看');
+  await w.eval('setLocked(true).then(() => true)');
+  check(await until(async () => !(await sent()).signup, 3000), '鎖上時要整個清掉：' + JSON.stringify(await sent()));
   await closePage(page);
 });
 
@@ -6435,7 +6673,20 @@ const RIGHT_SHA1 = createHash('sha1').update('right').digest('hex').toUpperCase(
 // /pre-next 被要過幾次，瀏覽器預先載入的那一次也算
 let preNextHits = 0;
 
+// 瀏覽器按「上一頁」時會從記憶體拿回來的網頁。測試伺服器預設的 no-store 會讓瀏覽器不留著，所以換掉。
+// __shows 記每次 pageshow 的 persisted，true 才是從記憶體拿回來的
+const keptPage = (body) => ({
+  headers: { 'Cache-Control': 'max-age=600' },
+  body:
+    '<!doctype html><meta charset="utf-8"><title>back</title><link rel="icon" href="data:,"><script>window.__shows = []; addEventListener("pageshow", (e) => window.__shows.push(e.persisted));</script>' +
+    body + '<p><a id="next" href="/back-next">下一頁</a></p>',
+});
+
 const ROUTES = {
+  '/back-login': () =>
+    keptPage('<input id="u" name="username" autocomplete="username"><input id="p" name="password" type="password" autocomplete="current-password"><button id="go" type="button" onclick="location.href = \'/back-home\'">登入</button>'),
+  '/back-home': () => keptPage('<h1>home</h1>'),
+  '/back-next': () => keptPage('<h1>next</h1>'),
   // 登入後的網頁叫瀏覽器預先載入 /pre-next。等瀏覽器真的來要了，再過 1.5 秒才跳過去，最多等 20 秒。
   // 慢的電腦上瀏覽器可能很晚才開始預先載入，固定等幾秒的話，跳頁時下一頁還沒開始載入
   '/pre-login': () => {

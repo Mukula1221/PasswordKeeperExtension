@@ -312,6 +312,37 @@ test('很多分頁各排一些，鎖上之後一筆都不剩，清到一半才�
   assert.deepEqual(pendingKeys(bg), []);
 });
 
+test('鎖上的同一刻離開兩段式登入的第二步：加密的保護方式不留帳號，只鎖畫面照舊留著', async () => {
+  for (const [lock, vaultKeyLock, left] of [
+    [{ enabled: true, mode: 'password' }, { mode: 'password' }, []],
+    [{ enabled: true, mode: 'screen' }, undefined, ['pending:7']],
+  ]) {
+    const bg = await fresh();
+    await bg.chrome.storage.local.set({ settings: { lock }, ...(vaultKeyLock && { vaultKeyLock }) });
+    await bg.chrome.storage.session.set({ vaultKey: Buffer.alloc(32).toString('base64'), locked: false });
+    await login(bg, 7, 'alice');
+    // 離開的訊息在 locked 寫好之後才到，卡在寫回帳號那一步，等清除做完才放行
+    const open = holdPendingWrites(bg);
+    const realRemove = bg.chrome.storage.session.remove;
+    let leaving = null;
+    bg.chrome.storage.session.remove = async (keys) => {
+      if (!leaving && Array.isArray(keys)) {
+        leaving = bg.run("clearPendingIf(7, () => true, true)");
+        await bg.settle();
+      }
+      return realRemove.call(bg.chrome.storage.session, keys);
+    };
+    await bg.run('setLocked(true)');
+    // 只鎖畫面時不清暫存，鎖上之後才離開
+    if (!leaving) leaving = bg.run("clearPendingIf(7, () => true, true)");
+    await bg.settle();
+    open();
+    await leaving;
+    assert.deepEqual(pendingKeys(bg), left, lock.mode);
+    if (left.length) assert.deepEqual([bg.chrome.storage.session.data['pending:7'].username, bg.chrome.storage.session.data['pending:7'].password], ['alice', undefined]);
+  }
+});
+
 test('沒有工作在排的分頁要從清單拿掉，失敗過的也一樣', async () => {
   const bg = await fresh();
   // 佇列的清單在 pending.js 的閉包裡。從這裡開始，記下用數字當 key 的 Map，分頁編號就是數字

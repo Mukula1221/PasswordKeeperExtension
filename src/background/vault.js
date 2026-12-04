@@ -105,10 +105,12 @@
     return run;
   }
 
-  // 排在寫入佇列的最後面。跟 modifyVault 不同，失敗時不接住，下一次寫入會收到這次的錯誤。
+  // 排在寫入佇列的最後面。失敗的錯誤只拋給呼叫者，不會讓後面排的工作（包括解鎖）跟著失敗。
   function queueAfterWrites(fn) {
     const run = writeQueue.then(fn);
-    writeQueue = run;
+    writeQueue = run.catch(() => {
+      // 失敗的那次已經往外拋給呼叫者了，這裡只是不要讓佇列卡住。
+    });
     return run;
   }
 

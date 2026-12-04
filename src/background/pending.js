@@ -62,6 +62,11 @@
     return queued(tabId, () => readPending(tabId));
   }
 
+  // 加密的保護方式鎖著時 vault 解不開，也不該把帳密放在記憶體裡。要在佇列裡、寫入前才判斷。
+  async function mustNotKeep() {
+    return PK.lock.isEncryptedMode((await PK.settings.getSettings()).lock.mode) && (await PK.lock.isLocked());
+  }
+
   // 看和刪在同一個工作裡。分成兩步的話，新網頁剛好在中間來問，會拿到要丟掉的帳密。回傳有沒有刪，排滿時不刪。
   // keepUsername 是只丟密碼，留著兩段式登入第一步打的帳號。時間照原本的算，不會因為離開又多放 2 分鐘。
   function clearPendingIf(tabId, matches, keepUsername = false) {
@@ -70,7 +75,7 @@
       const p = await readPending(tabId);
       if (!p || !matches(p)) return false;
       const { host, origin, username, submitUrl, at } = p;
-      if (keepUsername && username) await chrome.storage.session.set({ [pendingKey(tabId)]: { host, origin, username, submitUrl, at } });
+      if (keepUsername && username && !(await mustNotKeep())) await chrome.storage.session.set({ [pendingKey(tabId)]: { host, origin, username, submitUrl, at } });
       else await chrome.storage.session.remove(pendingKey(tabId));
       return true;
     });
@@ -80,8 +85,7 @@
   function setPending(tabId, data) {
     if (tabId == null || isFull(tabId)) return Promise.resolve(null);
     return queued(tabId, async () => {
-      // 加密的保護方式鎖著時 vault 解不開，也不該把帳密放在記憶體裡。要在佇列裡、寫入前才判斷。
-      if (PK.lock.isEncryptedMode((await PK.settings.getSettings()).lock.mode) && (await PK.lock.isLocked())) return null;
+      if (await mustNotKeep()) return null;
       let old = await readPending(tabId);
       // 兩段式登入（第一頁打帳號、第二頁才打密碼）要把兩頁的資料合併成一筆。
       // 換到別的網站不能合併，不然 A 站的帳號會配到 B 站的密碼。

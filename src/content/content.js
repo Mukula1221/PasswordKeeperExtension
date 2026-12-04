@@ -240,9 +240,13 @@
   // ---- 讀取這個網站的帳號（短暫快取，避免每次 focus 都去問背景程式）----
 
   let cache = null;
+  // 收到 locked 就加一。等背景程式回覆的中間鎖上了，回來的帳密不能用，也不能存進 cache
+  let lockCount = 0;
   async function getEntries(fresh) {
     if (!fresh && cache && Date.now() - cache.at < 5000) return cache;
+    const before = lockCount;
     const res = await send({ type: 'entries.forHost', host: HOST });
+    if (before !== lockCount) return { entries: [], autoFillEntry: null, autoFill: false, autoSubmit: false, locked: true };
     if (!res.ok) {
       console.warn(TAG, res.error);
       return { entries: [], autoFillEntry: null, autoFill: false, autoSubmit: false, locked: false };
@@ -420,7 +424,10 @@
   }
 
   async function askToSave() {
+    const before = lockCount;
     const res = await send({ type: 'pending.get' });
+    // 等回覆的中間鎖上了，回來的密碼不能顯示
+    if (before !== lockCount) return;
     if (!res.ok || !res.data || !res.data.pending) return;
     const p = res.data.pending;
     // 送出後又回到同一頁、登入表單還在，多半是密碼打錯被退回來，先不問。暫存的帳密留著，改對之後跳到別頁才問。
@@ -679,8 +686,15 @@
   // ---- 攔截登入動作 ----
 
   let groups = [];
+  // 隔這麼近又要交同一組帳密，就不重送
+  const RESEND_GAP_MS = 1500;
   let lastSent = { key: '', at: 0, signup: false };
   let watchTimer = null;
+
+  // 帳密在物件裡，capture() 的計時器也拿著同一個物件，所以清裡面的，不換一個新的
+  function forgetSent() {
+    Object.assign(lastSent, { key: '', at: 0, signup: false });
+  }
 
   function groupContaining(node) {
     if (!(node instanceof Node)) return null;
@@ -728,10 +742,15 @@
     const { username, password } = valuesOf(g);
     if (!password && !(g.kind === 'useronly' && username)) return;
     const key = username + '\u0000' + password;
-    if (lastSent.key === key && Date.now() - lastSent.at < 1500) return;
+    if (lastSent.key === key && Date.now() - lastSent.at < RESEND_GAP_MS) return;
     // 註冊、改密碼的表單，只有一個密碼欄、網站標了 new-password 的也算
     const signup = isNewPasswordGroup(g);
-    lastSent = { key, at: Date.now(), signup };
+    const sent = { key, at: Date.now(), signup };
+    lastSent = sent;
+    // 之後用不到了，帳密不要一直留在網頁的記憶體。signup 留著，leaveLogin() 要看
+    setTimeout(() => {
+      sent.key = '';
+    }, RESEND_GAP_MS);
     send({
       type: 'pending.set',
       host: HOST,
@@ -776,7 +795,7 @@
     if (!boxes.length) return;
     clearInterval(watchTimer);
     // 網站晚一點還是可能送出剛才那組，那時要重新交給背景程式，不能當成剛交過的跳過
-    lastSent = { key: '', at: 0, signup: false };
+    forgetSent();
     // 兩段式登入的第二步沒有帳號欄，帳號是第一步記的。只丟密碼，使用者回來重打時才接得起來
     const keepUsername = boxes.every((g) => !g.user);
     send({ type: 'pending.clear', page: location.origin + location.pathname, keepUsername }).then((res) => {
@@ -913,13 +932,15 @@
     lastTypedAt = Date.now();
     if (keepAwakeTimer) return;
     keepAwakeTimer = setInterval(() => {
-      if (Date.now() - lastTypedAt > KEEP_AWAKE_FOR_MS) {
-        clearInterval(keepAwakeTimer);
-        keepAwakeTimer = null;
-        return;
-      }
-      wakeBackground();
+      if (Date.now() - lastTypedAt > KEEP_AWAKE_FOR_MS) stopKeepAwake();
+      else wakeBackground();
     }, KEEP_AWAKE_MS);
+  }
+
+  // 之後再打字會重新開始
+  function stopKeepAwake() {
+    clearInterval(keepAwakeTimer);
+    keepAwakeTimer = null;
   }
 
   // 網頁常在這三種動作之後清空或換掉密碼欄，要先記下裡面有沒有字，見 fields.js 的 notePassword()
@@ -999,9 +1020,12 @@
   }
 
   async function autofill(targets) {
+    const before = lockCount;
     const { autoFillEntry, autoFill, autoSubmit, locked } = await getEntries();
     if (locked || !autoFillEntry || !autoFill || !TRUSTED) return;
     const pageRules = (await getClickRules()).filter((r) => rulePathMatches(r.path, location.href));
+    // 問規則的中間鎖上了，locked 的處理已經清過密碼欄，這裡再填就把清掉的填回去
+    if (before !== lockCount) return;
     for (const g of targets) {
       if (g.kind === 'signup') continue;
       // 切成明碼的密碼欄不自動填，存著的密碼不能自己顯示在畫面上。使用者從清單選的照樣填
@@ -1473,6 +1497,27 @@
     attributeFilter: ['type', 'style', 'class', 'hidden', 'disabled', 'readonly'],
   });
 
+  // 鎖上了：丟掉這一頁拿到和記著的帳密，清掉小管家填的密碼
+  function forgetAfterLock() {
+    lockCount++;
+    cache = null;
+    closeDropdown();
+    closeBanner();
+    forgetPressed();
+    forgetSent();
+    clearFilledPasswords();
+    // 背景程式的記憶體可能還留著解密過的資料，閒置夠久瀏覽器才會把背景程式關掉，不能一直叫醒
+    stopKeepAwake();
+  }
+
+  // 瀏覽器會把剛離開的網頁留在記憶體，按「上一頁」就直接拿出來用。那段時間收不到 locked，所以回來時要問一次。
+  // 網頁自己發的事件不理，不然網頁可以一直叫背景程式解密
+  window.addEventListener('pageshow', async (e) => {
+    if (!e.persisted || !e.isTrusted) return;
+    const res = await send({ type: 'entries.forHost', host: HOST });
+    if (res.ok && res.data.locked) forgetAfterLock();
+  });
+
   // popup 的「填入」、快捷鍵、popup 的「產生密碼 → 填入頁面」都送這個訊息
   chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     // 解鎖後背景程式會廣播，這時才把帳密填進去
@@ -1486,14 +1531,9 @@
       sendResponse({ ok: true });
       return false;
     }
-    // 加密的保護方式鎖上時背景程式會廣播，丟掉這一頁拿到的帳密，清掉小管家填的密碼。
-    // 廣播沒指定 frame，每個 frame 都會收到，各清各的。
+    // 加密的保護方式鎖上時背景程式會廣播。廣播沒指定 frame，每個 frame 都會收到，各清各的。
     if (msg && msg.type === 'locked') {
-      cache = null;
-      closeDropdown();
-      closeBanner();
-      forgetPressed();
-      clearFilledPasswords();
+      forgetAfterLock();
       sendResponse({ ok: true });
       return false;
     }

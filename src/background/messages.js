@@ -306,7 +306,6 @@
     async 'lock.unlockPassword'({ password }, sender) {
       PK.callers.requireExtensionPage(sender);
       await PK.lock.unlockWithPassword(password);
-      await PK.lock.setLocked(false);
       return PK.lock.lockStatus();
     },
 
@@ -335,9 +334,9 @@
     },
 
     async 'webauthn.unlock'(assertion) {
+      const startCount = PK.lock.currentLockCount();
       await PK.webauthn.verifyAssertion(assertion);
-      await PK.lock.unlockWithHello(assertion.prf);
-      await PK.lock.setLocked(false);
+      await PK.lock.unlockWithHello(assertion.prf, startCount);
       return PK.lock.lockStatus();
     },
 
