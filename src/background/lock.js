@@ -245,11 +245,14 @@
     chrome.idle.setDetectionInterval(seconds);
   }
 
-  chrome.idle.onStateChanged.addListener(async (state) => {
+  async function handleIdleState(state) {
     if (state === 'active') return;
     const settings = await PK.settings.getSettings();
     if (settings.lock.enabled) await setLocked(true);
-  });
+  }
+
+  // 透過 PK.lock 叫，e2e 才換得掉 handleIdleState，不然瀏覽器測試時真的閒置會把工具鎖上
+  chrome.idle.onStateChanged.addListener((state) => PK.lock.handleIdleState(state));
 
   chrome.runtime.onStartup.addListener(async () => {
     const settings = await PK.settings.getSettings();
@@ -274,5 +277,5 @@
 
   migrateLock().catch((err) => console.warn('[密碼小管家] 鎖定設定升級失敗', err)); // i18n-ignore：給開發者看的
 
-  PK.lock = { applyIdleInterval, isEncryptedMode, isLocked, lockStatus, lockedError, normalizeLock, setLockMode, setLocked, unlockWithHello, unlockWithPassword };
+  PK.lock = { applyIdleInterval, isEncryptedMode, handleIdleState, isLocked, lockStatus, lockedError, normalizeLock, setLockMode, setLocked, unlockWithHello, unlockWithPassword };
 })();

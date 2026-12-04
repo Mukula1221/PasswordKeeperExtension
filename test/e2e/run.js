@@ -7,7 +7,7 @@ const path = require('path');
 const http = require('http');
 const fs = require('fs');
 const { createHash, generateKeyPairSync, randomBytes } = require('crypto');
-const { findBrowser, copyExtension, startServer, launch, findServiceWorker, openPage, attachFrame, attachWorker, sleep, WORK } = require('./lib');
+const { findBrowser, copyExtension, startServer, launch, findServiceWorker, openPage, attachFrame, attachWorker, sleep, until, within, openPages, WORK } = require('./lib');
 
 const PORT = 8770;
 const ORIGIN = 'http://127.0.0.1:' + PORT;
@@ -25,20 +25,30 @@ function check(cond, label) {
   if (!cond) throw new Error('沒過：' + label);
 }
 
-async function until(fn, ms = 8000, step = 150) {
-  const end = Date.now() + ms;
-  let last;
-  while (Date.now() < end) {
+// 案例沒過時，給的每一頁印出網址和最後 10 行主控台，再存截圖，不用重跑就看得出當時畫面和錯誤。
+// 頁面可能已經關掉或卡住，每一步都設時間上限，不能讓存截圖卡住整個測試。
+// 網址和主控台不靠截圖：頁面卡住、截圖逾時的時候，最需要的就是主控台。
+// tag 用在自己另開瀏覽器的案例，同一個案例的檔名才不會互相蓋掉。
+async function dumpPages(pages, caseNo, tag = '') {
+  let n = 0;
+  for (const page of pages) {
+    n++;
+    const name = (tag ? tag + '-' : '') + n;
+    const file = path.join(SHOTS, 'fail-' + caseNo + '-' + name + '.png');
+    const url = await within(page.url(), 3000).catch(() => '（讀不到網址）');
+    console.log('  留下的頁面 ' + name + '：' + url);
+    for (const line of page.console.slice(-10)) console.log('    主控台 ' + line.split('\n')[0]);
     try {
-      last = await fn();
-      if (last) return last;
-    } catch {
-      // 頁面正在跳轉時 eval 會失敗，再試一次
+      await within(page.screenshot(file), 5000);
+      console.log('    截圖 ' + file);
+    } catch (err) {
+      console.log('    存不了截圖：' + err.message);
     }
-    await sleep(step);
   }
-  return last;
 }
+
+// 目前跑的是第幾個案例，沒過時留下的截圖檔名要用
+let currentCaseNo = 0;
 
 async function safeUrl(page) {
   for (let i = 0; i < 20; i++) {
@@ -62,8 +72,22 @@ async function safeEval(page, expr) {
   return undefined;
 }
 
-const reset = () =>
-  w.eval(`(async () => {
+const reset = async () => {
+  try {
+    await resetData();
+  } finally {
+    await w.eval('(globalThis.__pkRefuse = false, true)');
+  }
+};
+
+const resetData = async () => {
+  const unfinished = await w.eval(`(async () => {
+    // 前一個案例的管理頁還在關的時候，會在清資料的那一刻再送一次 entries.all，只等到歸零擋不住。
+    // 先擋掉新來的訊息，再等在跑的跑完。
+    globalThis.__pkRefuse = true;
+    const giveUp = Date.now() + 5000;
+    while (globalThis.__pkInflight > 0 && Date.now() < giveUp) await new Promise((r) => setTimeout(r, 50));
+    const unfinished = globalThis.__pkInflight;
     // 前一個案例排著的寫入要先做完。清完之後才寫進去的話，下一個案例會解不開密碼資料。
     await queueAfterWrites(() => {});
     await settingsIdle();
@@ -72,6 +96,40 @@ const reset = () =>
     await chrome.storage.session.clear();
     // 加密的案例會刪掉 keyB64，背景程式記著的舊金鑰也要丟掉
     forgetCachedKey();
+    return unfinished;
+  })()`);
+  if (unfinished > 0) console.log('  背景程式還有 ' + unfinished + ' 個訊息處理沒跑完，等了 5 秒，不等了');
+};
+
+// 接上背景程式之後換掉閒置通知。電腦閒置時背景程式會自己把工具鎖上，跑到一半的案例就讀不到帳號。
+// 沒有別的地方用到 handleIdleState，換成什麼都不做。
+const quietIdle = (worker) => worker.eval('(PK.lock.handleIdleState = async () => {}, true)');
+
+// 幫每個訊息處理函式記下還有幾個在跑，reset() 要等到歸零才清資料。reset() 進行中新來的訊息直接拒絕。
+// 訊息的處理和測試直接呼叫 handlers['…'] 都會經過這裡。this、參數、回傳值、丟出的錯誤跟原本一樣，失敗也會減回去。
+const countHandlers = (worker) =>
+  worker.eval(`(() => {
+    const table = PK.messages.handlers;
+    globalThis.__pkInflight = 0;
+    for (const name of Object.keys(table)) {
+      const original = table[name];
+      table[name] = function (...args) {
+        // 純 Error：訊息處理的外層只把錯誤回給網頁，不會印出來
+        if (globalThis.__pkRefuse) return Promise.reject(new Error('測試正在清資料'));
+        globalThis.__pkInflight++;
+        const done = () => { globalThis.__pkInflight--; };
+        let result;
+        try {
+          result = original.apply(this, args);
+        } catch (err) {
+          done();
+          throw err;
+        }
+        if (result && typeof result.then === 'function') result.then(done, done);
+        else done();
+        return result;
+      };
+    }
     return true;
   })()`);
 
@@ -101,6 +159,7 @@ async function open(url, waitMs) {
 }
 
 async function closePage(page) {
+  openPages.delete(page);
   await b.cdp.send('Target.closeTarget', { targetId: page.targetId }).catch(() => {});
 }
 
@@ -113,6 +172,32 @@ const startPick = (url) =>
     const res = await chrome.tabs.sendMessage(tab.id, { type: 'pickStart' });
     return res && res.ok ? 'ok' : JSON.stringify(res);
   })()`);
+
+// 確認卡片是 shadow 裡 class 剛好是 banner 的元素。「要儲存這組密碼嗎」的提示是 banner bar，不能混在一起
+const hasShadowClass = async (page, cls) => {
+  const nodes = await page.shadowNodes();
+  return nodes.some((n) => {
+    const i = n.attrs.indexOf('class');
+    return i >= 0 && n.attrs[i + 1] === cls;
+  });
+};
+const shadowWithClass = (page, cls) => until(() => hasShadowClass(page, cls), 5000);
+const pickHint = (page) => shadowWithClass(page, 'pick-hint');
+
+// 等確認卡片出現，而且可以點了才回來。點卡片上任何東西（選項、取消、儲存）之前都要先過這裡。
+// 選好按鈕後，content script 還會攔 300 毫秒的點擊，怕網頁收到放開滑鼠後補發的 click。
+// 卡片出現後 500 毫秒內，content script 不收「儲存」，防點擊劫持：網頁可能趁使用者正要點別的東西時，把卡片叫到滑鼠底下（content.js 的 ARM_MS）。
+// 兩個都躲過去，要在卡片出現之後再等 700 毫秒。
+async function pickCard(page) {
+  const found = await shadowWithClass(page, 'banner');
+  if (found) await sleep(700);
+  return found;
+}
+
+async function saveCard(page) {
+  check(await pickCard(page), '選按鈕的確認卡片沒有出現');
+  await page.clickShadow('儲存');
+}
 
 const hitCount = (needle) => hits.filter((h) => h.includes(needle)).length;
 
@@ -479,14 +564,14 @@ test('選按鈕：滑鼠移過去加框，點了不會真的按到，存好下�
   await sleep(200);
   await page.screenshot(path.join(SHOTS, 'pick-hover.png'));
   await page.clickAt(c.x, c.y);
-  await sleep(500);
+  await pickCard(page);
   check((await safeEval(page, 'sessionStorage.tries')) === '0', '選取時不應該真的按到');
   check((await safeUrl(page)).endsWith('click-login.html'), '不應該跳頁');
   const texts = await page.shadowTexts();
   check(texts.some((t) => /要自動點這個嗎/.test(t)), '應該跳確認卡片，實際 ' + JSON.stringify(texts));
   check(!texts.some((t) => /點要自動點的按鈕/.test(t)), '提示應該收掉');
   await page.screenshot(path.join(SHOTS, 'pick-card.png'));
-  await page.clickShadow('儲存');
+  await saveCard(page);
   await until(async () => (await getRules()).length === 1);
   const rules = await getRules();
   check(rules.length === 1, '應該存一條規則');
@@ -513,7 +598,7 @@ test('選按鈕：確認卡片可以改時機，沒存帳號會提醒', async ()
   check((await startPick(url)) === 'ok', 'pickStart');
   await sleep(200);
   await page.click('.go');
-  await sleep(500);
+  await pickCard(page);
   let texts = await page.shadowTexts();
   check(texts.some((t) => /還沒存帳號/.test(t)), '沒存帳號要提醒：' + JSON.stringify(texts));
   await page.clickShadow('頁面一打開就點', 'SPAN');
@@ -521,7 +606,7 @@ test('選按鈕：確認卡片可以改時機，沒存帳號會提醒', async ()
   texts = await page.shadowTexts();
   check(!texts.some((t) => t === '這個網站還沒存帳號，存了才會點'), '改成頁面一打開就點，提醒要收掉');
   await page.screenshot(path.join(SHOTS, 'pick-card-onload.png'));
-  await page.clickShadow('儲存');
+  await saveCard(page);
   await until(async () => (await getRules()).length === 1);
   check((await getRules())[0].when === 'onLoad', '時機要存成 onLoad');
   await closePage(page);
@@ -534,8 +619,7 @@ test('選按鈕：同一顆選兩次不會多一條', async () => {
     check((await startPick(url)) === 'ok', 'pickStart');
     await sleep(200);
     await page.click('#ssoBtn');
-    await sleep(400);
-    await page.clickShadow('儲存');
+    await saveCard(page);
     await sleep(400);
   }
   const rules = await getRules();
@@ -552,7 +636,7 @@ test('選按鈕：選 disabled 的按鈕也選得到', async () => {
   check((await startPick(url)) === 'ok', 'pickStart');
   await sleep(200);
   await page.click('.go');
-  await sleep(500);
+  await pickCard(page);
   const texts = await page.shadowTexts();
   check(texts.some((t) => /要自動點這個嗎/.test(t)), '應該跳確認卡片，實際 ' + JSON.stringify(texts));
   await page.clickShadow('取消');
@@ -608,10 +692,10 @@ test('選按鈕：選到密碼欄，打的內容不會存進規則', async () =>
   check((await startPick(url)) === 'ok', 'pickStart');
   await sleep(200);
   await page.click('#p');
-  await sleep(500);
+  await pickCard(page);
   const before = JSON.stringify(await page.shadowTexts());
   check(!before.includes('typed-secret'), '卡片不應該顯示密碼');
-  await page.clickShadow('儲存');
+  await saveCard(page);
   await until(async () => (await getRules()).length === 1);
   const raw = JSON.stringify(await getRules());
   check(!raw.includes('typed-secret'), '規則不應該存到密碼：' + raw);
@@ -629,8 +713,7 @@ test('選按鈕：沒有 id 的重複元素用第幾個定位；網站改版位�
     return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
   })()`);
   await page.clickAt(pos.x, pos.y);
-  await sleep(500);
-  await page.clickShadow('儲存');
+  await saveCard(page);
   await until(async () => (await getRules()).length === 1);
   const rule = (await getRules())[0];
   check(/nth-of-type\(2\)/.test(rule.selector), 'selector 應該用第幾個：' + rule.selector);
@@ -681,8 +764,7 @@ test('Nexus 登入框：滑鼠移上去才有的 class 不會記進規則，重�
   const hovering = await page.eval(`document.querySelector(${JSON.stringify(DIALOG_BTN)}).className`);
   check(/x-btn-over/.test(hovering), '滑鼠移上去要有 x-btn-over，不然測不到：' + hovering);
   await page.clickAt(c.x, c.y);
-  await sleep(500);
-  await page.clickShadow('儲存');
+  await saveCard(page);
   await until(async () => (await getRules()).length === 1);
   const rule = (await getRules())[0];
   check(rule.text === 'Sign in', 'text ' + rule.text);
@@ -712,8 +794,7 @@ test('Nexus 登入框：按鈕還不能按時也選得到，不會選到外面�
   check((await startPick(MODAL)) === 'ok', 'pickStart');
   await sleep(200);
   await page.click(DIALOG_BTN);
-  await sleep(500);
-  await page.clickShadow('儲存');
+  await saveCard(page);
   await until(async () => (await getRules()).length === 1);
   const rule = (await getRules())[0];
   check(rule.text === 'Sign in', '應該選到按鈕，不是外面那層：' + rule.text);
@@ -844,7 +925,7 @@ test('iframe：在同網站 iframe 裡選按鈕，最上層的提示會收掉', 
     return { x: fr.left + f.clientLeft + r.left + r.width / 2, y: fr.top + f.clientTop + r.top + r.height / 2 };
   })()`);
   await page.clickAt(pos.x, pos.y);
-  await sleep(600);
+  await pickCard(page);
   const texts = await page.shadowTexts();
   check(!texts.some((t) => /點要自動點的按鈕/.test(t)), '最上層提示應該收掉，實際 ' + JSON.stringify(texts));
   check(texts.some((t) => /要自動點這個嗎/.test(t)), '確認卡片應該出現在 iframe 裡，實際 ' + JSON.stringify(texts));
@@ -1159,8 +1240,7 @@ test('管理頁：列規則、改網址、改時機、關掉、刪除，別的�
   check((await startPick(T + 'click-sso.html')) === 'ok', 'pickStart');
   await sleep(200);
   await other.click('#ssoBtn');
-  await sleep(400);
-  await other.clickShadow('儲存');
+  await saveCard(other);
   await sleep(500);
   await closePage(other);
   const n = await until(() => page.eval(`document.querySelectorAll('.rule-card').length === 3`), 3000);
@@ -4464,14 +4544,23 @@ test('儲存橫條：網站和帳號太長被截成「…」時，滑鼠停在�
 // pick 是開好之後從語言選單選的語言：瀏覽器沒有台語介面，台語要用繁中瀏覽器開再選。
 async function withLang(lang, fn, { pick } = {}) {
   const lb = await launch(browserPath, extDir, { lang });
+  const pagesBefore = new Set(openPages);
+  const mine = () => [...openPages].filter((p) => !pagesBefore.has(p));
   try {
     const sw = await findServiceWorker(lb.cdp);
     if (!sw) throw new Error(lang + ' 的瀏覽器沒裝起來擴充功能');
     const lw = await attachWorker(lb.cdp, sw);
     await until(() => lw.eval("typeof handlers === 'object'"), 10000);
+    await quietIdle(lw);
     if (pick) await lw.eval(`handlers['language.set']({ language: ${JSON.stringify(pick)} }).then(() => true)`);
     await fn({ cdp: lb.cdp, lw, base: 'chrome-extension://' + sw.url.split('/')[2] + '/' });
+  } catch (err) {
+    // 瀏覽器關掉之後就截不到圖了，要在關之前存
+    await dumpPages(mine(), currentCaseNo, lang);
+    throw err;
   } finally {
+    // 這個瀏覽器關掉之後，裡面的頁面截不了圖，不留在 openPages 裡
+    for (const page of mine()) openPages.delete(page);
     await lb.close();
   }
 }
@@ -4575,9 +4664,10 @@ for (const { locale: lang, browser, pick, tag, bad } of I18N_CASES) {
       if (!started) problems.push('網頁進不了選取模式');
       await cdp.send('Target.activateTarget', { targetId: target.targetId });
       await target.send('Page.bringToFront');
-      await sleep(400);
+      // 提示或卡片沒出現的話，後面掃到的只是空的畫面，什麼都沒測到也會過，所以沒出現要記成問題
+      if (!(await pickHint(target))) problems.push('網頁上的選取模式沒有出現提示');
       await target.click('#a');
-      await sleep(600);
+      if (!(await pickCard(target))) problems.push('選好按鈕後沒有出現確認卡片');
       const shadow = (await target.shadowTexts()).filter((x) => bad.test(x));
       if (shadow.length) problems.push('網頁上的選取模式：' + JSON.stringify(shadow.slice(0, 15)));
       await target.screenshot(path.join(SHOTS, 'i18n-' + lang + '-pick.png'));
@@ -4604,8 +4694,9 @@ for (const { locale: lang, browser, pick, tag, bad } of I18N_CASES) {
       const bannerBad = banner.filter((x) => bad.test(x));
       if (bannerBad.length) problems.push('要不要儲存：' + JSON.stringify(bannerBad.slice(0, 15)));
       await login.screenshot(path.join(SHOTS, 'i18n-' + lang + '-save.png'));
+      // 放在瀏覽器關掉之前檢查，沒過時 withLang 才存得到截圖
+      check(problems.length === 0, problems.join(' / '));
     }, { pick });
-    check(problems.length === 0, problems.join(' / '));
   });
 }
 
@@ -5098,9 +5189,13 @@ ${url.searchParams.has('shift') ? '<div class="item" onclick="hit(this)">A0</div
   extId = sw.url.split('/')[2];
   w = await attachWorker(b.cdp, sw);
   await until(() => w.eval("typeof handlers === 'object' && typeof chrome === 'object'"), 10000);
+  await quietIdle(w);
+  await countHandlers(w);
   console.log('版本', await w.eval('chrome.runtime.getManifest().version'), path.basename(browserPath));
-  for (const c of cases) {
+  for (const [index, c] of cases.entries()) {
     if (only && !c.name.includes(only)) continue;
+    openPages.clear();
+    currentCaseNo = index + 1;
     await reset();
     w.console.length = 0;
     const started = Date.now();
@@ -5111,6 +5206,7 @@ ${url.searchParams.has('shift') ? '<div class="item" onclick="hit(this)">A0</div
     } catch (err) {
       results.push({ name: c.name, ok: false, err: err.message });
       console.log('FAIL', c.name, '=>', err.message);
+      await dumpPages([...openPages], index + 1);
     }
     for (const line of w.console) console.log('  背景程式', line.split('\n')[0]);
     // 清掉這個案例留下的分頁

@@ -4,7 +4,7 @@
 const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
-const { sleep, WORK } = require('./lib');
+const { sleep, removeProfile, cleanOldProfiles, WORK } = require('./lib');
 
 class Bidi {
   constructor(ws) {
@@ -63,6 +63,7 @@ async function connect(url, timeoutMs) {
 
 // prefs 寫進設定檔的 user.js，Firefox 啟動時讀。files 是要先放進設定檔資料夾的其他檔案，{ 檔名: 內容 }。
 async function launchFirefox(firefoxPath, { port, prefs = {}, files = {} }) {
+  cleanOldProfiles();
   const profile = path.join(WORK, 'ff-profile-' + Date.now());
   fs.mkdirSync(profile, { recursive: true });
   const lines = Object.entries(prefs).map(([k, v]) => 'user_pref(' + JSON.stringify(k) + ', ' + JSON.stringify(v) + ');');
@@ -95,7 +96,7 @@ async function launchFirefox(firefoxPath, { port, prefs = {}, files = {} }) {
       if (proc.exitCode == null) proc.kill();
       // Windows 要等 Firefox 放開檔案才刪得掉
       await sleep(800);
-      fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
+      await removeProfile(profile);
     },
   };
 }
