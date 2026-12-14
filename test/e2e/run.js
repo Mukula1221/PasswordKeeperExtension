@@ -97,7 +97,7 @@ const resetData = async () => {
     await clearAllPending();
     await chrome.storage.local.remove(['vault', 'settings', 'webauthn', 'uiLanguage', 'uiTheme', 'updateInfo', 'autoBackupKey', 'vaultKeyLock', 'autoBackupReady']);
     await chrome.storage.session.clear();
-    // 加密的案例會刪掉 keyB64，背景程式記著的舊金鑰也要丟掉
+    // 加密的案例會刪掉沒加密的金鑰，背景程式記著的舊金鑰也要丟掉
     forgetCachedKey();
     return unfinished;
   })()`);
@@ -2881,7 +2881,8 @@ test('自訂密碼加密：硬碟上沒有能解開帳密的金鑰，瀏覽器�
   check((await setMode({ mode: 'password', setup: { password: 'short-pass' } })) === (await msgOf('bg_master_password_too_short', 12)), '自訂密碼太短要擋');
   const fromWeb = await w.eval(`handlers['lock.setMode']({ mode: 'password', setup: { password: '${MASTER}' } }, { url: 'https://example.test/' }).then(() => 'ok', (e) => e.message)`);
   check(fromWeb === (await msgOf('bg_extension_page_only')), '網頁裡的程式不能換保護方式：' + fromWeb);
-  const oldKey = await w.eval(`chrome.storage.local.get('keyB64').then((x) => x.keyB64)`);
+  const oldKey = await w.eval('loadKey()');
+  check(oldKey, '沒加密時金鑰要在 IndexedDB');
   check((await setMode({ mode: 'password', setup: { password: MASTER } })) === 'ok', '設自訂密碼要成功');
   const disk = await w.eval(`(async () => {
     const all = await chrome.storage.local.get(null);
@@ -2891,9 +2892,9 @@ test('自訂密碼加密：硬碟上沒有能解開帳密的金鑰，瀏覽器�
     } catch {
       oldKeyOpens = false;
     }
-    return { hasKey: 'keyB64' in all, mode: all.vaultKeyLock && all.vaultKeyLock.mode, text: JSON.stringify(all), oldKeyOpens, settingsMode: (await getSettings()).lock.mode };
+    return { hasKey: 'keyB64' in all || !!(await loadKey()), mode: all.vaultKeyLock && all.vaultKeyLock.mode, text: JSON.stringify(all), oldKeyOpens, settingsMode: (await getSettings()).lock.mode };
   })()`);
-  check(!disk.hasKey, '設了自訂密碼，硬碟上不能再有 keyB64');
+  check(!disk.hasKey, '設了自訂密碼，硬碟上不能再有沒加密的金鑰');
   check(disk.mode === 'password' && disk.settingsMode === 'password', '保護方式要是自訂密碼加密：' + JSON.stringify([disk.mode, disk.settingsMode]));
   check(!disk.text.includes(MASTER), '硬碟上不能有自訂密碼');
   check(!disk.oldKeyOpens, '舊的金鑰要解不開新的 vault');
@@ -2923,9 +2924,9 @@ test('自訂密碼加密：硬碟上沒有能解開帳密的金鑰，瀏覽器�
   await restartBrowser();
   const plain = await w.eval(`(async () => {
     const all = await chrome.storage.local.get(null);
-    return { hasKey: 'keyB64' in all, hasLock: 'vaultKeyLock' in all, locked: await isLocked(), passwords: (await loadEntries()).map((e) => e.password) };
+    return { hasKey: !!(await loadKey()), exposed: 'keyB64' in all, hasLock: 'vaultKeyLock' in all, locked: await isLocked(), passwords: (await loadEntries()).map((e) => e.password) };
   })()`);
-  check(plain.hasKey && !plain.hasLock && !plain.locked && plain.passwords[0] === 'right', '改回不加密後，重開也直接讀得到：' + JSON.stringify(plain));
+  check(plain.hasKey && !plain.exposed && !plain.hasLock && !plain.locked && plain.passwords[0] === 'right', '改回不加密後，重開也直接讀得到：' + JSON.stringify(plain));
 });
 
 test('工具鎖定：自訂密碼加密鎖上後，記憶體沒有金鑰和暫存的帳密，改旗標也解不開', async () => {
@@ -3408,8 +3409,8 @@ test('系統驗證加密：虛擬驗證器給 PRF 秘密值，瀏覽器重開後
     '兩次系統驗證前都要說在做什麼：' + JSON.stringify(steps)
   );
   check(!(await page.eval(`document.getElementById('lockStep').checkVisibility()`)), '設好之後說明要收起來');
-  const disk = await w.eval(`chrome.storage.local.get(null).then((all) => ({
-    hasKey: 'keyB64' in all,
+  const disk = await w.eval(`Promise.all([chrome.storage.local.get(null), loadKey()]).then(([all, key]) => ({
+    hasKey: 'keyB64' in all || !!key,
     mode: all.vaultKeyLock && all.vaultKeyLock.mode,
     sameKey: !!all.webauthn && all.webauthn.id === all.vaultKeyLock.hello.credentialId,
   }))`);
@@ -3970,6 +3971,114 @@ test('安全：網頁開點擊穿透的 popover 蓋住清單，點了不會填',
   await closePage(page);
 });
 
+// 在網頁裡準備蓋東西用的函式：style 加樣式表，cover 開一個點擊會穿過去的 popover
+const COVER_HELPERS = `(() => {
+  window.style = (css) => { const s = document.createElement('style'); s.textContent = css; document.head.appendChild(s); return s; };
+  window.cover = (css, { kind = 'manual', hidden = false } = {}) => {
+    let parent = document.body;
+    if (hidden) {
+      const host = document.createElement('div');
+      document.body.appendChild(host);
+      parent = host.attachShadow({ mode: 'closed' });
+    }
+    const d = document.createElement('div');
+    d.id = 'cover';
+    d.setAttribute('popover', kind);
+    d.style.cssText = 'pointer-events: none; position: fixed; margin: 0; border: 0; padding: 0;' + css;
+    parent.appendChild(d);
+    d.showPopover();
+    return d;
+  };
+  window.whenPressed = (fn) => addEventListener('pointerdown', fn, true);
+  return true;
+})()`;
+const WHOLE = 'inset: 0; width: 100vw; height: 100vh; background: #fff;';
+const DOT = 'inset: auto; right: 0; bottom: 0; width: 1px; height: 1px;';
+const COVERS = {
+  'shadow DOM 裡的 popover': `cover('${WHOLE}', { hidden: true })`,
+  '1px 的 popover 配整頁的 ::backdrop': `(style('#cover::backdrop { background: #fff; opacity: 1 }'), cover('${DOT}'))`,
+  '1px 的 popover 配很大的 box-shadow': `cover('${DOT} box-shadow: 0 0 0 3000px #fff;')`,
+  '1px 的 popover 配超出範圍的子元素': `cover('${DOT} overflow: visible;').innerHTML = '<i style="position: fixed; inset: 0; background: #fff; pointer-events: none"></i>'`,
+  '點一下就自己收掉的 popover': `cover('${WHOLE}', { kind: 'auto' })`,
+  '滑鼠按下才收掉的 popover': `(() => { const d = cover('${WHOLE}', { hidden: true }); whenPressed(() => d.hidePopover()); })()`,
+  '滑鼠按下才恢復的整頁透明': `(() => { const s = style('html { opacity: 0 !important }'); whenPressed(() => s.remove()); })()`,
+  '整頁套灰階，滑鼠按下才收掉 popover': `(() => { style('html { filter: grayscale(1) }'); const d = cover('${WHOLE}', { hidden: true }); whenPressed(() => d.hidePopover()); })()`,
+  '滑鼠按下才套灰階、收掉 popover': `(() => { const d = cover('${WHOLE}', { hidden: true }); whenPressed(() => { style('html { filter: grayscale(1) }'); d.hidePopover(); }); })()`,
+};
+
+for (const [name, code] of Object.entries(COVERS)) {
+  test('安全：蓋住帳號清單，點了不會填：' + name, async () => {
+    await seedEntry('right');
+    await noAutoFill();
+    const page = await open(T + 'harness.html', 1000);
+    await page.eval(COVER_HELPERS);
+    await openAccountList(page);
+    await page.eval('(' + code + ', true)');
+    await sleep(400);
+    await clickAccountIfShown(page);
+    const v = await fieldValues(page);
+    check(!v.u && !v.p, '不應該填：' + JSON.stringify(v));
+    check(/擋住/.test(await page.toastText()), '應該提示被擋住，實際 ' + (await page.toastText()));
+    await closePage(page);
+  });
+}
+
+test('安全：網頁蓋住清單之後卡住不動，等使用者點了才收掉，不會填', async () => {
+  await seedEntry('right');
+  await noAutoFill();
+  const page = await open(T + 'harness.html', 1000);
+  await page.eval(COVER_HELPERS);
+  await openAccountList(page);
+  const at = await page.shadowCenterOf('test-user@example.test', 'DIV');
+  // 卡住時小管家的計時器也停著，看不到中間被蓋過。等蓋住的畫面畫出來才卡住。
+  await page.eval(`(requestAnimationFrame(() => setTimeout(() => {
+    const d = cover('${WHOLE}', { hidden: true });
+    requestAnimationFrame(() => setTimeout(() => {
+      const until = performance.now() + 900;
+      while (performance.now() < until);
+      d.hidePopover();
+    }));
+  })), true)`);
+  await sleep(350);
+  await page.clickAt(at.x, at.y);
+  await sleep(500);
+  const v = await fieldValues(page);
+  check(!v.u && !v.p, '不應該填：' + JSON.stringify(v));
+  await closePage(page);
+});
+
+test('帳號清單：整頁灰階、反白、放大，同網站的 iframe 裡，都照常填', async () => {
+  await seedEntry('right');
+  await noAutoFill();
+  const pages = {
+    灰階: `style('html { filter: grayscale(1) }')`,
+    反白: `style('html { filter: invert(90%) hue-rotate(180deg) }')`,
+    放大: `style('html { zoom: 1.25 }')`,
+  };
+  for (const [name, code] of Object.entries(pages)) {
+    const page = await open(T + 'harness.html', 1000);
+    await page.eval(COVER_HELPERS);
+    await page.eval('(' + code + ', true)');
+    await openAccountList(page);
+    await clickAccountIfShown(page);
+    const v = await fieldValues(page);
+    check(v.p === 'right', name + '應該照常填：' + JSON.stringify(v) + '，提示 ' + (await page.toastText()));
+    await closePage(page);
+  }
+
+  const page = await open(ORIGIN + '/wrap?src=' + encodeURIComponent(T + 'harness.html'), 1500);
+  const inFrame = (expression) => page.eval(`(() => { const f = document.getElementById('f'); const doc = f.contentDocument; return ${expression}; })()`);
+  const u = await inFrame(`(() => { const o = f.getBoundingClientRect(); const r = doc.getElementById('u').getBoundingClientRect(); return { x: o.left + f.clientLeft + r.left, y: o.top + f.clientTop + r.bottom }; })()`);
+  await page.clickAt(u.x + 30, u.y - 8);
+  await sleep(1200);
+  // 清單畫在帳號欄正下方，第一個帳號在標題那一行下面
+  await page.clickAt(u.x + 30, u.y + 2 + 24 + 16);
+  await sleep(400);
+  const p = await inFrame(`doc.getElementById('p').value`);
+  check(p === 'right', '同網站的 iframe 裡應該照常填：' + p);
+  await closePage(page);
+});
+
 test('安全：網頁在清單後面加一層蓋上去，清單會移回最上層', async () => {
   await seedEntry('right');
   await noAutoFill();
@@ -3984,6 +4093,22 @@ test('安全：網頁在清單後面加一層蓋上去，清單會移回最上�
     return document.documentElement.lastElementChild.id !== 'cover';
   })()`);
   check(moved, '小管家的畫面應該移回 html 的最後面');
+  await closePage(page);
+});
+
+test('安全：網頁裡的程式讀不到也改不了擴充功能的儲存區', async () => {
+  await seedEntry('right');
+  const page = await open(T + 'harness.html', 1200);
+  const inContentScript = async (expression) => {
+    const r = await page.send('Runtime.evaluate', { expression, contextId: [...page.extContexts][0], awaitPromise: true, returnByValue: true });
+    return r.exceptionDetails ? '例外 ' + r.exceptionDetails.text : r.result.value;
+  };
+  check((await inContentScript('!!(globalThis.PK && PK.contentLoaded)')) === true, '要在 content.js 的環境裡執行');
+  const read = await inContentScript(`chrome.storage.local.get(null).then((all) => '讀到 ' + Object.keys(all), () => '被拒')`);
+  const write = await inContentScript(`chrome.storage.local.set({ spike: 1 }).then(() => '寫進去了', () => '被拒')`);
+  check(read === '被拒' && write === '被拒', '讀寫都要被拒：' + read + '、' + write);
+  check((await inContentScript(`indexedDB.databases().then((list) => list.length)`)) === 0, '看不到擴充功能的 IndexedDB');
+  check((await fieldValues(page)).p === 'right', '自動填入照常');
   await closePage(page);
 });
 
@@ -4080,6 +4205,71 @@ test('安全：sandbox iframe 裡不自動填，一般的同網站 iframe 照常
   }
   check(got.plain === 'right', '一般的同網站 iframe 應該照常填：' + JSON.stringify(got));
   check(got.sandbox === '', 'sandbox iframe 不應該填：' + JSON.stringify(got));
+});
+
+// 真的打開小視窗，按第一個帳號的「填入」。回傳小視窗有沒有關掉，沒關的話回傳提示的字
+async function fillFromPopup() {
+  const popup = await openPage(b.cdp, 'about:blank', POPUP_STUB);
+  await popup.goto('chrome-extension://' + extId + '/src/popup/popup.html', 1200);
+  await popup.click('#list .entry button.primary');
+  const closed = await until(() => popup.eval('window.__closed === true'), 2500);
+  const text = closed ? '' : await popup.eval(`document.getElementById('toast').textContent`);
+  await closePage(popup);
+  return closed ? '關掉了' : text;
+}
+
+test('小視窗填入：登入框在同網站的 iframe 裡也填得進去，外面只有訂閱欄也一樣', async () => {
+  await seedEntry('right');
+  await noAutoFill();
+  for (const url of [ORIGIN + '/wrap?src=' + encodeURIComponent(T + 'harness.html'), ORIGIN + '/newsletter-wrap']) {
+    const page = await open(url, 1500);
+    check((await fillFromPopup()) === '關掉了', '填好之後小視窗要關掉：' + url);
+    const p = await page.eval(`document.getElementById('f').contentDocument.getElementById('p').value`);
+    check(p === 'right', 'iframe 裡的密碼要填好：' + url + ' ' + p);
+    await closePage(page);
+  }
+});
+
+test('小視窗填入：一般的登入頁照常填，沒有登入框就說明', async () => {
+  await seedEntry('right');
+  await noAutoFill();
+  let page = await open(T + 'harness.html', 1000);
+  check((await fillFromPopup()) === '關掉了', '填好之後小視窗要關掉');
+  check((await fieldValues(page)).p === 'right', '密碼要填好');
+  await closePage(page);
+  page = await open(ORIGIN + '/back-home', 1000);
+  const text = await fillFromPopup();
+  check(text === (await w.eval(`PK.i18n.t('cs_fill_no_fields')`)), '沒有登入框要說明：' + text);
+  await closePage(page);
+});
+
+test('安全：小視窗填入時，別的網站的 iframe 收不到帳密', async () => {
+  await seedEntry('right');
+  await noAutoFill();
+  const page = await open(ORIGIN + '/wrap?src=' + encodeURIComponent('http://localhost:' + PORT + '/test/harness.html'), 1500);
+  const frame = await attachFrame(b.cdp, 'localhost');
+  const inContentScript = async (expression) => {
+    const r = await frame.send('Runtime.evaluate', { expression, contextId: [...frame.extContexts][0], returnByValue: true });
+    check(!r.exceptionDetails, 'iframe 的 content.js 環境執行失敗：' + JSON.stringify(r.exceptionDetails));
+    return r.result.value;
+  };
+  // 模擬那個 iframe 的執行程序被攻破：記下 content.js 收到的每一個訊息，再自己拿代號去領
+  await inContentScript(`(() => {
+    globalThis.__got = [];
+    chrome.runtime.onMessage.addListener((msg) => {
+      __got.push(msg);
+      if (msg.token) chrome.runtime.sendMessage({ type: 'fill.claim', token: msg.token }, (res) => __got.push(res));
+      return false;
+    });
+    return true;
+  })()`);
+  const text = await fillFromPopup();
+  check(text === (await w.eval(`PK.i18n.t('cs_fill_no_fields')`)), '填不了要說明：' + text);
+  const got = JSON.parse(await inContentScript('JSON.stringify(__got)'));
+  check(got.some((m) => m.type === 'fillOffer') && got.some((m) => m.ok === false), '要收到代號、領的時候被拒絕，不然這個測試看不出什麼：' + JSON.stringify(got));
+  check(!JSON.stringify(got).includes('right') && !JSON.stringify(got).includes('test-user'), '收到的東西裡不能有帳密：' + JSON.stringify(got));
+  check((await frame.eval(`document.getElementById('p').value`)) === '', 'iframe 裡不能填');
+  await closePage(page);
 });
 
 test('安全：跨網站 iframe 裡從清單選帳號要先確認，小視窗的填入不會填進去', async () => {
@@ -7112,6 +7302,7 @@ ${mode === 'fade' ? `<script>setTimeout(() => { document.getElementById('w').sty
     }, Number(q.get('form')));
   }
 </script>`,
+  '/newsletter-wrap': () => '<!doctype html><meta charset="utf-8"><h1>外框頁</h1><form><input id="news" type="email" name="email" autocomplete="email" placeholder="訂閱電子報"><button>訂閱</button></form><iframe id="f" width="700" height="400" src="/test/harness.html"></iframe>',
   '/wrap': (url) => '<!doctype html><meta charset="utf-8"><h1>外框頁</h1><iframe id="f" width="700" height="400" src="' + url.searchParams.get('src') + '"></iframe>',
   '/dup': (url) => `<!doctype html><meta charset="utf-8"><title>dup</title>
 <script>function hit(el) { window.__clicked = el.textContent.trim(); }</script>

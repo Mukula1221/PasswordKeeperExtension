@@ -2388,6 +2388,12 @@
   "opt_perm_storage_why": {
     "message": "Keeps accounts, passwords, settings, and the backup log in this browser"
   },
+  "opt_perm_unlimited": {
+    "message": "Keep data"
+  },
+  "opt_perm_unlimited_why": {
+    "message": "Stops the browser from clearing the key that unlocks your passwords when the disk is almost full"
+  },
   "opt_perm_active_tab": {
     "message": "Current tab"
   },
@@ -2812,6 +2818,12 @@
   },
   "bg_vault_unreadable": {
     "message": "Can't decrypt your password data. The storage may be damaged. You can clear all data on the manager page and start over."
+  },
+  "bg_key_store_failed": {
+    "message": "The browser's storage can't be opened, so your passwords can't be read right now. Close and reopen the browser and try again. Don't clear your data."
+  },
+  "bg_key_private": {
+    "message": "Passwords saved earlier can't be read while Firefox is set to always use private browsing. Turn that setting off in Firefox to get them back. Don't clear your data."
   },
   "bg_url_scheme_unsupported": {
     "message": "Only sites that start with http or https can be saved"

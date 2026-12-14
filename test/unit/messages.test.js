@@ -557,3 +557,36 @@ test('不同來源的網頁問到：已存過同帳號是更新，沒有帳號�
   await ok(bg2, { type: 'entries.save', entry: { host: 'login.example', username: noName.existingUsername } }, OTHER_TOP);
   assert.deepEqual(await savedPasswords(bg2), [['login.example', 'alice', 'Test-Only-pass']]);
 });
+
+// ---- 網頁上畫面的語言和色系：content.js 讀不到 storage.local，用訊息問 ----
+
+test('display.current：網頁拿得到指定的語言、翻譯和色系，鎖住時也可以', async () => {
+  const bg = loadBackground();
+  await bg.settle();
+  assert.deepEqual(await ok(bg, { type: 'display.current' }, EVIL), { locale: null, messages: null });
+  bg.pk().locale.localeMessages = async (locale) => ({ from: { message: locale } });
+  await bg.chrome.storage.local.set({ uiLanguage: 'ja', uiTheme: 'dark', settings: { lock: { enabled: true, mode: 'password' } }, vaultKeyLock: { mode: 'password' } });
+  assert.deepEqual(await ok(bg, { type: 'display.current' }, EVIL), { locale: 'ja', messages: { from: { message: 'ja' } }, theme: 'dark' });
+});
+
+test('換語言或色系時通知每個分頁，改別的設定不通知', async () => {
+  const bg = loadBackground();
+  await bg.settle();
+  const sent = [];
+  bg.chrome.tabs.query = async () => [{ id: 7 }, { id: 8 }];
+  bg.chrome.tabs.sendMessage = async (id, msg) => {
+    sent.push(id + ' ' + msg.type);
+    // 沒有 content.js 的分頁會失敗，不能影響其他分頁
+    if (id === 7) throw new Error('Receiving end does not exist');
+  };
+  const changed = async (changes, area = 'local') => {
+    sent.length = 0;
+    for (const fn of bg.chrome.storage.onChanged.listeners) fn(changes, area);
+    await bg.settle();
+    return sent.filter((x) => x.endsWith('displayChanged'));
+  };
+  assert.deepEqual(await changed({ uiTheme: { newValue: 'dark' } }), ['7 displayChanged', '8 displayChanged']);
+  assert.deepEqual(await changed({ uiLanguage: { oldValue: 'ja' } }), ['7 displayChanged', '8 displayChanged']);
+  assert.deepEqual(await changed({ settings: { newValue: {} } }), []);
+  assert.deepEqual(await changed({ uiTheme: { newValue: 'dark' } }, 'session'), []);
+});

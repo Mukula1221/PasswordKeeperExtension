@@ -162,6 +162,56 @@ test('網頁：存的帳號會自動填入', async () => {
   }
 });
 
+// 清單畫在 closed shadow DOM 裡，測試看不到。位置固定在帳號欄正下方，第一個帳號在標題那一行下面
+async function clickFirstAccount(page, prepare) {
+  await page.eval(`(() => { for (const id of ['u', 'p']) document.getElementById(id).value = ''; return true; })()`);
+  const u = await page.eval(`(() => { const r = document.getElementById('u').getBoundingClientRect(); return { x: r.left + 30, middle: r.top + r.height / 2, bottom: r.bottom }; })()`);
+  await page.clickAt(u.x, u.middle);
+  await sleep(1200);
+  if (prepare) await page.eval(prepare);
+  await sleep(400);
+  await page.clickAt(u.x, u.bottom + 2 + 24 + 16);
+  await sleep(400);
+  return page.eval(`document.getElementById('p').value`);
+}
+
+test('帳號清單：照常點得到，網頁在 shadow DOM 裡開 popover 蓋住就不填', async () => {
+  const quiet = await send({ type: 'settings.set', patch: { autoFill: false } });
+  check(quiet.ok, '關掉自動填入：' + JSON.stringify(quiet));
+  const page = await openTab(fx.bidi, T + 'harness.html', 1500);
+  try {
+    check((await clickFirstAccount(page)) === 'right', '點清單要照常填入');
+    const covered = await clickFirstAccount(
+      page,
+      `(() => {
+        const host = document.createElement('div');
+        document.body.appendChild(host);
+        const d = document.createElement('div');
+        d.setAttribute('popover', 'manual');
+        d.style.cssText = 'pointer-events: none; position: fixed; inset: 0; width: 100vw; height: 100vh; margin: 0; border: 0; background: #fff;';
+        host.attachShadow({ mode: 'closed' }).appendChild(d);
+        d.showPopover();
+        addEventListener('pointerdown', () => d.hidePopover(), true);
+        return true;
+      })()`
+    );
+    check(covered === '', '清單被蓋住，點了不能填：' + covered);
+    await page.screenshot(path.join(SHOTS, 'ff-list-covered.png'));
+  } finally {
+    await page.close();
+    await send({ type: 'settings.set', patch: { autoFill: true } });
+  }
+});
+
+test('沒加密的金鑰：不在網頁讀得到的 storage.local，Firefox 也答應留著', async () => {
+  const exposed = await options.eval(`chrome.storage.local.get(null).then((all) => Object.keys(all))`);
+  check(exposed.includes('vault') && !exposed.includes('keyB64'), 'Firefox 的網頁讀得到 storage.local，裡面只能有加密過的資料：' + exposed);
+  const key = await options.eval(`chrome.runtime.getBackgroundPage().then((bg) => bg.PK.keyStore.loadKey()).then((k) => typeof k)`);
+  check(key === 'string', '金鑰要在 IndexedDB：' + key);
+  const kept = await options.eval(`chrome.runtime.getBackgroundPage().then((bg) => bg.navigator.storage.persisted())`);
+  check(kept === true, '硬碟快滿時不能被清掉：' + kept);
+});
+
 test('網頁：登入後背景程式收到要問要不要儲存的帳密', async () => {
   const page = await openTab(fx.bidi, T + 'harness.html', 1500);
   try {

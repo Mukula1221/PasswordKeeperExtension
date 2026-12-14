@@ -2388,6 +2388,12 @@
   "opt_perm_storage_why": {
     "message": "アカウント、パスワード、設定、バックアップ記録をこのブラウザーに保存"
   },
+  "opt_perm_unlimited": {
+    "message": "データの保持"
+  },
+  "opt_perm_unlimited_why": {
+    "message": "ディスクの空きが少なくなっても、パスワードを復号する鍵をブラウザーに自動で消されないようにする"
+  },
   "opt_perm_active_tab": {
     "message": "現在のタブ"
   },
@@ -2812,6 +2818,12 @@
   },
   "bg_vault_unreadable": {
     "message": "パスワードのデータを復号できません。保存領域が壊れている可能性があります。管理ページですべてのデータを消去して、やり直すことができます。"
+  },
+  "bg_key_store_failed": {
+    "message": "ブラウザーの保存領域を開けないため、今はパスワードを読み込めません。ブラウザーを閉じて開き直してください。データは消去しないでください。"
+  },
+  "bg_key_private": {
+    "message": "Firefox が「常にプライベートブラウジングモード」の設定になっていると、以前保存したパスワードを読み込めません。Firefox のこの設定をオフにすると元に戻ります。データは消去しないでください。"
   },
   "bg_url_scheme_unsupported": {
     "message": "保存できるのは http または https で始まるサイトだけです"

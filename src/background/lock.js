@@ -99,14 +99,7 @@
     });
     // 解鎖時開著的分頁要重新自動填。加密鎖上時要請分頁清掉頁面裡暫存的帳密。
     const message = locked ? (encrypted ? { type: 'locked' } : null) : { type: 'unlocked' };
-    if (!message) return;
-    const tabs = await chrome.tabs.query({});
-    for (const t of tabs) {
-      if (t.id == null) continue;
-      chrome.tabs.sendMessage(t.id, message).catch(() => {
-        // 沒有 content.js 的分頁（瀏覽器自己的頁面）會失敗，不用理
-      });
-    }
+    if (message) await PK.pages.notifyPages(message);
   }
 
   // needsKey：加密的保護方式、金鑰不在記憶體。自訂密碼加密這時只能打自訂密碼，系統驗證加密要拿 PRF 秘密值。
@@ -231,7 +224,7 @@
     // 新鑰匙跟金鑰一起寫：寫一半失敗的話，系統驗證加密會變成鑰匙和加密過的金鑰對不上，再也解不開
     const items = newCredential ? { webauthn: newCredential } : {};
     if (isEncryptedMode(mode)) {
-      // 從沒加密改成加密時換一把新金鑰：舊的 keyB64 可能還留在瀏覽器的資料檔裡，不能讓它解得開之後的 vault
+      // 從沒加密改成加密時換一把新金鑰：舊的可能還留在瀏覽器的資料檔裡，不能讓它解得開之後的 vault
       const newKeyB64 = isEncryptedMode(current) ? keyB64 : bytesToB64(crypto.getRandomValues(new Uint8Array(32)));
       const vaultKeyLock = { mode };
       if (mode === 'password') {
@@ -241,9 +234,9 @@
         vaultKeyLock.hello = { credentialId: webauthn.id, prfSalt: setup.prfSalt, iv: wrapped.iv, data: wrapped.data };
       }
       // 自訂密碼加密只用自訂密碼，從系統驗證加密或只鎖畫面改過來時，原本的系統驗證鑰匙一起刪掉
-      await PK.vault.replaceVaultKey(newKeyB64, { ...items, vaultKeyLock }, mode === 'password' ? ['keyB64', 'webauthn'] : ['keyB64']);
+      await PK.vault.replaceVaultKey(newKeyB64, { ...items, vaultKeyLock }, mode === 'password' ? ['webauthn'] : []);
     } else {
-      await PK.vault.replaceVaultKey(keyB64, { ...items, keyB64 }, mode === 'off' ? ['vaultKeyLock', 'webauthn'] : ['vaultKeyLock']);
+      await PK.vault.replaceVaultKey(keyB64, items, mode === 'off' ? ['vaultKeyLock', 'webauthn'] : ['vaultKeyLock']);
       await chrome.storage.session.remove('vaultKey');
     }
 

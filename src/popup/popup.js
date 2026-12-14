@@ -22,7 +22,7 @@
     }
   }
 
-  // 叫網頁裡的 content.js 做事（填帳密、填產生的密碼）
+  // 叫網頁裡的 content.js 做事
   function sendToPage(msg) {
     return new Promise((resolve) => {
       if (!tab) return resolve({ ok: false, error: t('pop_page_unavailable') });
@@ -36,8 +36,10 @@
     });
   }
 
-  function fillInPage(entry) {
-    return sendToPage({ type: 'fill', entry: PK.pageEntry.toPageEntry(entry) });
+  // what：{ id } 是帳號，{ generatedPassword } 是產生的密碼。由背景程式決定交給哪個網頁，見 pages.js
+  async function fillInPage(what) {
+    if (!tab) return { ok: false, error: t('pop_page_unavailable') };
+    return send({ type: 'fill.page', tabId: tab.id, ...what });
   }
 
   async function copyPassword(entry) {
@@ -93,7 +95,7 @@
           toast(t('pop_fill_insecure'));
           return;
         }
-        const r = await fillInPage(entry);
+        const r = await fillInPage({ id: entry.id });
         if (!r.ok) {
           toast(r.error);
           return;
@@ -464,7 +466,7 @@
   $('genFill').addEventListener('click', async () => {
     const value = $('genOut').value;
     if (!value) return;
-    const r = await sendToPage({ type: 'fill', generatedPassword: value });
+    const r = await fillInPage({ generatedPassword: value });
     toast(r.ok ? t('pop_gen_filled') : r.error);
     if (r.ok) await noteGenerated(value);
   });

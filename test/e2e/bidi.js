@@ -121,6 +121,23 @@ class Tab {
     const v = r.result.value;
     return v === undefined ? undefined : JSON.parse(v);
   }
+  async clickAt(x, y) {
+    await this.bidi.send('input.performActions', {
+      context: this.context,
+      actions: [
+        {
+          type: 'pointer',
+          id: 'mouse',
+          actions: [
+            { type: 'pointerMove', x: Math.round(x), y: Math.round(y) },
+            { type: 'pointerDown', button: 0 },
+            { type: 'pause', duration: 40 },
+            { type: 'pointerUp', button: 0 },
+          ],
+        },
+      ],
+    });
+  }
   async screenshot(file) {
     const { data } = await this.bidi.send('browsingContext.captureScreenshot', { context: this.context });
     fs.writeFileSync(file, Buffer.from(data, 'base64'));

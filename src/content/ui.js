@@ -227,6 +227,99 @@
     return false;
   }
 
+  // 整頁找有沒有任何最上層的畫面，shadow DOM 裡面的也找。closed 的 shadow root 只有擴充功能打得開，Chromium 和 Firefox 的寫法不一樣。
+  function pageHasTopLayer() {
+    const inner = (node) => (globalThis.chrome && chrome.dom ? chrome.dom.openOrClosedShadowRoot(node) : node.openOrClosedShadowRoot);
+    const found = (root, selector) => {
+      try {
+        return !!root.querySelector(selector);
+      } catch {
+        // 舊版瀏覽器不認得這個選擇器，也就不會有這種元素
+        return false;
+      }
+    };
+    const roots = [document];
+    while (roots.length) {
+      const root = roots.pop();
+      // 最後一個是換頁動畫（view transition），動畫的畫面也在最上層
+      for (const selector of [':popover-open', ':modal', ':fullscreen', ':active-view-transition']) if (found(root, selector)) return true;
+      for (const node of root.querySelectorAll('*')) {
+        if (node === shadowHost || !(node instanceof HTMLElement)) continue;
+        const shadowRoot = inner(node);
+        if (shadowRoot) roots.push(shadowRoot);
+      }
+    }
+    return false;
+  }
+
+  const WATCH_MS = 150;
+  const STUCK_MS = 350;
+
+  // 盯著 box 是不是一直看得見。網頁可以用點擊會穿過去的假畫面蓋住，等滑鼠按下去才收掉，只在點下去那一刻檢查會來不及。
+  // verdict()：'seen' 一直看得見滿 ms 毫秒，'early' 還沒滿而且沒被蓋過，'hidden' 現在或剛剛被蓋住。
+  function watchSeen(box, ms) {
+    let since = null;
+    let covered = false;
+    let lastBeat = Date.now();
+    let nextScan = 0;
+    let byBrowser = null;
+
+    const note = (visible) => {
+      if (visible) {
+        since ??= Date.now();
+        return;
+      }
+      since = null;
+      covered = true;
+    };
+
+    const noteReports = (entries) => {
+      if (byBrowser && entries.length) note(entries[entries.length - 1].isVisible);
+    };
+
+    // 瀏覽器自己判斷有沒有被蓋住、變淡，假畫面放在哪裡都算得到。Firefox 沒有 isVisible。
+    const observer = 'isVisible' in IntersectionObserverEntry.prototype ? new IntersectionObserver(noteReports, { trackVisibility: true, delay: 100 }) : null;
+
+    function check(scanNow) {
+      const now = Date.now();
+      // 網頁可以卡住不讓這裡執行，趁這段時間蓋住又收掉，所以重新算起
+      if (since !== null && now - lastBeat > STUCK_MS) since = now;
+      lastBeat = now;
+
+      // html 套了濾鏡時（整頁灰階、反白），瀏覽器一律回報看不見，只能自己找
+      const canAsk = !!observer && getComputedStyle(document.documentElement).filter === 'none';
+      if (canAsk !== byBrowser) {
+        byBrowser = canAsk;
+        since = null;
+        if (observer) observer.disconnect();
+        if (byBrowser) observer.observe(box);
+      }
+      if (byBrowser) {
+        noteReports(observer.takeRecords());
+      } else if (scanNow || now >= nextScan) {
+        note(!pageHasTopLayer() && !hiddenFromUser(box, null));
+        // 元素很多的網頁找一次要很久，間隔跟著拉長，不拖慢網頁
+        nextScan = Date.now() + (Date.now() - now) * 5;
+      }
+      if (since !== null && now - since >= ms) covered = false;
+    }
+
+    check(false);
+    const timer = setInterval(() => check(false), WATCH_MS);
+
+    return {
+      verdict() {
+        check(true);
+        if (since !== null && Date.now() - since >= ms) return 'seen';
+        return covered ? 'hidden' : 'early';
+      },
+      stop() {
+        clearInterval(timer);
+        if (observer) observer.disconnect();
+      },
+    };
+  }
+
   function el(tag, className, text) {
     const node = document.createElement(tag);
     if (className) node.className = className;
@@ -283,5 +376,5 @@
     return box;
   }
 
-  PK.contentUi = { PALETTES, el, hiddenFromUser, host, logoMark, refreshShadowStyle, root, setTheme, toast, ui };
+  PK.contentUi = { PALETTES, el, hiddenFromUser, host, logoMark, refreshShadowStyle, root, setTheme, toast, ui, watchSeen };
 })();

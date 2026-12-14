@@ -12,9 +12,9 @@
   // 同一個環境載入第二次時不要重複掛事件
   if (PK.contentLoaded) return;
   PK.contentLoaded = true;
-  const { browserLocale, chosenLocale, t, uiLocale, useLocale } = PK.i18n;
+  const { t, uiLocale, useLocale } = PK.i18n;
   const { baseDomain, rulePathMatches } = PK.domain;
-  const { el, hiddenFromUser, logoMark, refreshShadowStyle, setTheme, toast, ui } = PK.contentUi;
+  const { el, hiddenFromUser, logoMark, refreshShadowStyle, setTheme, toast, ui, watchSeen } = PK.contentUi;
   const { attrText, canFill, clearFilledPasswords, detectGroups, isPasswordField, isTextInput, isUsable, isVisible, notePassword, seenByUser, setValue, typeChanged, usableInputs } = PK.contentFields;
   const { CLICKABLE, clickableOf, elementText, findClickTarget, fireClick, selectorFor } = PK.clickTarget;
   const { AUTO_SUBMIT_WORDS, pressKind, submitCounts } = PK.loginPress;
@@ -131,54 +131,38 @@
     });
   }
 
-  // ---- 管理頁指定的介面語言 ----
+  // ---- 管理頁選的介面語言和色系 ----
 
-  // 指定了跟瀏覽器不一樣的語言時，跟背景程式拿那個語言的翻譯，再重取文字、換字型。
-  // 已經畫在網頁上的卡片不會重畫，下一次出現的就是新語言。
-  async function loadChosenLanguage() {
-    const locale = await chosenLocale();
-    if (!locale || locale === browserLocale()) {
-      useLocale(null);
-    } else {
-      const res = await send({ type: 'i18n.current' });
-      if (!res.ok) throw new Error(res.error);
-      useLocale(res.data.locale, res.data.messages);
-    }
-    TEXT = buildText();
-    refreshShadowStyle();
-  }
-
-  // 拿不到就先照瀏覽器的語言，畫面還是看得懂
-  const followChosenLanguage = () =>
-    loadChosenLanguage().catch((err) => console.warn(TAG, '讀不到指定的語言，先照瀏覽器的語言', err)); // i18n-ignore：給開發者看的
-
-  followChosenLanguage();
-
-  // ---- 管理頁選的色系 ----
-
-  // 選「跟著系統」時，系統切換深淺色，網頁上的畫面也跟著換。先照系統畫，讀到使用者選的再換。
+  // 選「跟著系統」時，系統切換深淺色，網頁上的畫面也跟著換。先照系統畫，問到使用者選的再換。
   let themeChoice = 'system';
   const applyTheme = () => setTheme(PK.theme.resolveTheme(themeChoice));
   applyTheme();
-  PK.theme
-    .chosenTheme()
-    .then((choice) => {
-      themeChoice = choice;
-      applyTheme();
-    })
-    .catch((err) => console.warn(TAG, '讀不到色系，先照系統的深淺色', err)); // i18n-ignore：給開發者看的
   PK.theme.onSystemChange(() => {
     if (themeChoice === 'system') applyTheme();
   });
 
-  chrome.storage.onChanged.addListener((changes, area) => {
-    if (area !== 'local') return;
-    if (changes.uiLanguage) followChosenLanguage();
-    if (changes.uiTheme) {
-      themeChoice = PK.theme.normalizeChoice(changes.uiTheme.newValue);
-      applyTheme();
-    }
-  });
+  let displayAsked = 0;
+
+  // 存在 storage.local，網頁裡讀不到（見 key-store.js），所以問背景程式。
+  // 已經畫在網頁上的卡片不會重寫文字，下一次出現的就是新語言。
+  async function loadDisplay() {
+    const asked = ++displayAsked;
+    const res = await send({ type: 'display.current' });
+    if (!res.ok) throw new Error(res.error);
+    // 連續換兩次時，先問的可能比較晚回（要載入翻譯檔），只用最後問的那一次
+    if (asked !== displayAsked) return;
+    useLocale(res.data.locale, res.data.messages);
+    TEXT = buildText();
+    refreshShadowStyle();
+    themeChoice = PK.theme.normalizeChoice(res.data.theme);
+    applyTheme();
+  }
+
+  // 拿不到就先照瀏覽器的語言和系統的深淺色，畫面還是看得懂
+  const followDisplay = () =>
+    loadDisplay().catch((err) => console.warn(TAG, '問不到指定的語言和色系，先照瀏覽器和系統', err)); // i18n-ignore：給開發者看的
+
+  followDisplay();
 
   // 外面每一層都跟自己同一個來源。來源不同時讀外層的 location 會丟例外。
   function sameOriginParents() {
@@ -263,12 +247,15 @@
 
   // 使用者在小管家的畫面上按了東西：真人按的、畫面出現夠久、而且當下看得見，才照做。
   // 看不見時收掉畫面、跳提示。box 是那塊畫面，onHidden 收掉它。
-  function userMeant(e, box, shownAt, onHidden) {
+  // 會填帳密的清單還要給 seen（watchSeen 的結果）：點下去之前也要一直看得見，不能剛剛還被蓋住。
+  function userMeant(e, box, shownAt, onHidden, seen = null) {
     if (!e.isTrusted) return false;
     if (Date.now() - shownAt < ARM_MS) return false;
     // 鍵盤按 Enter、空白鍵觸發的 click，detail 是 0，沒有滑鼠位置
     const point = e.type === 'click' && e.detail > 0 ? { x: e.clientX, y: e.clientY } : null;
-    if (!hiddenFromUser(box, point)) return true;
+    const verdict = seen ? seen.verdict() : 'seen';
+    if (verdict === 'early') return false;
+    if (verdict === 'seen' && !hiddenFromUser(box, point)) return true;
     onHidden();
     toast(TEXT.uiBlocked);
     return false;
@@ -446,6 +433,7 @@
     if (dropdownWatch) dropdownWatch.disconnect();
     dropdownWatch = null;
     if (dropdown) {
+      if (dropdown.seen) dropdown.seen.stop();
       dropdown.el.remove();
       dropdown = null;
     }
@@ -509,7 +497,7 @@
   // 用鍵盤選的：按 Enter 跟滑鼠點一樣，要先確認清單看得見
   function activateHighlighted(e) {
     if (!dropdown || dropdown.index < 0) return false;
-    if (!userMeant(e, dropdown.el, dropdown.shownAt, closeDropdown)) return true;
+    if (!userMeant(e, dropdown.el, dropdown.shownAt, closeDropdown, dropdown.seen)) return true;
     const pick = dropdown.picks[dropdown.index];
     closeDropdown();
     pick();
@@ -562,7 +550,7 @@
       item.addEventListener('mousedown', (e) => e.preventDefault());
       item.addEventListener('mouseenter', () => setHighlight(items.indexOf(item)));
       item.addEventListener('click', (e) => {
-        if (!dropdown || dropdown.el !== dd || !userMeant(e, dd, dropdown.shownAt, closeDropdown)) return;
+        if (!dropdown || dropdown.el !== dd || !userMeant(e, dd, dropdown.shownAt, closeDropdown, dropdown.seen)) return;
         closeDropdown();
         choice.onPick();
       });
@@ -571,7 +559,7 @@
       dd.appendChild(item);
     }
     placeDropdown(dd, anchor);
-    dropdown = { el: dd, anchor, items, picks, index: -1, shownAt: Date.now() };
+    dropdown = { el: dd, anchor, items, picks, index: -1, shownAt: Date.now(), seen: watchSeen(dd, ARM_MS) };
     watchDropdown();
   }
 
@@ -1518,7 +1506,26 @@
     if (res.ok && res.data.locked) forgetAfterLock();
   });
 
-  // popup 的「填入」、快捷鍵、popup 的「產生密碼 → 填入頁面」都送這個訊息
+  // 小視窗的「填入」「填入頁面」和快捷鍵。what：{ entry } 或 { generatedPassword }。
+  // noPassword 是沒填到密碼欄，背景程式會再問 iframe，見 pages.js
+  function fillFromBackground({ entry, generatedPassword }) {
+    const targets = detectGroups();
+    if (!targets.length) return { ok: false, error: TEXT.fillNoFields };
+    let did = false;
+    let noPassword = false;
+    if (generatedPassword) {
+      // 優先填設新密碼的表單，沒有就填第一個有密碼欄的
+      const withPass = targets.filter((g) => g.passList.length);
+      const group = withPass.find(isNewPasswordGroup) || withPass[0];
+      did = group ? fillGenerated(group, generatedPassword) : false;
+    } else if (entry) {
+      const { pass } = targets[0];
+      did = fillGroup(targets[0], entry, true);
+      noPassword = !pass || pass.value !== entry.password;
+    }
+    return { ok: did, error: did ? null : TEXT.fillFailed, noPassword };
+  }
+
   chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     // 解鎖後背景程式會廣播，這時才把帳密填進去
     if (msg && msg.type === 'unlocked') {
@@ -1534,6 +1541,11 @@
     // 加密的保護方式鎖上時背景程式會廣播。廣播沒指定 frame，每個 frame 都會收到，各清各的。
     if (msg && msg.type === 'locked') {
       forgetAfterLock();
+      sendResponse({ ok: true });
+      return false;
+    }
+    if (msg && msg.type === 'displayChanged') {
+      followDisplay();
       sendResponse({ ok: true });
       return false;
     }
@@ -1554,25 +1566,23 @@
       sendResponse({ ok: true });
       return false;
     }
-    if (!msg || msg.type !== 'fill') return false;
-    const targets = detectGroups();
-    // 小視窗、快捷鍵送來的是最上層網站的帳號。別的網站框進來的 iframe 不收，不然別人的網頁可以把登入框框進來騙帳密。
-    // 跟沒有欄位一樣晚一點才回，讓最上層有欄位的 frame 先回。
-    if (!targets.length || (msg.entry && !TRUSTED)) {
-      // 其他 frame 可能有登入欄位，晚一點再回，讓有欄位的那個 frame 先回
-      setTimeout(() => sendResponse({ ok: false, error: TEXT.fillNoFields }), 300);
+    // 最外層沒填到密碼時，背景程式拿一次性代號問每個 iframe，去領才拿得到帳密。沒有登入框的不回，讓有的那個回。
+    // 別的網站框進來的 iframe 不領，不然別人的網頁可以把登入框框進來騙帳密。
+    if (msg && msg.type === 'fillOffer') {
+      if (IS_TOP || !TRUSTED || !detectGroups().length) return false;
+      const before = lockCount;
+      send({ type: 'fill.claim', token: msg.token }).then((res) => {
+        // 領的中間鎖上了，跟 getEntries() 一樣不能用
+        const result = res.ok && before === lockCount ? fillFromBackground(res.data) : { ok: false, error: res.error || TEXT.fillFailed };
+        // 沒填到密碼的晚一點回，讓填得進去的 iframe 先回
+        if (result.ok && !result.noPassword) sendResponse(result);
+        else setTimeout(() => sendResponse(result), 300);
+      });
       return true;
     }
-    let did = false;
-    if (msg.generatedPassword) {
-      // 優先填設新密碼的表單，沒有就填第一個有密碼欄的
-      const withPass = targets.filter((g) => g.passList.length);
-      const group = withPass.find(isNewPasswordGroup) || withPass[0];
-      did = group ? fillGenerated(group, msg.generatedPassword) : false;
-    } else if (msg.entry) {
-      did = fillGroup(targets[0], msg.entry, true);
-    }
-    sendResponse({ ok: did, error: did ? null : TEXT.fillFailed });
+    // 背景程式只送給最外層
+    if (!msg || msg.type !== 'fill' || !IS_TOP) return false;
+    sendResponse(fillFromBackground(msg));
     return false;
   });
 

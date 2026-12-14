@@ -31,7 +31,53 @@ function memoryStorage() {
     async remove(keys) {
       for (const k of [].concat(keys)) delete data[k];
     },
+    // 網頁裡的 content.js 能不能用這個儲存區，記下背景程式要求了什麼
+    levels: [],
+    async setAccessLevel(options) {
+      this.levels.push(structuredClone(options));
+    },
   };
+}
+
+// 假的 IndexedDB，只做 key-store.js 用到的。data 是裡面存的東西，fail 設成 true 就打不開，模擬硬碟出錯。
+// durability 記下每次寫入要求的保證，strict 才是等寫進硬碟。
+// 用 queueMicrotask 而不是 setTimeout：下面的 settle() 才等得到。
+function memoryIndexedDB(key) {
+  const state = { data: new Map(key ? [['vault', key]] : []), fail: false, durability: [] };
+  let created = false;
+  const store = {
+    get: (k) => ({ result: state.data.get(k) }),
+    put: (v, k) => (state.data.set(k, v), { result: k }),
+    delete: (k) => (state.data.delete(k), { result: undefined }),
+  };
+  const db = {
+    createObjectStore() {},
+    close() {},
+    transaction(name, mode, options) {
+      if (mode === 'readwrite') state.durability.push(options && options.durability);
+      const tx = { objectStore: () => store };
+      queueMicrotask(() => tx.oncomplete());
+      return tx;
+    },
+  };
+  const api = {
+    open() {
+      const req = {};
+      queueMicrotask(() => {
+        if (state.fail) {
+          req.error = new Error('unit test: indexedDB is broken');
+          req.onerror();
+          return;
+        }
+        req.result = db;
+        if (!created) req.onupgradeneeded();
+        created = true;
+        req.onsuccess();
+      });
+      return req;
+    },
+  };
+  return { state, api };
 }
 
 function events() {
@@ -87,8 +133,18 @@ function fakeChrome(origin) {
 }
 
 // origin 是擴充功能自己的網址開頭，要模擬 Firefox 就給 moz-extension://<UUID>
-function loadBackground({ origin = EXT_ORIGIN } = {}) {
+// canRestrict 是 false 時模擬 Firefox：storage.local 沒有 setAccessLevel
+// alwaysPrivate 模擬 Firefox 設成永遠使用私密瀏覽：背景程式也在私密環境，IndexedDB 打不開
+// local 是載入前 storage.local 就有的東西，key 是 IndexedDB 裡已經有的金鑰，模擬背景程式重新啟動
+function loadBackground({ origin = EXT_ORIGIN, local = {}, key, canRestrict = true, alwaysPrivate = false } = {}) {
   const chrome = fakeChrome(origin);
+  Object.assign(chrome.storage.local.data, structuredClone(local));
+  if (!canRestrict) delete chrome.storage.local.setAccessLevel;
+  const idb = memoryIndexedDB(key);
+  if (alwaysPrivate) {
+    chrome.extension = { inIncognitoContext: true };
+    idb.state.fail = true;
+  }
   const sandbox = {
     chrome,
     console,
@@ -105,6 +161,7 @@ function loadBackground({ origin = EXT_ORIGIN } = {}) {
     clearInterval,
     queueMicrotask,
     AbortController,
+    indexedDB: idb.api,
     location: { href: origin + '/src/background/background.js' },
     // 測試不該連網，有人叫到就讓它失敗
     fetch: async (url) => {
@@ -129,6 +186,7 @@ function loadBackground({ origin = EXT_ORIGIN } = {}) {
   }
   return {
     chrome,
+    idb: idb.state,
     send,
     // 背景程式啟動時會在背後改設定（例如 migrateLock），測試要直接改 storage 前先等它跑完。
     // 假的 storage 不會真的等，排一個 setTimeout 就能讓前面所有的 Promise 跑完。

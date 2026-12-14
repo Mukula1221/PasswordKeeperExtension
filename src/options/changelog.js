@@ -9,6 +9,47 @@
   const PK = (globalThis.PK ??= {});
   PK.changelog = [
     {
+      version: '1.22.4',
+      date: '2026-12-14',
+      items: {
+        zh_TW: [
+          '加強安全：保護方式是「關閉」時，解開密碼用的金鑰改放到網頁碰不到的地方。以前網頁的執行程序如果被攻破，有機會讀到全部密碼。更新後會自動搬好，存著的密碼都在，不用做任何事。',
+          '加強安全：網頁用透明或假的畫面蓋住帳號清單，騙你點下去時，擋得住更多手法。清單要一直看得見半秒，點了才會填。',
+          '加強安全：用小視窗或快捷鍵填入時，帳號密碼只交給目前網站的網頁，框在裡面的別的網站（例如廣告）收不到。',
+          '多用一個權限「保留資料」（unlimitedStorage）：硬碟快滿時，不讓瀏覽器自動清掉解開密碼用的金鑰。瀏覽器不會另外跳出權限警告。',
+        ],
+        en: [
+          "Stronger security: when the protection method is \"Off\", the key that unlocks your passwords is now kept where web pages can't reach it. Before, a web page whose browser process was compromised could have read all your passwords. The update moves the key by itself. Your saved passwords stay, and you don't need to do anything.",
+          'Stronger security: more tricks are blocked when a page covers the account list with something transparent or fake to get you to click it. The list has to stay visible for half a second before a click fills anything in.',
+          'Stronger security: when you fill in from the popup or with the shortcut, your username and password only go to pages of the current site. Other sites shown inside the page, such as ads, no longer receive them.',
+          'One more permission, "Keep data" (unlimitedStorage): it stops the browser from clearing the key that unlocks your passwords when the disk is almost full. The browser shows no extra permission warning.',
+        ],
+        ja: [
+          'セキュリティ強化：保護方法が「オフ」のとき、パスワードを復号する鍵を、Web ページから届かない場所に置くようにしました。以前は、Web ページのプロセスが乗っ取られると、すべてのパスワードを読まれるおそれがありました。更新すると自動で移動します。保存したパスワードはそのまま残り、操作は必要ありません。',
+          'セキュリティ強化：ページが透明な画面や偽の画面でアカウント一覧を覆い、クリックさせようとする手口を、より多く防げるようになりました。一覧が 0.5 秒間ずっと見えていないと、クリックしても入力しません。',
+          'セキュリティ強化：ポップアップやショートカットで入力するとき、ユーザー名とパスワードは今のサイトのページにだけ渡します。ページに埋め込まれた別のサイト（広告など）には渡りません。',
+          '権限「データの保持」（unlimitedStorage）を追加しました。ディスクの空きが少なくなっても、パスワードを復号する鍵をブラウザーに自動で消されないようにします。ブラウザーの権限の警告は表示されません。',
+        ],
+      },
+      notes: {
+        zh_TW: [
+          '更新後不要換回舊版。舊版讀不到搬過的金鑰，會說密碼資料解不開。遇到時不要清掉資料，再更新到新版就恢復。',
+          '網頁自己開著對話框或彈出視窗時，從帳號清單選帳號可能不會填，會提示改從工具列操作。用小視窗的「填入」或快捷鍵照樣填得進去。',
+          '小視窗「產生密碼」的「填入頁面」，不再填進別的網站框進來的登入框。在那裡點密碼欄、選「產生強密碼」照樣能用。',
+        ],
+        en: [
+          "Don't go back to an older version after updating. Older versions can't read the moved key and will say your password data can't be decrypted. If that happens, don't clear your data. Update again and everything is back.",
+          'While a page has its own dialog or pop-up open, picking an account from the list may not fill anything in, and you\'ll be asked to use the toolbar button instead. "Fill" in the popup and the shortcut still work.',
+          '"Fill on page" under "Generate password" in the popup no longer fills sign-in forms that belong to another site shown inside the page. Clicking the password field there and choosing "Generate a strong password" still works.',
+        ],
+        ja: [
+          '更新後は古いバージョンに戻さないでください。古いバージョンは移動した鍵を読めず、パスワードのデータを復号できないと表示します。その場合もデータは消去せず、もう一度新しいバージョンに更新すれば元に戻ります。',
+          'ページが自分のダイアログやポップアップを開いている間は、アカウント一覧から選んでも入力されず、ツールバーから操作するよう表示されることがあります。拡張機能のポップアップの「入力」とショートカットは使えます。',
+          'ポップアップの「パスワードを生成」にある「ページに入力」は、ページに埋め込まれた別のサイトのログイン欄には入力しなくなりました。そこでパスワード欄をクリックして「強力なパスワードを生成」を選ぶ方法は使えます。',
+        ],
+      },
+    },
+    {
       version: '1.22.3',
       date: '2026-12-04',
       items: {

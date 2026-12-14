@@ -3,14 +3,16 @@
 (() => {
   const PK = (globalThis.PK ??= {});
   const { browserLocale, chosenLocale, i18nLocales, t } = PK.i18n;
-  const { baseDomain, insecureFill, originFromUrl, rulePathMatches } = PK.domain;
+  const { baseDomain, hostFromUrl, insecureFill, originFromUrl, rulePathMatches } = PK.domain;
 
   // 每種訊息誰可以叫、鎖住時能不能叫。沒列在這裡的訊息一律拒絕，新增訊息時要加一行，test/unit 會檢查。
   // from：'any' 是網頁裡的 content.js 也能叫，'extension' 只收小視窗、管理頁、解鎖視窗。
   // 網頁的執行程序被攻破時，攻擊者可以冒充 content.js 送任何訊息，所以 content.js 用不到的一律設 'extension'。
   // whenLocked：true 是鎖住時也能叫，沒寫就要先解鎖。
   const MESSAGE_RULES = {
-    'i18n.current': { from: 'any', whenLocked: true },
+    'display.current': { from: 'any', whenLocked: true },
+    // 使用者按「填入」或快捷鍵之後兩秒內，同一個分頁、同一個網站的 iframe 才領得到，見 pages.js
+    'fill.claim': { from: 'any' },
     // 這幾個鎖住時回傳空的結果和 locked，content.js 看到才知道要提示已鎖定
     'entries.forHost': { from: 'any', whenLocked: true },
     'clickRules.forHost': { from: 'any', whenLocked: true },
@@ -70,6 +72,7 @@
     'autoBackup.set': { from: 'extension' },
     'autoBackup.runNow': { from: 'extension' },
     'settings.set': { from: 'extension' },
+    'fill.page': { from: 'extension' },
     'neverSave.remove': { from: 'extension' },
     'autoSubmit.set': { from: 'extension' },
     'autoFill.setSite': { from: 'extension' },
@@ -123,6 +126,34 @@
         return { entries: entries.map(PK.pageEntry.toPageEntry), autoFillEntry: autoFillEntry && PK.pageEntry.toPageEntry(autoFillEntry), ...flags, locked: false };
       }
       return { entries, autoFillEntry, ...flags, locked: false };
+    },
+
+    // 小視窗的「填入」和「填入頁面」。小視窗只給帳號的 id，帳密由背景程式讀。
+    async 'fill.page'({ tabId, id, generatedPassword }) {
+      const tab = await chrome.tabs.get(tabId);
+      let what = { generatedPassword };
+      if (id) {
+        // 照分頁現在的網址找，小視窗開著時分頁換到別的網站就找不到
+        const entry = PK.entries.rankEntries(await PK.vault.loadEntries(), hostFromUrl(tab.url || '')).find((e) => e.id === id);
+        if (!entry) throw PK.callers.siteNotAllowed();
+        what = { entry: PK.pageEntry.toPageEntry(entry) };
+      }
+      // 讀帳號的中間可能鎖上了，見 shortcut.js
+      if (await PK.lock.isLocked()) throw PK.lock.lockedError();
+      let result;
+      try {
+        result = await PK.pages.fillPage(tab, what);
+      } catch (err) {
+        // 擴充功能裝好之前就開著的分頁沒有 content.js，會走到這裡
+        console.warn('[密碼小管家] 填入時網頁沒有回應', err); // i18n-ignore：給開發者看的
+        throw new Error(t('pop_page_not_ready'));
+      }
+      if (!result.ok) throw new Error(result.error);
+      return true;
+    },
+
+    async 'fill.claim'({ token }, sender) {
+      return PK.pages.claimFill(token, sender);
     },
 
     // 只開關這一個網站的自動填入。關掉時一起取消這個網站的自動按登入，不然之後打開自動填入，自動按登入會跟著悄悄恢復。
@@ -591,11 +622,12 @@
       return { theme };
     },
 
-    // 網頁裡的 content.js 拿指定語言的翻譯。沒指定時 messages 是 null，照瀏覽器的語言。
-    // 直接讀 storage，不用背景程式自己記的：content.js 收到語言變更通知時，背景程式可能還沒收到
-    async 'i18n.current'() {
+    // 網頁裡的 content.js 拿管理頁選的語言和色系。沒指定語言時 messages 是 null，照瀏覽器的語言。
+    // 直接讀 storage，不用背景程式自己記的：剛換語言時，背景程式可能還在載入翻譯
+    async 'display.current'() {
       const locale = await chosenLocale();
-      return { locale, messages: locale && locale !== browserLocale() ? await PK.locale.localeMessages(locale) : null };
+      const { uiTheme } = await chrome.storage.local.get('uiTheme');
+      return { locale, messages: locale && locale !== browserLocale() ? await PK.locale.localeMessages(locale) : null, theme: uiTheme };
     },
 
     async 'clipboard.copied'({ text }) {
