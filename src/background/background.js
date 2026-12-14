@@ -14,6 +14,7 @@ importScripts('key-store.js');
 importScripts('vault.js');
 importScripts('entries.js');
 importScripts('clipboard.js');
+importScripts('pages.js');
 importScripts('lock.js');
 importScripts('callers.js');
 importScripts('webauthn.js');

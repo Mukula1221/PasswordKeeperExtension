@@ -3988,6 +3988,22 @@ test('安全：網頁在清單後面加一層蓋上去，清單會移回最上�
   await closePage(page);
 });
 
+test('安全：網頁裡的程式讀不到也改不了擴充功能的儲存區', async () => {
+  await seedEntry('right');
+  const page = await open(T + 'harness.html', 1200);
+  const inContentScript = async (expression) => {
+    const r = await page.send('Runtime.evaluate', { expression, contextId: [...page.extContexts][0], awaitPromise: true, returnByValue: true });
+    return r.exceptionDetails ? '例外 ' + r.exceptionDetails.text : r.result.value;
+  };
+  check((await inContentScript('!!(globalThis.PK && PK.contentLoaded)')) === true, '要在 content.js 的環境裡執行');
+  const read = await inContentScript(`chrome.storage.local.get(null).then((all) => '讀到 ' + Object.keys(all), () => '被拒')`);
+  const write = await inContentScript(`chrome.storage.local.set({ spike: 1 }).then(() => '寫進去了', () => '被拒')`);
+  check(read === '被拒' && write === '被拒', '讀寫都要被拒：' + read + '、' + write);
+  check((await inContentScript(`indexedDB.databases().then((list) => list.length)`)) === 0, '看不到擴充功能的 IndexedDB');
+  check((await fieldValues(page)).p === 'right', '自動填入照常');
+  await closePage(page);
+});
+
 test('安全：清單剛出現就被點，不會填', async () => {
   await seedEntry('right');
   await noAutoFill();

@@ -10,7 +10,7 @@
   // 網頁的執行程序被攻破時，攻擊者可以冒充 content.js 送任何訊息，所以 content.js 用不到的一律設 'extension'。
   // whenLocked：true 是鎖住時也能叫，沒寫就要先解鎖。
   const MESSAGE_RULES = {
-    'i18n.current': { from: 'any', whenLocked: true },
+    'display.current': { from: 'any', whenLocked: true },
     // 這幾個鎖住時回傳空的結果和 locked，content.js 看到才知道要提示已鎖定
     'entries.forHost': { from: 'any', whenLocked: true },
     'clickRules.forHost': { from: 'any', whenLocked: true },
@@ -591,11 +591,12 @@
       return { theme };
     },
 
-    // 網頁裡的 content.js 拿指定語言的翻譯。沒指定時 messages 是 null，照瀏覽器的語言。
-    // 直接讀 storage，不用背景程式自己記的：content.js 收到語言變更通知時，背景程式可能還沒收到
-    async 'i18n.current'() {
+    // 網頁裡的 content.js 拿管理頁選的語言和色系。沒指定語言時 messages 是 null，照瀏覽器的語言。
+    // 直接讀 storage，不用背景程式自己記的：剛換語言時，背景程式可能還在載入翻譯
+    async 'display.current'() {
       const locale = await chosenLocale();
-      return { locale, messages: locale && locale !== browserLocale() ? await PK.locale.localeMessages(locale) : null };
+      const { uiTheme } = await chrome.storage.local.get('uiTheme');
+      return { locale, messages: locale && locale !== browserLocale() ? await PK.locale.localeMessages(locale) : null, theme: uiTheme };
     },
 
     async 'clipboard.copied'({ text }) {

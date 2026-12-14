@@ -162,6 +162,15 @@ test('網頁：存的帳號會自動填入', async () => {
   }
 });
 
+test('沒加密的金鑰：不在網頁讀得到的 storage.local，Firefox 也答應留著', async () => {
+  const exposed = await options.eval(`chrome.storage.local.get(null).then((all) => Object.keys(all))`);
+  check(exposed.includes('vault') && !exposed.includes('keyB64'), 'Firefox 的網頁讀得到 storage.local，裡面只能有加密過的資料：' + exposed);
+  const key = await options.eval(`chrome.runtime.getBackgroundPage().then((bg) => bg.PK.keyStore.loadKey()).then((k) => typeof k)`);
+  check(key === 'string', '金鑰要在 IndexedDB：' + key);
+  const kept = await options.eval(`chrome.runtime.getBackgroundPage().then((bg) => bg.navigator.storage.persisted())`);
+  check(kept === true, '硬碟快滿時不能被清掉：' + kept);
+});
+
 test('網頁：登入後背景程式收到要問要不要儲存的帳密', async () => {
   const page = await openTab(fx.bidi, T + 'harness.html', 1500);
   try {

@@ -2819,6 +2819,12 @@
   "bg_vault_unreadable": {
     "message": "密碼資料解袂開，儲存空間可能歹去矣。會當去管理頁共資料全部清掉重來。"
   },
+  "bg_key_store_failed": {
+    "message": "瀏覽器的儲存空間拍袂開，這馬讀袂著密碼。共瀏覽器關掉閣拍開試看覓，莫共資料清掉。"
+  },
+  "bg_key_private": {
+    "message": "Firefox 設做永遠用私密瀏覽的時，讀袂著進前存的密碼。共 Firefox 的這个設定關掉就會恢復，莫共資料清掉。"
+  },
   "bg_url_scheme_unsupported": {
     "message": "干焦會當存 http 抑是 https 開頭的網站"
   },

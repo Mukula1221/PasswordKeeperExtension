@@ -99,14 +99,7 @@
     });
     // 解鎖時開著的分頁要重新自動填。加密鎖上時要請分頁清掉頁面裡暫存的帳密。
     const message = locked ? (encrypted ? { type: 'locked' } : null) : { type: 'unlocked' };
-    if (!message) return;
-    const tabs = await chrome.tabs.query({});
-    for (const t of tabs) {
-      if (t.id == null) continue;
-      chrome.tabs.sendMessage(t.id, message).catch(() => {
-        // 沒有 content.js 的分頁（瀏覽器自己的頁面）會失敗，不用理
-      });
-    }
+    if (message) await PK.pages.notifyPages(message);
   }
 
   // needsKey：加密的保護方式、金鑰不在記憶體。自訂密碼加密這時只能打自訂密碼，系統驗證加密要拿 PRF 秘密值。

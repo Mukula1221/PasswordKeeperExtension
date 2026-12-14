@@ -40,12 +40,12 @@
       if (keyB64) await chrome.storage.local.remove('keyB64');
       return;
     }
-    if (!keyB64) return;
+    if (!keyB64 || !PK.keyStore.separate) return;
     if (!(await opensVault(await PK.keyStore.loadKey(), vault))) {
       // 兩把都解不開就都留著，loadVault 會說密碼資料解不開
       if (!(await opensVault(keyB64, vault))) return;
       await PK.keyStore.saveKey(keyB64);
-      if (!(await opensVault(await PK.keyStore.loadKey(), vault))) throw new Error(t('bg_vault_unreadable'));
+      if (!(await opensVault(await PK.keyStore.loadKey(), vault))) throw new Error(t('bg_key_store_failed'));
     }
     await chrome.storage.local.remove('keyB64');
   }
@@ -61,6 +61,19 @@
     return moving;
   }
 
+  // 沒加密時的金鑰，沒存過是 undefined
+  async function plainKey() {
+    try {
+      await oldKeyMoved();
+    } catch (err) {
+      // 搬不過去時舊金鑰還在原本的地方，照 1.22.3 的方式用，密碼才讀得到。下次啟動再搬。
+      const { keyB64, vault } = await chrome.storage.local.get(['keyB64', 'vault']);
+      if (await opensVault(keyB64, vault)) return keyB64;
+      throw err;
+    }
+    return PK.keyStore.loadKey();
+  }
+
   async function getKey() {
     const { vaultKeyLock } = await chrome.storage.local.get('vaultKeyLock');
     if (vaultKeyLock) {
@@ -70,12 +83,11 @@
     }
     if (!keyPromise) {
       keyPromise = (async () => {
-        await oldKeyMoved();
-        const keyB64 = await PK.keyStore.loadKey();
+        const keyB64 = await plainKey();
         if (keyB64) return importKey(b64ToBytes(keyB64));
         // 有密碼資料卻沒有金鑰，產生新的也解不開
         const { vault } = await chrome.storage.local.get('vault');
-        if (vault) throw new Error(t('bg_vault_unreadable'));
+        if (vault) throw new Error(PK.keyStore.separate ? t('bg_vault_unreadable') : t('bg_key_private'));
         const raw = crypto.getRandomValues(new Uint8Array(32));
         await PK.keyStore.saveKey(bytesToB64(raw));
         return importKey(raw);

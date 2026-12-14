@@ -12,7 +12,7 @@
   // 同一個環境載入第二次時不要重複掛事件
   if (PK.contentLoaded) return;
   PK.contentLoaded = true;
-  const { browserLocale, chosenLocale, t, uiLocale, useLocale } = PK.i18n;
+  const { t, uiLocale, useLocale } = PK.i18n;
   const { baseDomain, rulePathMatches } = PK.domain;
   const { el, hiddenFromUser, logoMark, refreshShadowStyle, setTheme, toast, ui } = PK.contentUi;
   const { attrText, canFill, clearFilledPasswords, detectGroups, isPasswordField, isTextInput, isUsable, isVisible, notePassword, seenByUser, setValue, typeChanged, usableInputs } = PK.contentFields;
@@ -131,54 +131,38 @@
     });
   }
 
-  // ---- 管理頁指定的介面語言 ----
+  // ---- 管理頁選的介面語言和色系 ----
 
-  // 指定了跟瀏覽器不一樣的語言時，跟背景程式拿那個語言的翻譯，再重取文字、換字型。
-  // 已經畫在網頁上的卡片不會重畫，下一次出現的就是新語言。
-  async function loadChosenLanguage() {
-    const locale = await chosenLocale();
-    if (!locale || locale === browserLocale()) {
-      useLocale(null);
-    } else {
-      const res = await send({ type: 'i18n.current' });
-      if (!res.ok) throw new Error(res.error);
-      useLocale(res.data.locale, res.data.messages);
-    }
-    TEXT = buildText();
-    refreshShadowStyle();
-  }
-
-  // 拿不到就先照瀏覽器的語言，畫面還是看得懂
-  const followChosenLanguage = () =>
-    loadChosenLanguage().catch((err) => console.warn(TAG, '讀不到指定的語言，先照瀏覽器的語言', err)); // i18n-ignore：給開發者看的
-
-  followChosenLanguage();
-
-  // ---- 管理頁選的色系 ----
-
-  // 選「跟著系統」時，系統切換深淺色，網頁上的畫面也跟著換。先照系統畫，讀到使用者選的再換。
+  // 選「跟著系統」時，系統切換深淺色，網頁上的畫面也跟著換。先照系統畫，問到使用者選的再換。
   let themeChoice = 'system';
   const applyTheme = () => setTheme(PK.theme.resolveTheme(themeChoice));
   applyTheme();
-  PK.theme
-    .chosenTheme()
-    .then((choice) => {
-      themeChoice = choice;
-      applyTheme();
-    })
-    .catch((err) => console.warn(TAG, '讀不到色系，先照系統的深淺色', err)); // i18n-ignore：給開發者看的
   PK.theme.onSystemChange(() => {
     if (themeChoice === 'system') applyTheme();
   });
 
-  chrome.storage.onChanged.addListener((changes, area) => {
-    if (area !== 'local') return;
-    if (changes.uiLanguage) followChosenLanguage();
-    if (changes.uiTheme) {
-      themeChoice = PK.theme.normalizeChoice(changes.uiTheme.newValue);
-      applyTheme();
-    }
-  });
+  let displayAsked = 0;
+
+  // 存在 storage.local，網頁裡讀不到（見 key-store.js），所以問背景程式。
+  // 已經畫在網頁上的卡片不會重寫文字，下一次出現的就是新語言。
+  async function loadDisplay() {
+    const asked = ++displayAsked;
+    const res = await send({ type: 'display.current' });
+    if (!res.ok) throw new Error(res.error);
+    // 連續換兩次時，先問的可能比較晚回（要載入翻譯檔），只用最後問的那一次
+    if (asked !== displayAsked) return;
+    useLocale(res.data.locale, res.data.messages);
+    TEXT = buildText();
+    refreshShadowStyle();
+    themeChoice = PK.theme.normalizeChoice(res.data.theme);
+    applyTheme();
+  }
+
+  // 拿不到就先照瀏覽器的語言和系統的深淺色，畫面還是看得懂
+  const followDisplay = () =>
+    loadDisplay().catch((err) => console.warn(TAG, '問不到指定的語言和色系，先照瀏覽器和系統', err)); // i18n-ignore：給開發者看的
+
+  followDisplay();
 
   // 外面每一層都跟自己同一個來源。來源不同時讀外層的 location 會丟例外。
   function sameOriginParents() {
@@ -1534,6 +1518,11 @@
     // 加密的保護方式鎖上時背景程式會廣播。廣播沒指定 frame，每個 frame 都會收到，各清各的。
     if (msg && msg.type === 'locked') {
       forgetAfterLock();
+      sendResponse({ ok: true });
+      return false;
+    }
+    if (msg && msg.type === 'displayChanged') {
+      followDisplay();
       sendResponse({ ok: true });
       return false;
     }

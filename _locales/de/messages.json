@@ -2819,6 +2819,12 @@
   "bg_vault_unreadable": {
     "message": "Ihre Passwortdaten lassen sich nicht entschlüsseln. Der Speicher ist eventuell beschädigt. Sie können auf der Verwaltungsseite alle Daten löschen und neu beginnen."
   },
+  "bg_key_store_failed": {
+    "message": "Der Speicher des Browsers lässt sich nicht öffnen, daher sind Ihre Passwörter gerade nicht lesbar. Schließen und öffnen Sie den Browser und versuchen Sie es erneut. Löschen Sie Ihre Daten nicht."
+  },
+  "bg_key_private": {
+    "message": "Solange Firefox immer den privaten Modus verwendet, sind früher gespeicherte Passwörter nicht lesbar. Schalten Sie diese Einstellung in Firefox aus, dann sind sie wieder da. Löschen Sie Ihre Daten nicht."
+  },
   "bg_url_scheme_unsupported": {
     "message": "Nur Websites, die mit http oder https beginnen, können gespeichert werden"
   },

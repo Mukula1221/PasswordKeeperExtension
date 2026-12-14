@@ -2,7 +2,7 @@
 // 介面的色系：白色、深色、青綠。管理頁左側欄的「色系」選單可以選，存在 storage 的 uiTheme。
 // 沒選就跟著系統：系統是淺色模式用青綠，深色模式用深色。
 // 小視窗、管理頁、解鎖視窗在 <head> 載入這個檔，畫面還沒畫就把 <html data-theme> 設好。
-// 網頁裡的 content.js 也載入這個檔，只用 resolveTheme() 和 chosenTheme()，網頁上畫面的顏色見 ui.js。
+// 網頁裡的 content.js 也載入這個檔，但讀不到 storage，選了哪一套要問背景程式（display.current）。網頁上畫面的顏色見 ui.js。
 (() => {
   const PK = (globalThis.PK ??= {});
   if (PK.theme) return;

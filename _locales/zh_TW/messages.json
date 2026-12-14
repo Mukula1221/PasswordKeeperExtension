@@ -2819,6 +2819,12 @@
   "bg_vault_unreadable": {
     "message": "密碼資料解不開，儲存空間可能壞掉了。可以到管理頁把資料全部清掉重來。"
   },
+  "bg_key_store_failed": {
+    "message": "瀏覽器的儲存空間打不開，現在讀不到密碼。關掉瀏覽器再打開試試，不要把資料清掉。"
+  },
+  "bg_key_private": {
+    "message": "Firefox 設成永遠使用私密瀏覽時，讀不到之前存的密碼。把 Firefox 的這個設定關掉就恢復，不要把資料清掉。"
+  },
   "bg_url_scheme_unsupported": {
     "message": "只能存 http 或 https 開頭的網站"
   },
