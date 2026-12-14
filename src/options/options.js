@@ -2901,6 +2901,7 @@
   const PERMISSIONS = [
     { codes: ['http://*/*', 'https://*/*'], host: true, name: () => t('opt_perm_hosts'), why: () => t('opt_perm_hosts_why') },
     { codes: ['storage'], name: () => t('opt_perm_storage'), why: () => t('opt_perm_storage_why') },
+    { codes: ['unlimitedStorage'], name: () => t('opt_perm_unlimited'), why: () => t('opt_perm_unlimited_why') },
     { codes: ['activeTab'], name: () => t('opt_perm_active_tab'), why: () => t('opt_perm_active_tab_why') },
     { codes: ['downloads'], name: () => t('opt_perm_downloads'), why: () => t('opt_perm_downloads_why') },
     { codes: ['alarms'], name: () => t('opt_perm_alarms'), why: () => t('opt_perm_alarms_why') },

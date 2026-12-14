@@ -124,6 +124,7 @@ Your passwords exist only in this browser. If you remove the extension, or clear
 | --- | --- |
 | All sites (`http://*/*`, `https://*/*`) | Sign-in forms can be on any site, so the extension needs to find sign-in fields, offer to save, autofill and auto-click on web pages. |
 | `storage` | Keeps your accounts, passwords, settings and backup history in this computer's browser. |
+| `unlimitedStorage` | Stops the browser from clearing the key that unlocks your passwords when the disk is almost full. |
 | `activeTab` | Tells the extension which site the current tab is on when you click the toolbar icon or press the shortcut. |
 | `downloads` | Saves exports and auto backups to your computer, and can also delete a backup file when you delete its history entry. |
 | `alarms` | Wakes the extension at the set time for auto backup and for the GitHub version's daily update check. |

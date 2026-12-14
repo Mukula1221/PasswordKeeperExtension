@@ -10,6 +10,7 @@ importScripts('../shared/page-entry.js');
 importScripts('crypto.js');
 importScripts('locale.js');
 importScripts('settings.js');
+importScripts('key-store.js');
 importScripts('vault.js');
 importScripts('entries.js');
 importScripts('clipboard.js');

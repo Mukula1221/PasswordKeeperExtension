@@ -231,7 +231,7 @@
     // 新鑰匙跟金鑰一起寫：寫一半失敗的話，系統驗證加密會變成鑰匙和加密過的金鑰對不上，再也解不開
     const items = newCredential ? { webauthn: newCredential } : {};
     if (isEncryptedMode(mode)) {
-      // 從沒加密改成加密時換一把新金鑰：舊的 keyB64 可能還留在瀏覽器的資料檔裡，不能讓它解得開之後的 vault
+      // 從沒加密改成加密時換一把新金鑰：舊的可能還留在瀏覽器的資料檔裡，不能讓它解得開之後的 vault
       const newKeyB64 = isEncryptedMode(current) ? keyB64 : bytesToB64(crypto.getRandomValues(new Uint8Array(32)));
       const vaultKeyLock = { mode };
       if (mode === 'password') {
@@ -241,9 +241,9 @@
         vaultKeyLock.hello = { credentialId: webauthn.id, prfSalt: setup.prfSalt, iv: wrapped.iv, data: wrapped.data };
       }
       // 自訂密碼加密只用自訂密碼，從系統驗證加密或只鎖畫面改過來時，原本的系統驗證鑰匙一起刪掉
-      await PK.vault.replaceVaultKey(newKeyB64, { ...items, vaultKeyLock }, mode === 'password' ? ['keyB64', 'webauthn'] : ['keyB64']);
+      await PK.vault.replaceVaultKey(newKeyB64, { ...items, vaultKeyLock }, mode === 'password' ? ['webauthn'] : []);
     } else {
-      await PK.vault.replaceVaultKey(keyB64, { ...items, keyB64 }, mode === 'off' ? ['vaultKeyLock', 'webauthn'] : ['vaultKeyLock']);
+      await PK.vault.replaceVaultKey(keyB64, items, mode === 'off' ? ['vaultKeyLock', 'webauthn'] : ['vaultKeyLock']);
       await chrome.storage.session.remove('vaultKey');
     }
 

@@ -2388,6 +2388,12 @@
   "opt_perm_storage_why": {
     "message": "アカウント、パスワード、設定、バックアップ記録をこのブラウザーに保存"
   },
+  "opt_perm_unlimited": {
+    "message": "データの保持"
+  },
+  "opt_perm_unlimited_why": {
+    "message": "ディスクの空きが少なくなっても、パスワードを復号する鍵をブラウザーに自動で消されないようにする"
+  },
   "opt_perm_active_tab": {
     "message": "現在のタブ"
   },

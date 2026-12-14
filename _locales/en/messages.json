@@ -2388,6 +2388,12 @@
   "opt_perm_storage_why": {
     "message": "Keeps accounts, passwords, settings, and the backup log in this browser"
   },
+  "opt_perm_unlimited": {
+    "message": "Keep data"
+  },
+  "opt_perm_unlimited_why": {
+    "message": "Stops the browser from clearing the key that unlocks your passwords when the disk is almost full"
+  },
   "opt_perm_active_tab": {
     "message": "Current tab"
   },

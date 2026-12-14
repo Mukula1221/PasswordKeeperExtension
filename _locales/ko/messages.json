@@ -2388,6 +2388,12 @@
   "opt_perm_storage_why": {
     "message": "계정, 비밀번호, 설정, 백업 기록을 이 브라우저에 저장"
   },
+  "opt_perm_unlimited": {
+    "message": "데이터 유지"
+  },
+  "opt_perm_unlimited_why": {
+    "message": "디스크가 거의 찼을 때 브라우저가 비밀번호를 푸는 키를 자동으로 지우지 않게 함"
+  },
   "opt_perm_active_tab": {
     "message": "현재 탭"
   },

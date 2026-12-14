@@ -97,7 +97,7 @@ const resetData = async () => {
     await clearAllPending();
     await chrome.storage.local.remove(['vault', 'settings', 'webauthn', 'uiLanguage', 'uiTheme', 'updateInfo', 'autoBackupKey', 'vaultKeyLock', 'autoBackupReady']);
     await chrome.storage.session.clear();
-    // 加密的案例會刪掉 keyB64，背景程式記著的舊金鑰也要丟掉
+    // 加密的案例會刪掉沒加密的金鑰，背景程式記著的舊金鑰也要丟掉
     forgetCachedKey();
     return unfinished;
   })()`);
@@ -2881,7 +2881,8 @@ test('自訂密碼加密：硬碟上沒有能解開帳密的金鑰，瀏覽器�
   check((await setMode({ mode: 'password', setup: { password: 'short-pass' } })) === (await msgOf('bg_master_password_too_short', 12)), '自訂密碼太短要擋');
   const fromWeb = await w.eval(`handlers['lock.setMode']({ mode: 'password', setup: { password: '${MASTER}' } }, { url: 'https://example.test/' }).then(() => 'ok', (e) => e.message)`);
   check(fromWeb === (await msgOf('bg_extension_page_only')), '網頁裡的程式不能換保護方式：' + fromWeb);
-  const oldKey = await w.eval(`chrome.storage.local.get('keyB64').then((x) => x.keyB64)`);
+  const oldKey = await w.eval('loadKey()');
+  check(oldKey, '沒加密時金鑰要在 IndexedDB');
   check((await setMode({ mode: 'password', setup: { password: MASTER } })) === 'ok', '設自訂密碼要成功');
   const disk = await w.eval(`(async () => {
     const all = await chrome.storage.local.get(null);
@@ -2891,9 +2892,9 @@ test('自訂密碼加密：硬碟上沒有能解開帳密的金鑰，瀏覽器�
     } catch {
       oldKeyOpens = false;
     }
-    return { hasKey: 'keyB64' in all, mode: all.vaultKeyLock && all.vaultKeyLock.mode, text: JSON.stringify(all), oldKeyOpens, settingsMode: (await getSettings()).lock.mode };
+    return { hasKey: 'keyB64' in all || !!(await loadKey()), mode: all.vaultKeyLock && all.vaultKeyLock.mode, text: JSON.stringify(all), oldKeyOpens, settingsMode: (await getSettings()).lock.mode };
   })()`);
-  check(!disk.hasKey, '設了自訂密碼，硬碟上不能再有 keyB64');
+  check(!disk.hasKey, '設了自訂密碼，硬碟上不能再有沒加密的金鑰');
   check(disk.mode === 'password' && disk.settingsMode === 'password', '保護方式要是自訂密碼加密：' + JSON.stringify([disk.mode, disk.settingsMode]));
   check(!disk.text.includes(MASTER), '硬碟上不能有自訂密碼');
   check(!disk.oldKeyOpens, '舊的金鑰要解不開新的 vault');
@@ -2923,9 +2924,9 @@ test('自訂密碼加密：硬碟上沒有能解開帳密的金鑰，瀏覽器�
   await restartBrowser();
   const plain = await w.eval(`(async () => {
     const all = await chrome.storage.local.get(null);
-    return { hasKey: 'keyB64' in all, hasLock: 'vaultKeyLock' in all, locked: await isLocked(), passwords: (await loadEntries()).map((e) => e.password) };
+    return { hasKey: !!(await loadKey()), exposed: 'keyB64' in all, hasLock: 'vaultKeyLock' in all, locked: await isLocked(), passwords: (await loadEntries()).map((e) => e.password) };
   })()`);
-  check(plain.hasKey && !plain.hasLock && !plain.locked && plain.passwords[0] === 'right', '改回不加密後，重開也直接讀得到：' + JSON.stringify(plain));
+  check(plain.hasKey && !plain.exposed && !plain.hasLock && !plain.locked && plain.passwords[0] === 'right', '改回不加密後，重開也直接讀得到：' + JSON.stringify(plain));
 });
 
 test('工具鎖定：自訂密碼加密鎖上後，記憶體沒有金鑰和暫存的帳密，改旗標也解不開', async () => {
@@ -3408,8 +3409,8 @@ test('系統驗證加密：虛擬驗證器給 PRF 秘密值，瀏覽器重開後
     '兩次系統驗證前都要說在做什麼：' + JSON.stringify(steps)
   );
   check(!(await page.eval(`document.getElementById('lockStep').checkVisibility()`)), '設好之後說明要收起來');
-  const disk = await w.eval(`chrome.storage.local.get(null).then((all) => ({
-    hasKey: 'keyB64' in all,
+  const disk = await w.eval(`Promise.all([chrome.storage.local.get(null), loadKey()]).then(([all, key]) => ({
+    hasKey: 'keyB64' in all || !!key,
     mode: all.vaultKeyLock && all.vaultKeyLock.mode,
     sameKey: !!all.webauthn && all.webauthn.id === all.vaultKeyLock.hello.credentialId,
   }))`);

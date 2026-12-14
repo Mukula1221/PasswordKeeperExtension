@@ -2388,6 +2388,12 @@
   "opt_perm_storage_why": {
     "message": "共帳號、密碼、設定佮備份紀錄存佇這台電腦的瀏覽器內底"
   },
+  "opt_perm_unlimited": {
+    "message": "保留資料"
+  },
+  "opt_perm_unlimited_why": {
+    "message": "硬碟欲滿的時，莫予瀏覽器自動清掉解開密碼用的金鎖匙"
+  },
   "opt_perm_active_tab": {
     "message": "這馬的分頁"
   },

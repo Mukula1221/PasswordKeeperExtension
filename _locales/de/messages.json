@@ -2388,6 +2388,12 @@
   "opt_perm_storage_why": {
     "message": "Speichert Konten, Passwörter, Einstellungen und Sicherungsprotokoll in diesem Browser"
   },
+  "opt_perm_unlimited": {
+    "message": "Daten behalten"
+  },
+  "opt_perm_unlimited_why": {
+    "message": "Verhindert, dass der Browser bei fast voller Festplatte den Schlüssel zu den Passwörtern löscht"
+  },
   "opt_perm_active_tab": {
     "message": "Aktueller Tab"
   },

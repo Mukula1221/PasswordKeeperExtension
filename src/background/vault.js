@@ -6,15 +6,59 @@
   const { b64ToBytes, bytesToB64, decrypt, encrypt, importKey } = PK.crypto;
 
   // vault 的金鑰放在哪，看保護方式：
-  // 沒加密（off、screen）：金鑰 keyB64 直接存在 storage.local。
+  // 沒加密（off、screen）：金鑰放 IndexedDB，見 key-store.js。1.22.3 以前放 storage.local 的 keyB64，見 moveOldKey。
   // 加密（password、hello）：storage.local 只有加密過的 vaultKeyLock。解鎖後的金鑰放 storage.session 的 vaultKey，
   // storage.session 只在記憶體，瀏覽器關掉、擴充功能更新或重新載入就清掉，所以那時候要重新解鎖。
-  // 服務工作者閒置幾十秒就會被瀏覽器關掉，所以沒加密的金鑰只當暫存，每次重開都從 storage.local 再讀。
+  // 服務工作者閒置幾十秒就會被瀏覽器關掉，所以沒加密的金鑰只當暫存，每次重開都從 IndexedDB 再讀。
   let keyPromise = null;
 
   // 換金鑰、清掉資料之後，記著的舊金鑰要丟掉。e2e 清資料時也會叫。
   function forgetCachedKey() {
     keyPromise = null;
+  }
+
+  // 這把金鑰解不解得開現在的 vault。還沒存過密碼就沒有 vault，哪一把都能用。
+  async function opensVault(keyB64, vault) {
+    if (!keyB64) return false;
+    if (!vault) return true;
+    try {
+      await decrypt(await importKey(b64ToBytes(keyB64)), vault);
+      return true;
+    } catch {
+      // 解不開、或金鑰本身壞掉，都算不是這一把
+      return false;
+    }
+  }
+
+  // 把 1.22.3 以前放在 storage.local 的金鑰搬到 IndexedDB。隨時可能被中斷，所以先複製，核對過才刪舊的，沒做完下次啟動再從頭做。
+  // 舊的刪掉就代表搬完，不另外記標誌：換回 1.22.3 用過的話，舊版會自己產生一把錯的 keyB64，只能看哪一把解得開。
+  async function moveOldKey() {
+    const { keyB64, vault, vaultKeyLock } = await chrome.storage.local.get(['keyB64', 'vault', 'vaultKeyLock']);
+    if (vaultKeyLock) {
+      // 換成加密的途中瀏覽器關掉，沒加密的金鑰會留著
+      await PK.keyStore.removeKey();
+      if (keyB64) await chrome.storage.local.remove('keyB64');
+      return;
+    }
+    if (!keyB64) return;
+    if (!(await opensVault(await PK.keyStore.loadKey(), vault))) {
+      // 兩把都解不開就都留著，loadVault 會說密碼資料解不開
+      if (!(await opensVault(keyB64, vault))) return;
+      await PK.keyStore.saveKey(keyB64);
+      if (!(await opensVault(await PK.keyStore.loadKey(), vault))) throw new Error(t('bg_vault_unreadable'));
+    }
+    await chrome.storage.local.remove('keyB64');
+  }
+
+  let moving = null;
+
+  // 讀寫金鑰之前都要先等這裡。失敗的話下一次再試，不然 IndexedDB 一時打不開，要等背景程式重開才讀得到密碼。
+  function oldKeyMoved() {
+    moving ??= moveOldKey().catch((err) => {
+      moving = null;
+      throw err;
+    });
+    return moving;
   }
 
   async function getKey() {
@@ -26,10 +70,14 @@
     }
     if (!keyPromise) {
       keyPromise = (async () => {
-        const { keyB64 } = await chrome.storage.local.get('keyB64');
+        await oldKeyMoved();
+        const keyB64 = await PK.keyStore.loadKey();
         if (keyB64) return importKey(b64ToBytes(keyB64));
+        // 有密碼資料卻沒有金鑰，產生新的也解不開
+        const { vault } = await chrome.storage.local.get('vault');
+        if (vault) throw new Error(t('bg_vault_unreadable'));
         const raw = crypto.getRandomValues(new Uint8Array(32));
-        await chrome.storage.local.set({ keyB64: bytesToB64(raw) });
+        await PK.keyStore.saveKey(bytesToB64(raw));
         return importKey(raw);
       })().catch((err) => {
         keyPromise = null;
@@ -49,7 +97,7 @@
     }
     // 還沒存過任何密碼時 getKey 會先產生一把
     await getKey();
-    return (await chrome.storage.local.get('keyB64')).keyB64;
+    return PK.keyStore.loadKey();
   }
 
   const DAY_MS = 24 * 60 * 60 * 1000;
@@ -115,16 +163,24 @@
   }
 
   // 換 vault 金鑰或換金鑰的存法：用 newKeyB64 重新加密 vault，跟 items 一起寫進 storage.local，再刪掉 removeKeys。
+  // items 有 vaultKeyLock 就是換成加密的，沒有的話 newKeyB64 放進 IndexedDB。
   // 要排進寫入佇列，不然換到一半有別的寫入，會把用舊金鑰加密的 vault 寫回去。
   function replaceVaultKey(newKeyB64, items, removeKeys) {
     const run = writeQueue.then(async () => {
+      // 有加密時 loadVault 不會等搬金鑰，搬到一半會把下面剛存的金鑰刪掉
+      await oldKeyMoved();
       const vault = await loadVault();
       const payload = await encrypt(await importKey(b64ToBytes(newKeyB64)), JSON.stringify(vault));
       // 先放好新金鑰再寫 vault：寫進去之後馬上有人讀，才拿得到對的金鑰
       if (items.vaultKeyLock) await chrome.storage.session.set({ vaultKey: newKeyB64 });
+      else await PK.keyStore.saveKey(newKeyB64);
       await chrome.storage.local.set({ ...items, vault: payload });
       if (removeKeys.length) await chrome.storage.local.remove(removeKeys);
       forgetCachedKey();
+      if (items.vaultKeyLock) {
+        // 已經換成加密的了，這裡失敗不能說沒換成功。留下的舊金鑰解不開新的 vault，下次啟動 moveOldKey 會再刪。
+        await PK.keyStore.removeKey().catch((err) => console.error('[密碼小管家] 刪不掉加密前的舊金鑰，下次啟動再刪', err)); // i18n-ignore：給開發者看的
+      }
     });
     writeQueue = run.catch(() => {
       // 失敗的那次已經往外拋給呼叫者了，這裡只是不要讓佇列卡住。
@@ -163,6 +219,7 @@
   function resetVault() {
     const run = writeQueue.then(async () => {
       await chrome.storage.local.remove(['vault', 'vaultKeyLock', 'keyB64', 'webauthn', 'autoBackupReady']);
+      await PK.keyStore.removeKey();
       await chrome.storage.session.remove(['vaultKey', 'locked']);
       forgetCachedKey();
       await PK.settings.updateSettings((settings) => ({ lock: { ...settings.lock, mode: 'off', enabled: false } }));
@@ -180,5 +237,8 @@
     });
   }
 
-  PK.vault = { DAY_MS, HISTORY_MAX, applyPassword, currentVaultKeyB64, forgetCachedKey, loadEntries, loadVault, modifyEntries, modifyVault, newEntry, queueAfterWrites, replaceVaultKey, resetVault, touchEntry };
+  // 不等第一次讀密碼才搬，金鑰留在 storage.local 的時間越短越好
+  oldKeyMoved().catch((err) => console.error('[密碼小管家] 搬金鑰失敗，下次讀密碼時再試', err)); // i18n-ignore：給開發者看的
+
+  PK.vault = { DAY_MS, HISTORY_MAX, applyPassword, currentVaultKeyB64, forgetCachedKey, loadEntries, loadVault, modifyEntries, modifyVault, newEntry, oldKeyMoved, queueAfterWrites, replaceVaultKey, resetVault, touchEntry };
 })();
