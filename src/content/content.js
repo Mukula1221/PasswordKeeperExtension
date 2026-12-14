@@ -1507,6 +1507,26 @@
   });
 
   // popup 的「填入」、快捷鍵、popup 的「產生密碼 → 填入頁面」都送這個訊息
+  // 小視窗、快捷鍵的「填入」。what：{ entry } 或 { generatedPassword }。
+  // noPassword 是沒填到密碼欄，背景程式會再問 iframe，見 pages.js
+  function fillFromBackground({ entry, generatedPassword }) {
+    const targets = detectGroups();
+    if (!targets.length) return { ok: false, error: TEXT.fillNoFields };
+    let did = false;
+    let noPassword = false;
+    if (generatedPassword) {
+      // 優先填設新密碼的表單，沒有就填第一個有密碼欄的
+      const withPass = targets.filter((g) => g.passList.length);
+      const group = withPass.find(isNewPasswordGroup) || withPass[0];
+      did = group ? fillGenerated(group, generatedPassword) : false;
+    } else if (entry) {
+      const { pass } = targets[0];
+      did = fillGroup(targets[0], entry, true);
+      noPassword = !pass || pass.value !== entry.password;
+    }
+    return { ok: did, error: did ? null : TEXT.fillFailed, noPassword };
+  }
+
   chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     // 解鎖後背景程式會廣播，這時才把帳密填進去
     if (msg && msg.type === 'unlocked') {
@@ -1547,25 +1567,23 @@
       sendResponse({ ok: true });
       return false;
     }
-    if (!msg || msg.type !== 'fill') return false;
-    const targets = detectGroups();
-    // 小視窗、快捷鍵送來的是最上層網站的帳號。別的網站框進來的 iframe 不收，不然別人的網頁可以把登入框框進來騙帳密。
-    // 跟沒有欄位一樣晚一點才回，讓最上層有欄位的 frame 先回。
-    if (!targets.length || (msg.entry && !TRUSTED)) {
-      // 其他 frame 可能有登入欄位，晚一點再回，讓有欄位的那個 frame 先回
-      setTimeout(() => sendResponse({ ok: false, error: TEXT.fillNoFields }), 300);
+    // 最外層沒填到密碼時，背景程式拿一次性代號問每個 iframe，去領才拿得到帳密。沒有登入框的不回，讓有的那個回。
+    // 別的網站框進來的 iframe 不領，不然別人的網頁可以把登入框框進來騙帳密。
+    if (msg && msg.type === 'fillOffer') {
+      if (IS_TOP || !TRUSTED || !detectGroups().length) return false;
+      const before = lockCount;
+      send({ type: 'fill.claim', token: msg.token }).then((res) => {
+        // 領的中間鎖上了，跟 getEntries() 一樣不能用
+        const result = res.ok && before === lockCount ? fillFromBackground(res.data) : { ok: false, error: res.error || TEXT.fillFailed };
+        // 沒填到密碼的晚一點回，讓填得進去的 iframe 先回
+        if (result.ok && !result.noPassword) sendResponse(result);
+        else setTimeout(() => sendResponse(result), 300);
+      });
       return true;
     }
-    let did = false;
-    if (msg.generatedPassword) {
-      // 優先填設新密碼的表單，沒有就填第一個有密碼欄的
-      const withPass = targets.filter((g) => g.passList.length);
-      const group = withPass.find(isNewPasswordGroup) || withPass[0];
-      did = group ? fillGenerated(group, msg.generatedPassword) : false;
-    } else if (msg.entry) {
-      did = fillGroup(targets[0], msg.entry, true);
-    }
-    sendResponse({ ok: did, error: did ? null : TEXT.fillFailed });
+    // 背景程式只送給最外層
+    if (!msg || msg.type !== 'fill' || !IS_TOP) return false;
+    sendResponse(fillFromBackground(msg));
     return false;
   });
 

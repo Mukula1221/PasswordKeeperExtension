@@ -4207,6 +4207,71 @@ test('安全：sandbox iframe 裡不自動填，一般的同網站 iframe 照常
   check(got.sandbox === '', 'sandbox iframe 不應該填：' + JSON.stringify(got));
 });
 
+// 真的打開小視窗，按第一個帳號的「填入」。回傳小視窗有沒有關掉，沒關的話回傳提示的字
+async function fillFromPopup() {
+  const popup = await openPage(b.cdp, 'about:blank', POPUP_STUB);
+  await popup.goto('chrome-extension://' + extId + '/src/popup/popup.html', 1200);
+  await popup.click('#list .entry button.primary');
+  const closed = await until(() => popup.eval('window.__closed === true'), 2500);
+  const text = closed ? '' : await popup.eval(`document.getElementById('toast').textContent`);
+  await closePage(popup);
+  return closed ? '關掉了' : text;
+}
+
+test('小視窗填入：登入框在同網站的 iframe 裡也填得進去，外面只有訂閱欄也一樣', async () => {
+  await seedEntry('right');
+  await noAutoFill();
+  for (const url of [ORIGIN + '/wrap?src=' + encodeURIComponent(T + 'harness.html'), ORIGIN + '/newsletter-wrap']) {
+    const page = await open(url, 1500);
+    check((await fillFromPopup()) === '關掉了', '填好之後小視窗要關掉：' + url);
+    const p = await page.eval(`document.getElementById('f').contentDocument.getElementById('p').value`);
+    check(p === 'right', 'iframe 裡的密碼要填好：' + url + ' ' + p);
+    await closePage(page);
+  }
+});
+
+test('小視窗填入：一般的登入頁照常填，沒有登入框就說明', async () => {
+  await seedEntry('right');
+  await noAutoFill();
+  let page = await open(T + 'harness.html', 1000);
+  check((await fillFromPopup()) === '關掉了', '填好之後小視窗要關掉');
+  check((await fieldValues(page)).p === 'right', '密碼要填好');
+  await closePage(page);
+  page = await open(ORIGIN + '/back-home', 1000);
+  const text = await fillFromPopup();
+  check(text === (await w.eval(`PK.i18n.t('cs_fill_no_fields')`)), '沒有登入框要說明：' + text);
+  await closePage(page);
+});
+
+test('安全：小視窗填入時，別的網站的 iframe 收不到帳密', async () => {
+  await seedEntry('right');
+  await noAutoFill();
+  const page = await open(ORIGIN + '/wrap?src=' + encodeURIComponent('http://localhost:' + PORT + '/test/harness.html'), 1500);
+  const frame = await attachFrame(b.cdp, 'localhost');
+  const inContentScript = async (expression) => {
+    const r = await frame.send('Runtime.evaluate', { expression, contextId: [...frame.extContexts][0], returnByValue: true });
+    check(!r.exceptionDetails, 'iframe 的 content.js 環境執行失敗：' + JSON.stringify(r.exceptionDetails));
+    return r.result.value;
+  };
+  // 模擬那個 iframe 的執行程序被攻破：記下 content.js 收到的每一個訊息，再自己拿代號去領
+  await inContentScript(`(() => {
+    globalThis.__got = [];
+    chrome.runtime.onMessage.addListener((msg) => {
+      __got.push(msg);
+      if (msg.token) chrome.runtime.sendMessage({ type: 'fill.claim', token: msg.token }, (res) => __got.push(res));
+      return false;
+    });
+    return true;
+  })()`);
+  const text = await fillFromPopup();
+  check(text === (await w.eval(`PK.i18n.t('cs_fill_no_fields')`)), '填不了要說明：' + text);
+  const got = JSON.parse(await inContentScript('JSON.stringify(__got)'));
+  check(got.some((m) => m.type === 'fillOffer') && got.some((m) => m.ok === false), '要收到代號、領的時候被拒絕，不然這個測試看不出什麼：' + JSON.stringify(got));
+  check(!JSON.stringify(got).includes('right') && !JSON.stringify(got).includes('test-user'), '收到的東西裡不能有帳密：' + JSON.stringify(got));
+  check((await frame.eval(`document.getElementById('p').value`)) === '', 'iframe 裡不能填');
+  await closePage(page);
+});
+
 test('安全：跨網站 iframe 裡從清單選帳號要先確認，小視窗的填入不會填進去', async () => {
   await w.eval(`handlers['entries.save']({ entry: { host: 'localhost', origin: 'http://localhost:${PORT}', username: 'test-user@example.test', password: 'right' } }, ${fromOptions}).then(() => true)`);
   const page = await open(ORIGIN + '/wrap?src=' + encodeURIComponent('http://localhost:' + PORT + '/test/harness.html'), 1500);
@@ -7237,6 +7302,7 @@ ${mode === 'fade' ? `<script>setTimeout(() => { document.getElementById('w').sty
     }, Number(q.get('form')));
   }
 </script>`,
+  '/newsletter-wrap': () => '<!doctype html><meta charset="utf-8"><h1>外框頁</h1><form><input id="news" type="email" name="email" autocomplete="email" placeholder="訂閱電子報"><button>訂閱</button></form><iframe id="f" width="700" height="400" src="/test/harness.html"></iframe>',
   '/wrap': (url) => '<!doctype html><meta charset="utf-8"><h1>外框頁</h1><iframe id="f" width="700" height="400" src="' + url.searchParams.get('src') + '"></iframe>',
   '/dup': (url) => `<!doctype html><meta charset="utf-8"><title>dup</title>
 <script>function hit(el) { window.__clicked = el.textContent.trim(); }</script>
