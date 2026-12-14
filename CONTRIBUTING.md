@@ -162,6 +162,8 @@ test/                測試頁、單元測試和 e2e 測試
   - 背景程式收到私密分頁裡的 `content.js` 送來的訊息一律拒絕（`callers.js` 的 `fromBlockedPrivateTab()`），是第二道。管理頁照常能用，管理頁管的是已經存好的帳號，不是私密瀏覽的資料。
   - 瀏覽器的帳密視窗、快捷鍵、工具列數字在私密分頁都不動作。
   - 小視窗只顯示「私密視窗不能用密碼小管家。」
+- **網頁裡的腳本讀得到 `chrome.storage.local`**：Edge、Chrome 140 版起用 `setAccessLevel` 擋掉，Firefox 沒有這個功能。所以解開密碼的金鑰放在 IndexedDB（`key-store.js`），新增的秘密資料也不要放 `chrome.storage.local`。
+- **永遠使用私密瀏覽時沒有 IndexedDB**：背景程式也算在私密視窗裡，一打開就失敗。這時 `key-store.js` 把金鑰放回 `chrome.storage.local`。
 - **開不了擴充功能管理頁**：Firefox 不讓擴充功能用 `tabs.create` 開 `about:debugging`、`about:addons`，會回 `Illegal URL`。
 - **下載備份用 blob 網址**：Firefox 的下載不收 `data:` 網址。`src/background/backup-files.js` 看有沒有 `URL.createObjectURL` 決定用哪一種，不判斷瀏覽器。
 - **背景程式是一般網頁**：Firefox 的背景程式有 `document`，網址是瀏覽器產生的 `/_generated_background_page.html`。`isExtensionPage()` 只認 `src/` 底下的畫面，背景程式才不會被當成畫面去套介面文字。
@@ -199,7 +201,8 @@ Firefox 可以逐站收回擴充功能的網站權限，Chrome 也能改成「�
 
 - 瀏覽器內建的 `chrome.i18n` 只會照瀏覽器的語言，指定了別的語言時，`i18n.js` 改成自己讀那一份 `messages.json` 查表。
 - 小視窗、管理頁、解鎖視窗打開時要馬上知道用哪種語言，所以管理頁換語言時另外在 `localStorage` 存一份 `pk.uiLanguage`。兩份對不上時以 `uiLanguage` 為準，頁面會更新那一份再重新整理。
-- 背景程式和網頁裡的 `content.js` 啟動時讀 `uiLanguage`，改了會收到 storage 的變更通知自己換。背景程式讀好語言之前收到的訊息會先等。
+- 背景程式啟動時讀 `uiLanguage`，改了會收到 storage 的變更通知自己換。背景程式讀好語言之前收到的訊息會先等。
+- 網頁裡的 `content.js` 讀不到 `chrome.storage.local`，語言和色系都用 `display.current` 訊息問背景程式。改了之後背景程式送 `displayChanged`，`content.js` 再問一次（`pages.js`）。
 - 擴充功能管理頁上的名稱和說明、快捷鍵的說明、工具列圖示的提示文字是瀏覽器用 `__MSG_…__` 顯示的，一定跟著瀏覽器的語言。
 
 - 文字放在 `_locales/<語言>/messages.json`，每種語言的 key 要一樣。
