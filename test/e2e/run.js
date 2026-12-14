@@ -3971,6 +3971,114 @@ test('安全：網頁開點擊穿透的 popover 蓋住清單，點了不會填',
   await closePage(page);
 });
 
+// 在網頁裡準備蓋東西用的函式：style 加樣式表，cover 開一個點擊會穿過去的 popover
+const COVER_HELPERS = `(() => {
+  window.style = (css) => { const s = document.createElement('style'); s.textContent = css; document.head.appendChild(s); return s; };
+  window.cover = (css, { kind = 'manual', hidden = false } = {}) => {
+    let parent = document.body;
+    if (hidden) {
+      const host = document.createElement('div');
+      document.body.appendChild(host);
+      parent = host.attachShadow({ mode: 'closed' });
+    }
+    const d = document.createElement('div');
+    d.id = 'cover';
+    d.setAttribute('popover', kind);
+    d.style.cssText = 'pointer-events: none; position: fixed; margin: 0; border: 0; padding: 0;' + css;
+    parent.appendChild(d);
+    d.showPopover();
+    return d;
+  };
+  window.whenPressed = (fn) => addEventListener('pointerdown', fn, true);
+  return true;
+})()`;
+const WHOLE = 'inset: 0; width: 100vw; height: 100vh; background: #fff;';
+const DOT = 'inset: auto; right: 0; bottom: 0; width: 1px; height: 1px;';
+const COVERS = {
+  'shadow DOM 裡的 popover': `cover('${WHOLE}', { hidden: true })`,
+  '1px 的 popover 配整頁的 ::backdrop': `(style('#cover::backdrop { background: #fff; opacity: 1 }'), cover('${DOT}'))`,
+  '1px 的 popover 配很大的 box-shadow': `cover('${DOT} box-shadow: 0 0 0 3000px #fff;')`,
+  '1px 的 popover 配超出範圍的子元素': `cover('${DOT} overflow: visible;').innerHTML = '<i style="position: fixed; inset: 0; background: #fff; pointer-events: none"></i>'`,
+  '點一下就自己收掉的 popover': `cover('${WHOLE}', { kind: 'auto' })`,
+  '滑鼠按下才收掉的 popover': `(() => { const d = cover('${WHOLE}', { hidden: true }); whenPressed(() => d.hidePopover()); })()`,
+  '滑鼠按下才恢復的整頁透明': `(() => { const s = style('html { opacity: 0 !important }'); whenPressed(() => s.remove()); })()`,
+  '整頁套灰階，滑鼠按下才收掉 popover': `(() => { style('html { filter: grayscale(1) }'); const d = cover('${WHOLE}', { hidden: true }); whenPressed(() => d.hidePopover()); })()`,
+  '滑鼠按下才套灰階、收掉 popover': `(() => { const d = cover('${WHOLE}', { hidden: true }); whenPressed(() => { style('html { filter: grayscale(1) }'); d.hidePopover(); }); })()`,
+};
+
+for (const [name, code] of Object.entries(COVERS)) {
+  test('安全：蓋住帳號清單，點了不會填：' + name, async () => {
+    await seedEntry('right');
+    await noAutoFill();
+    const page = await open(T + 'harness.html', 1000);
+    await page.eval(COVER_HELPERS);
+    await openAccountList(page);
+    await page.eval('(' + code + ', true)');
+    await sleep(400);
+    await clickAccountIfShown(page);
+    const v = await fieldValues(page);
+    check(!v.u && !v.p, '不應該填：' + JSON.stringify(v));
+    check(/擋住/.test(await page.toastText()), '應該提示被擋住，實際 ' + (await page.toastText()));
+    await closePage(page);
+  });
+}
+
+test('安全：網頁蓋住清單之後卡住不動，等使用者點了才收掉，不會填', async () => {
+  await seedEntry('right');
+  await noAutoFill();
+  const page = await open(T + 'harness.html', 1000);
+  await page.eval(COVER_HELPERS);
+  await openAccountList(page);
+  const at = await page.shadowCenterOf('test-user@example.test', 'DIV');
+  // 卡住時小管家的計時器也停著，看不到中間被蓋過。等蓋住的畫面畫出來才卡住。
+  await page.eval(`(requestAnimationFrame(() => setTimeout(() => {
+    const d = cover('${WHOLE}', { hidden: true });
+    requestAnimationFrame(() => setTimeout(() => {
+      const until = performance.now() + 900;
+      while (performance.now() < until);
+      d.hidePopover();
+    }));
+  })), true)`);
+  await sleep(350);
+  await page.clickAt(at.x, at.y);
+  await sleep(500);
+  const v = await fieldValues(page);
+  check(!v.u && !v.p, '不應該填：' + JSON.stringify(v));
+  await closePage(page);
+});
+
+test('帳號清單：整頁灰階、反白、放大，同網站的 iframe 裡，都照常填', async () => {
+  await seedEntry('right');
+  await noAutoFill();
+  const pages = {
+    灰階: `style('html { filter: grayscale(1) }')`,
+    反白: `style('html { filter: invert(90%) hue-rotate(180deg) }')`,
+    放大: `style('html { zoom: 1.25 }')`,
+  };
+  for (const [name, code] of Object.entries(pages)) {
+    const page = await open(T + 'harness.html', 1000);
+    await page.eval(COVER_HELPERS);
+    await page.eval('(' + code + ', true)');
+    await openAccountList(page);
+    await clickAccountIfShown(page);
+    const v = await fieldValues(page);
+    check(v.p === 'right', name + '應該照常填：' + JSON.stringify(v) + '，提示 ' + (await page.toastText()));
+    await closePage(page);
+  }
+
+  const page = await open(ORIGIN + '/wrap?src=' + encodeURIComponent(T + 'harness.html'), 1500);
+  const inFrame = (expression) => page.eval(`(() => { const f = document.getElementById('f'); const doc = f.contentDocument; return ${expression}; })()`);
+  const u = await inFrame(`(() => { const o = f.getBoundingClientRect(); const r = doc.getElementById('u').getBoundingClientRect(); return { x: o.left + f.clientLeft + r.left, y: o.top + f.clientTop + r.bottom }; })()`);
+  await page.clickAt(u.x + 30, u.y - 8);
+  await sleep(1200);
+  // 清單畫在帳號欄正下方，第一個帳號在標題那一行下面
+  await page.clickAt(u.x + 30, u.y + 2 + 24 + 16);
+  await sleep(400);
+  const p = await inFrame(`doc.getElementById('p').value`);
+  check(p === 'right', '同網站的 iframe 裡應該照常填：' + p);
+  await closePage(page);
+});
+
 test('安全：網頁在清單後面加一層蓋上去，清單會移回最上層', async () => {
   await seedEntry('right');
   await noAutoFill();

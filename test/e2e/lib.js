@@ -428,13 +428,17 @@ class Page {
     });
     return hit.length ? hit[hit.length - 1].text : '';
   }
-  async clickShadow(text, name = 'BUTTON') {
+  async shadowCenterOf(text, name = 'BUTTON') {
     const nodes = await this.shadowNodes();
     const hit = nodes.find((n) => n.name === name && n.text.trim() === text);
     if (!hit) throw new Error('shadow 裡找不到 ' + text + '，現有：' + JSON.stringify(nodes.map((n) => n.text.trim()).filter(Boolean).slice(0, 20)));
     const { model } = await this.send('DOM.getBoxModel', { nodeId: hit.nodeId });
     const q = model.content;
-    await this.clickAt((q[0] + q[2]) / 2, (q[1] + q[5]) / 2);
+    return { x: (q[0] + q[2]) / 2, y: (q[1] + q[5]) / 2 };
+  }
+  async clickShadow(text, name = 'BUTTON') {
+    const { x, y } = await this.shadowCenterOf(text, name);
+    await this.clickAt(x, y);
   }
   async screenshot(file) {
     const { data } = await this.send('Page.captureScreenshot', { format: 'png' });

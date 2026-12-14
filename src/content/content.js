@@ -14,7 +14,7 @@
   PK.contentLoaded = true;
   const { t, uiLocale, useLocale } = PK.i18n;
   const { baseDomain, rulePathMatches } = PK.domain;
-  const { el, hiddenFromUser, logoMark, refreshShadowStyle, setTheme, toast, ui } = PK.contentUi;
+  const { el, hiddenFromUser, logoMark, refreshShadowStyle, setTheme, toast, ui, watchSeen } = PK.contentUi;
   const { attrText, canFill, clearFilledPasswords, detectGroups, isPasswordField, isTextInput, isUsable, isVisible, notePassword, seenByUser, setValue, typeChanged, usableInputs } = PK.contentFields;
   const { CLICKABLE, clickableOf, elementText, findClickTarget, fireClick, selectorFor } = PK.clickTarget;
   const { AUTO_SUBMIT_WORDS, pressKind, submitCounts } = PK.loginPress;
@@ -247,12 +247,15 @@
 
   // 使用者在小管家的畫面上按了東西：真人按的、畫面出現夠久、而且當下看得見，才照做。
   // 看不見時收掉畫面、跳提示。box 是那塊畫面，onHidden 收掉它。
-  function userMeant(e, box, shownAt, onHidden) {
+  // 會填帳密的清單還要給 seen（watchSeen 的結果）：點下去之前也要一直看得見，不能剛剛還被蓋住。
+  function userMeant(e, box, shownAt, onHidden, seen = null) {
     if (!e.isTrusted) return false;
     if (Date.now() - shownAt < ARM_MS) return false;
     // 鍵盤按 Enter、空白鍵觸發的 click，detail 是 0，沒有滑鼠位置
     const point = e.type === 'click' && e.detail > 0 ? { x: e.clientX, y: e.clientY } : null;
-    if (!hiddenFromUser(box, point)) return true;
+    const verdict = seen ? seen.verdict() : 'seen';
+    if (verdict === 'early') return false;
+    if (verdict === 'seen' && !hiddenFromUser(box, point)) return true;
     onHidden();
     toast(TEXT.uiBlocked);
     return false;
@@ -430,6 +433,7 @@
     if (dropdownWatch) dropdownWatch.disconnect();
     dropdownWatch = null;
     if (dropdown) {
+      if (dropdown.seen) dropdown.seen.stop();
       dropdown.el.remove();
       dropdown = null;
     }
@@ -493,7 +497,7 @@
   // 用鍵盤選的：按 Enter 跟滑鼠點一樣，要先確認清單看得見
   function activateHighlighted(e) {
     if (!dropdown || dropdown.index < 0) return false;
-    if (!userMeant(e, dropdown.el, dropdown.shownAt, closeDropdown)) return true;
+    if (!userMeant(e, dropdown.el, dropdown.shownAt, closeDropdown, dropdown.seen)) return true;
     const pick = dropdown.picks[dropdown.index];
     closeDropdown();
     pick();
@@ -546,7 +550,7 @@
       item.addEventListener('mousedown', (e) => e.preventDefault());
       item.addEventListener('mouseenter', () => setHighlight(items.indexOf(item)));
       item.addEventListener('click', (e) => {
-        if (!dropdown || dropdown.el !== dd || !userMeant(e, dd, dropdown.shownAt, closeDropdown)) return;
+        if (!dropdown || dropdown.el !== dd || !userMeant(e, dd, dropdown.shownAt, closeDropdown, dropdown.seen)) return;
         closeDropdown();
         choice.onPick();
       });
@@ -555,7 +559,7 @@
       dd.appendChild(item);
     }
     placeDropdown(dd, anchor);
-    dropdown = { el: dd, anchor, items, picks, index: -1, shownAt: Date.now() };
+    dropdown = { el: dd, anchor, items, picks, index: -1, shownAt: Date.now(), seen: watchSeen(dd, ARM_MS) };
     watchDropdown();
   }
 
