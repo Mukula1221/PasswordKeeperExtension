@@ -1506,8 +1506,7 @@
     if (res.ok && res.data.locked) forgetAfterLock();
   });
 
-  // popup 的「填入」、快捷鍵、popup 的「產生密碼 → 填入頁面」都送這個訊息
-  // 小視窗、快捷鍵的「填入」。what：{ entry } 或 { generatedPassword }。
+  // 小視窗的「填入」「填入頁面」和快捷鍵。what：{ entry } 或 { generatedPassword }。
   // noPassword 是沒填到密碼欄，背景程式會再問 iframe，見 pages.js
   function fillFromBackground({ entry, generatedPassword }) {
     const targets = detectGroups();
