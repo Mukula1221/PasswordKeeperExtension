@@ -56,6 +56,7 @@
     'entries.all': { from: 'extension' },
     'entries.delete': { from: 'extension' },
     'entries.deleteAll': { from: 'extension' },
+    'entries.deleteMany': { from: 'extension' },
     'entries.import': { from: 'extension' },
     'trash.list': { from: 'extension' },
     'trash.restore': { from: 'extension' },
@@ -414,6 +415,24 @@
       });
       PK.badge.refreshActiveBadges();
       return removed;
+    },
+
+    // 管理頁勾選的幾筆一起移到回收桶，回傳移了幾筆。找不到的 id 跳過：連按兩下時第二次送的都已經不在了
+    async 'entries.deleteMany'({ ids }) {
+      const moved = await PK.vault.modifyVault((vault) => {
+        const now = Date.now();
+        let n = 0;
+        for (const id of ids || []) {
+          const i = vault.entries.findIndex((e) => e.id === id);
+          if (i < 0) continue;
+          const [entry] = vault.entries.splice(i, 1);
+          vault.trash.unshift({ ...entry, deletedAt: now });
+          n++;
+        }
+        return n;
+      });
+      PK.badge.refreshActiveBadges();
+      return moved;
     },
 
     async 'entries.deleteAll'() {
