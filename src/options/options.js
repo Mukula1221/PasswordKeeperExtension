@@ -326,14 +326,34 @@
     title.appendChild(el('h2', null, e.host));
     title.appendChild(el('div', 'muted', t('opt_detail_dates', fmtDate(e.lastUsedAt), fmtDate(e.createdAt))));
     head.appendChild(title);
-    const site = el('a', 'button', t('opt_open_site'));
+    const actions = el('span', 'head-actions');
+    const site = el('a', 'icon-btn');
+    site.appendChild(svgIcon(ICON.external));
+    site.title = t('opt_open_site');
+    site.setAttribute('aria-label', t('opt_open_site'));
     site.href = siteUrl(e);
     site.target = '_blank';
     site.rel = 'noopener';
-    head.appendChild(site);
+    actions.appendChild(site);
+    const del = el('button', 'icon-btn danger');
+    del.appendChild(svgIcon(ICON.trash));
+    del.title = t('opt_move_to_trash');
+    del.setAttribute('aria-label', t('opt_move_to_trash'));
+    del.addEventListener('click', async () => {
+      if (!confirm(t('opt_confirm_delete', e.host, e.username || t('opt_no_username')))) return;
+      const res = await send({ type: 'entries.delete', id: e.id });
+      if (!res.ok) {
+        toast(t('opt_delete_failed', res.error));
+        return;
+      }
+      toast(tn('opt_moved_to_trash', currentTrashDays()));
+      await load();
+    });
+    actions.appendChild(del);
     const edit = el('button', 'primary', t('opt_edit'));
     edit.addEventListener('click', () => openDialog(e));
-    head.appendChild(edit);
+    actions.appendChild(edit);
+    head.appendChild(actions);
     box.appendChild(head);
 
     for (const issue of issuesById.get(e.id) || []) {
@@ -390,20 +410,6 @@
     switches.appendChild(switchRow(t('opt_site_col_submit'), submitOn, !master || !fillOn, (on) => setSiteSwitch('autoSubmit.set', e.host, on)));
     if (!master) switches.appendChild(el('div', 'help', t('opt_site_master_off')));
     box.appendChild(switches);
-
-    const del = el('button', 'danger', t('opt_move_to_trash'));
-    del.style.alignSelf = 'flex-start';
-    del.addEventListener('click', async () => {
-      if (!confirm(t('opt_confirm_delete', e.host, e.username || t('opt_no_username')))) return;
-      const res = await send({ type: 'entries.delete', id: e.id });
-      if (!res.ok) {
-        toast(t('opt_delete_failed', res.error));
-        return;
-      }
-      toast(tn('opt_moved_to_trash', currentTrashDays()));
-      await load();
-    });
-    box.appendChild(del);
     pane.appendChild(box);
   }
 
