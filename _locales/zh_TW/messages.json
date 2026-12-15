@@ -8,6 +8,9 @@
   "ext_name": {
     "message": "密碼小管家"
   },
+  "ext_short_name": {
+    "message": "密碼小管家"
+  },
   "ext_description": {
     "message": "記住登入帳號密碼並自動填入，補回被鎖住的瀏覽器密碼管理功能。資料只存在這台電腦。"
   },

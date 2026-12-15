@@ -8,6 +8,9 @@
   "ext_name": {
     "message": "Passwort-Hüter"
   },
+  "ext_short_name": {
+    "message": "PW-Hüter"
+  },
   "ext_description": {
     "message": "Speichert Passwörter und füllt sie automatisch aus, wenn der Browser-Passwortmanager gesperrt ist. Daten bleiben auf dem Computer."
   },

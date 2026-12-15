@@ -8,6 +8,9 @@
   "ext_name": {
     "message": "Password Keeper"
   },
+  "ext_short_name": {
+    "message": "PassKeeper"
+  },
   "ext_description": {
     "message": "Saves and autofills sign-in passwords when the browser's own password manager is turned off. Data stays on this computer."
   },

@@ -5,7 +5,7 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 const FILES = require('./files');
 const { ROOT, CHANGELOG_JS, readManifest, readChangelog, packageFiles, renderChangelogMd } = require('./lib/project');
-const { LOCALES, CHANGELOG_LOCALES, checkMessages, checkLocaleLists, usedKeys, untranslatedInJs, checkHtml } = require('./lib/i18n-check');
+const { LOCALES, CHANGELOG_LOCALES, checkMessages, checkLocaleLists, checkShortName, usedKeys, untranslatedInJs, checkHtml } = require('./lib/i18n-check');
 const { checkGlobals } = require('./lib/globals-check');
 const { targetManifest, TARGETS } = require('./build');
 
@@ -84,6 +84,7 @@ function checkI18n(manifest) {
   const messages = readMessages();
   if (LOCALES.some((loc) => !messages[loc])) return;
   problems.push(...checkMessages(messages));
+  problems.push(...checkShortName(messages));
   problems.push(...checkLocaleLists(readText('src/shared/i18n.js'), readText('src/options/options.html')));
   // i18n.js 直接用 chrome.i18n.getMessage 拿這兩個，不經過 t()
   const used = new Set(['locale_code', 'lang_tag']);

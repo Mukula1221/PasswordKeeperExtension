@@ -8,6 +8,9 @@
   "ext_name": {
     "message": "密碼小管家"
   },
+  "ext_short_name": {
+    "message": "密碼小管家"
+  },
   "ext_description": {
     "message": "共登入的帳號密碼記起來閣自動填入，補轉來予人鎖起來的瀏覽器密碼管理功能。資料干焦存佇這台電腦。"
   },
