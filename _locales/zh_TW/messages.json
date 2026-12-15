@@ -3171,6 +3171,21 @@
   "opt_theme_teal": {
     "message": "青綠"
   },
+  "opt_theme_midnight": {
+    "message": "午夜藍"
+  },
+  "opt_theme_rose": {
+    "message": "玫瑰"
+  },
+  "opt_theme_amber": {
+    "message": "琥珀"
+  },
+  "opt_theme_violet": {
+    "message": "紫羅蘭"
+  },
+  "opt_theme_wisteria": {
+    "message": "藤紫"
+  },
   "opt_theme_failed": {
     "message": "色系沒有換成：$1"
   },

@@ -3171,6 +3171,21 @@
   "opt_theme_teal": {
     "message": "청록"
   },
+  "opt_theme_midnight": {
+    "message": "미드나이트"
+  },
+  "opt_theme_rose": {
+    "message": "로즈"
+  },
+  "opt_theme_amber": {
+    "message": "앰버"
+  },
+  "opt_theme_violet": {
+    "message": "바이올렛"
+  },
+  "opt_theme_wisteria": {
+    "message": "등나무 보라"
+  },
   "opt_theme_failed": {
     "message": "테마를 바꾸지 못했습니다: $1"
   },

@@ -3171,6 +3171,21 @@
   "opt_theme_teal": {
     "message": "เขียวอมฟ้า"
   },
+  "opt_theme_midnight": {
+    "message": "เที่ยงคืน"
+  },
+  "opt_theme_rose": {
+    "message": "กุหลาบ"
+  },
+  "opt_theme_amber": {
+    "message": "อำพัน"
+  },
+  "opt_theme_violet": {
+    "message": "ม่วงไวโอเล็ต"
+  },
+  "opt_theme_wisteria": {
+    "message": "ม่วงวิสทีเรีย"
+  },
   "opt_theme_failed": {
     "message": "เปลี่ยนธีมไม่สำเร็จ: $1"
   },

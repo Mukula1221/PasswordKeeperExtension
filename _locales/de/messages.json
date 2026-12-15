@@ -3171,6 +3171,21 @@
   "opt_theme_teal": {
     "message": "Petrol"
   },
+  "opt_theme_midnight": {
+    "message": "Mitternacht"
+  },
+  "opt_theme_rose": {
+    "message": "Rose"
+  },
+  "opt_theme_amber": {
+    "message": "Bernstein"
+  },
+  "opt_theme_violet": {
+    "message": "Violett"
+  },
+  "opt_theme_wisteria": {
+    "message": "Glyzinie"
+  },
   "opt_theme_failed": {
     "message": "Farbschema konnte nicht geändert werden: $1"
   },

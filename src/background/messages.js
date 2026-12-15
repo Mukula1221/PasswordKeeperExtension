@@ -636,7 +636,7 @@
     // 鎖住時也能換，理由跟語言一樣。值要跟 theme.js 的 THEMES 一樣。
     async 'theme.set'({ theme }) {
       if (theme === 'system') await chrome.storage.local.remove('uiTheme');
-      else if (['white', 'dark', 'teal'].includes(theme)) await chrome.storage.local.set({ uiTheme: theme });
+      else if (['white', 'dark', 'teal', 'midnight', 'rose', 'amber', 'violet', 'wisteria'].includes(theme)) await chrome.storage.local.set({ uiTheme: theme });
       else throw new Error(t('bg_theme_invalid'));
       return { theme };
     },

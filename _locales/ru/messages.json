@@ -3569,6 +3569,21 @@
   "opt_theme_teal": {
     "message": "Бирюзовая"
   },
+  "opt_theme_midnight": {
+    "message": "Полночь"
+  },
+  "opt_theme_rose": {
+    "message": "Роза"
+  },
+  "opt_theme_amber": {
+    "message": "Янтарь"
+  },
+  "opt_theme_violet": {
+    "message": "Фиалка"
+  },
+  "opt_theme_wisteria": {
+    "message": "Глициния"
+  },
   "opt_theme_failed": {
     "message": "Не удалось сменить тему: $1"
   },

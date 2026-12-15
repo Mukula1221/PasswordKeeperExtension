@@ -3171,6 +3171,21 @@
   "opt_theme_teal": {
     "message": "青緑"
   },
+  "opt_theme_midnight": {
+    "message": "ミッドナイト"
+  },
+  "opt_theme_rose": {
+    "message": "ローズ"
+  },
+  "opt_theme_amber": {
+    "message": "アンバー"
+  },
+  "opt_theme_violet": {
+    "message": "バイオレット"
+  },
+  "opt_theme_wisteria": {
+    "message": "藤色"
+  },
   "opt_theme_failed": {
     "message": "配色を変更できませんでした：$1"
   },

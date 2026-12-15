@@ -3171,6 +3171,21 @@
   "opt_theme_teal": {
     "message": "Teal"
   },
+  "opt_theme_midnight": {
+    "message": "Midnight"
+  },
+  "opt_theme_rose": {
+    "message": "Rose"
+  },
+  "opt_theme_amber": {
+    "message": "Amber"
+  },
+  "opt_theme_violet": {
+    "message": "Violet"
+  },
+  "opt_theme_wisteria": {
+    "message": "Wisteria"
+  },
   "opt_theme_failed": {
     "message": "Couldn't change the theme: $1"
   },
