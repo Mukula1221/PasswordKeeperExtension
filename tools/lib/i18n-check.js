@@ -188,4 +188,18 @@ function checkLocaleLists(i18nJs, optionsHtml) {
   return problems;
 }
 
-module.exports = { LOCALES, CHANGELOG_LOCALES, HAN, checkMessages, checkLocaleLists, usedKeys, untranslatedInJs, checkHtml };
+// Edge 商店驗證套件時，manifest 的 short_name 最多 12 個字，超過會跳警告。
+// 字數照 JavaScript 的字串長度算，泰文的聲調符號也算一個字，跟 Edge 的算法一樣。
+const SHORT_NAME_MAX = 12;
+function checkShortName(messages) {
+  const problems = [];
+  for (const loc of LOCALES) {
+    const name = (messages[loc] || {}).ext_short_name;
+    if (name && name.length > SHORT_NAME_MAX) {
+      problems.push(loc + ' 的 ext_short_name「' + name + '」有 ' + name.length + ' 個字，商店上限 ' + SHORT_NAME_MAX + ' 個字');
+    }
+  }
+  return problems;
+}
+
+module.exports = { LOCALES, CHANGELOG_LOCALES, HAN, checkMessages, checkLocaleLists, checkShortName, usedKeys, untranslatedInJs, checkHtml };

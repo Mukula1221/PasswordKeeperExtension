@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "__MSG_ext_name__",
-  "short_name": "__MSG_ext_name__",
-  "version": "1.22.4",
+  "short_name": "__MSG_ext_short_name__",
+  "version": "1.23.0",
   "description": "__MSG_ext_description__",
   "default_locale": "en",
   "minimum_chrome_version": "111",

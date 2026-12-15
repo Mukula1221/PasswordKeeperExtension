@@ -9,6 +9,38 @@
   const PK = (globalThis.PK ??= {});
   PK.changelog = [
     {
+      version: '1.23.0',
+      date: '2026-12-15',
+      items: {
+        zh_TW: [
+          '管理頁「密碼」分頁：詳細資料的「開啟網站」「移到回收桶」改成圖示，跟「修改」一起放在右上角，刪除不用再捲到最下面找。',
+          '勾選幾筆之後可以一起移到回收桶。勾選列的匯出和刪除改成圖示，勾了幾筆顯示在「全選」旁邊。',
+          '選加密的保護方式時，還沒設自動備份密碼的話，會直接跳出「請先設定備份密碼」。設好後自動啟用自動備份、馬上存一份，再接著設定加密，不用自己切到「備份」分頁。',
+          '色系多了午夜藍、玫瑰、琥珀、紫羅蘭、藤紫五套。',
+          '英文、德文、俄文、泰文另外取了 12 字以內的短名稱，Edge 商店驗證套件時不再警告名稱太長。',
+        ],
+        en: [
+          'Manager page, "Passwords" tab: "Open site" and "Move to trash" in the details are now icons next to "Edit" at the top right, so you no longer scroll to the bottom to delete.',
+          'You can move several selected accounts to the trash at once. Export and delete in the selection bar are now icons, and the number selected shows next to "Select all".',
+          'When you choose an encrypted protection method without an auto backup password, "Set a backup password first" opens right away. Once it\'s set, auto backup turns on and saves a copy right away, then encryption setup continues. You no longer need to go to the "Backup" tab yourself.',
+          'Five more themes: Midnight, Rose, Amber, Violet, and Wisteria.',
+          'English, German, Russian, and Thai now have a short name of 12 characters or fewer, so the Edge Add-ons package check no longer warns that the name is too long.',
+        ],
+        ja: [
+          '管理ページの「パスワード」タブ：詳細の「サイトを開く」「ごみ箱に移動」をアイコンにして、「編集」と一緒に右上に並べました。削除のために一番下までスクロールする必要はありません。',
+          '選択した複数のアカウントを、まとめてごみ箱に移動できるようになりました。選択バーのエクスポートと削除はアイコンになり、選択した件数は「すべて選択」の横に表示されます。',
+          '暗号化の保護方法を選んだとき、自動バックアップ用のパスワードが未設定なら、すぐに「先にバックアップ用パスワードを設定してください」が開きます。設定すると自動バックアップがオンになってすぐに 1 つ保存され、そのまま暗号化の設定に進みます。「バックアップ」タブに自分で移動する必要はありません。',
+          '配色にミッドナイト、ローズ、アンバー、バイオレット、藤色の 5 つを追加しました。',
+          '英語、ドイツ語、ロシア語、タイ語に 12 文字以内の短い名前を付けました。Edge アドオンのパッケージ検証で、名前が長すぎるという警告が出なくなります。',
+        ],
+      },
+      notes: {
+        zh_TW: ['選加密時自動備份沒啟用的話，會先問要不要啟用。按「啟用並繼續」會用目前的時間設定啟用，並馬上存一份到「下載」底下的備份資料夾。'],
+        en: ['If auto backup is off when you choose encryption, you\'re asked whether to turn it on. "Turn on and continue" turns it on with your current schedule and saves a copy right away to the backup folder under Downloads.'],
+        ja: ['暗号化を選んだときに自動バックアップがオフなら、オンにするかを確認します。「オンにして続ける」を押すと、今の時刻設定でオンになり、「ダウンロード」の下のバックアップフォルダーにすぐ 1 つ保存します。'],
+      },
+    },
+    {
       version: '1.22.4',
       date: '2026-12-14',
       items: {

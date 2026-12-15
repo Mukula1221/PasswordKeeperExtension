@@ -197,7 +197,7 @@
     $('selectMode').hidden = selecting || !entries.length;
     $('selectBar').hidden = !selecting;
     $('checkAll').checked = visible.length > 0 && visible.every((e) => selected.has(e.id));
-    updateExportSelected();
+    updateSelectionTools();
     // 右邊那筆被刪掉、或被搜尋和篩選擋掉時，寬的視窗改顯示清單第一筆。窄的視窗回到清單。
     if (!visible.some((e) => e.id === currentId)) {
       currentId = narrow.matches || !visible.length ? null : visible[0].id;
@@ -216,7 +216,7 @@
           if (check.checked) selected.add(e.id);
           else selected.delete(e.id);
           $('checkAll').checked = lastVisible.every((id) => selected.has(id));
-          updateExportSelected();
+          updateSelectionTools();
         });
         row.appendChild(check);
       }
@@ -326,14 +326,34 @@
     title.appendChild(el('h2', null, e.host));
     title.appendChild(el('div', 'muted', t('opt_detail_dates', fmtDate(e.lastUsedAt), fmtDate(e.createdAt))));
     head.appendChild(title);
-    const site = el('a', 'button', t('opt_open_site'));
+    const actions = el('span', 'head-actions');
+    const site = el('a', 'icon-btn');
+    site.appendChild(svgIcon(ICON.external));
+    site.title = t('opt_open_site');
+    site.setAttribute('aria-label', t('opt_open_site'));
     site.href = siteUrl(e);
     site.target = '_blank';
     site.rel = 'noopener';
-    head.appendChild(site);
+    actions.appendChild(site);
+    const del = el('button', 'icon-btn danger');
+    del.appendChild(svgIcon(ICON.trash));
+    del.title = t('opt_move_to_trash');
+    del.setAttribute('aria-label', t('opt_move_to_trash'));
+    del.addEventListener('click', async () => {
+      if (!confirm(t('opt_confirm_delete', e.host, e.username || t('opt_no_username')))) return;
+      const res = await send({ type: 'entries.delete', id: e.id });
+      if (!res.ok) {
+        toast(t('opt_delete_failed', res.error));
+        return;
+      }
+      toast(tn('opt_moved_to_trash', currentTrashDays()));
+      await load();
+    });
+    actions.appendChild(del);
     const edit = el('button', 'primary', t('opt_edit'));
     edit.addEventListener('click', () => openDialog(e));
-    head.appendChild(edit);
+    actions.appendChild(edit);
+    head.appendChild(actions);
     box.appendChild(head);
 
     for (const issue of issuesById.get(e.id) || []) {
@@ -390,20 +410,6 @@
     switches.appendChild(switchRow(t('opt_site_col_submit'), submitOn, !master || !fillOn, (on) => setSiteSwitch('autoSubmit.set', e.host, on)));
     if (!master) switches.appendChild(el('div', 'help', t('opt_site_master_off')));
     box.appendChild(switches);
-
-    const del = el('button', 'danger', t('opt_move_to_trash'));
-    del.style.alignSelf = 'flex-start';
-    del.addEventListener('click', async () => {
-      if (!confirm(t('opt_confirm_delete', e.host, e.username || t('opt_no_username')))) return;
-      const res = await send({ type: 'entries.delete', id: e.id });
-      if (!res.ok) {
-        toast(t('opt_delete_failed', res.error));
-        return;
-      }
-      toast(tn('opt_moved_to_trash', currentTrashDays()));
-      await load();
-    });
-    box.appendChild(del);
     pane.appendChild(box);
   }
 
@@ -452,11 +458,36 @@
 
   narrow.addEventListener('change', renderList);
 
-  function updateExportSelected() {
-    const btn = $('exportSelected');
-    btn.disabled = selected.size === 0;
-    btn.textContent = selected.size ? tn('opt_export_selected_n', selected.size) : t('opt_export_selected');
+  function setIconLabel(btn, text) {
+    btn.title = text;
+    btn.setAttribute('aria-label', text);
   }
+
+  $('exportSelected').appendChild(svgIcon(ICON.download));
+  $('deleteSelected').appendChild(svgIcon(ICON.trash));
+
+  function updateSelectionTools() {
+    const n = selected.size;
+    $('selectedCount').textContent = n ? tn('opt_selected_n', n) : '';
+    $('exportSelected').disabled = n === 0;
+    $('deleteSelected').disabled = n === 0;
+    setIconLabel($('exportSelected'), n ? tn('opt_export_selected_n', n) : t('opt_export_selected'));
+    setIconLabel($('deleteSelected'), n ? tn('opt_trash_selected_n', n) : t('opt_trash_selected'));
+  }
+
+  $('deleteSelected').addEventListener('click', async () => {
+    const n = selected.size;
+    if (!n) return;
+    if (!confirm(tn('opt_confirm_trash_selected', n, currentTrashDays()))) return;
+    const res = await send({ type: 'entries.deleteMany', ids: [...selected] });
+    if (!res.ok) {
+      toast(t('opt_delete_failed', res.error));
+      return;
+    }
+    selected.clear();
+    toast(tn('opt_moved_to_trash', currentTrashDays()));
+    await load();
+  });
 
   $('checkAll').addEventListener('change', (e) => {
     for (const id of lastVisible) {
@@ -1507,14 +1538,42 @@
     });
   }
 
+  // 加密後忘了密碼只能靠備份檔還原，所以選加密前要有自動備份，而且電腦上先存好一份。
+  // 沒設密碼就問密碼，沒啟用就問要不要啟用，補好後馬上存一份。回傳 ok 或 cancelled，失敗丟錯誤。
+  async function ensureBackupBeforeEncrypt() {
+    const ab = await send({ type: 'autoBackup.get' });
+    if (!ab.ok) throw new Error(ab.error);
+    if (ab.data.hasPassword && ab.data.enabled) return 'ok';
+    let patch;
+    if (!ab.data.hasPassword) {
+      const password = await askPassword({ title: t('opt_backup_first_title'), hint: t('opt_backup_first_hint'), confirm: true });
+      if (password == null) return 'cancelled';
+      patch = { password, enabled: true };
+    } else {
+      const ok = await askChoice({
+        title: t('opt_enable_backup_first_title'),
+        text: t('opt_enable_backup_first_text'),
+        buttons: [
+          { label: t('opt_cancel'), value: false },
+          { label: t('opt_enable_backup_first_ok'), value: true, className: 'primary' },
+        ],
+      });
+      if (!ok) return 'cancelled';
+      patch = { enabled: true };
+    }
+    const set = await send({ type: 'autoBackup.set', ...patch });
+    if (!set.ok) throw new Error(set.error);
+    renderAutoBackup(set.data);
+    const run = await send({ type: 'autoBackup.runNow' });
+    if (!run.ok) throw new Error(run.error);
+    if (run.data.ran) toast(t('opt_backed_up_to', run.data.path));
+    return 'ok';
+  }
+
   // 換保護方式。回傳 cancelled（使用者取消）或 done。
   async function changeLockMode(target) {
     const st = lockSt;
-    if (isEncryptedLock(target)) {
-      const ab = await send({ type: 'autoBackup.get' });
-      if (!ab.ok) throw new Error(ab.error);
-      if (!ab.data.hasPassword) throw new Error(t('opt_lock_needs_backup_password'));
-    }
+    if (isEncryptedLock(target) && (await ensureBackupBeforeEncrypt()) === 'cancelled') return 'cancelled';
     if (isEncryptedLock(st.mode) && !isEncryptedLock(target)) {
       const ok = await askChoice({
         title: t('opt_lock_downgrade_title'),

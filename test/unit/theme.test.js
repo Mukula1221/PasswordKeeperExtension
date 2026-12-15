@@ -1,4 +1,4 @@
-// 三套色系的顏色：每一套定的變數要一樣，文字和底色的對比要夠。
+// 八套色系的顏色：每一套定的變數要一樣，文字和底色的對比要夠。
 // 執行：node --test test/unit/
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -8,7 +8,7 @@ const path = require('path');
 const { loadBackground, OPTIONS } = require('./load-background');
 
 const ROOT = path.join(__dirname, '..', '..');
-const THEMES = ['teal', 'white', 'dark'];
+const THEMES = ['teal', 'white', 'dark', 'midnight', 'rose', 'amber', 'violet', 'wisteria'];
 
 // ui.css 裡 :root[data-theme="xxx"] { ... } 那幾塊的變數
 function cssPalettes() {
@@ -71,7 +71,7 @@ const SHAPE_PAIRS = [
   ['knob-on', 'primary'],
 ];
 
-test('三套色系定的變數一樣', () => {
+test('每一套色系定的變數一樣', () => {
   const p = cssPalettes();
   const keys = Object.keys(p.teal).sort();
   for (const theme of THEMES) assert.deepEqual(Object.keys(p[theme]).sort(), keys, theme + ' 跟青綠定的變數不一樣');
@@ -101,11 +101,11 @@ test('按鈕、開關、圖示和底色的對比至少 3:1', () => {
   assert.deepEqual(low, []);
 });
 
-test('theme.set 只收跟著系統、白色、深色、青綠', async () => {
+test('theme.set 只收跟著系統和八套色系', async () => {
   const bg = loadBackground();
   await bg.settle();
   const stored = async () => (await bg.chrome.storage.local.get('uiTheme')).uiTheme;
-  for (const theme of ['white', 'dark', 'teal']) {
+  for (const theme of THEMES) {
     const res = await bg.send({ type: 'theme.set', theme }, OPTIONS);
     assert.equal(res.ok, true, JSON.stringify(res));
     assert.equal(await stored(), theme);
@@ -120,7 +120,7 @@ test('theme.set 只收跟著系統、白色、深色、青綠', async () => {
   assert.equal(await stored(), undefined);
 });
 
-// 網頁上的畫面（src/content/ui.js）不用 CSS 變數，三套顏色寫在 PALETTES
+// 網頁上的畫面（src/content/ui.js）不用 CSS 變數，每一套的顏色寫在 PALETTES
 function contentPalettes() {
   const vm = require('vm');
   const sandbox = { PK: { i18n: { uiLocale: () => 'zh_TW' } } };
@@ -151,7 +151,7 @@ const CONTENT_TEXT_PAIRS = [
   ['toastText', 'toastBg'],
 ];
 
-test('網頁上的畫面：三套色系的顏色一樣多，文字對比至少 4.5:1', () => {
+test('網頁上的畫面：每一套色系的顏色一樣多，文字對比至少 4.5:1', () => {
   const p = contentPalettes();
   assert.deepEqual(Object.keys(p).sort(), [...THEMES].sort());
   const keys = Object.keys(p.teal).sort();

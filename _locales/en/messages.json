@@ -8,6 +8,9 @@
   "ext_name": {
     "message": "Password Keeper"
   },
+  "ext_short_name": {
+    "message": "PassKeeper"
+  },
   "ext_description": {
     "message": "Saves and autofills sign-in passwords when the browser's own password manager is turned off. Data stays on this computer."
   },
@@ -614,7 +617,7 @@
     "message": "← Back to list"
   },
   "opt_export_selected_title": {
-    "message": "Check the boxes on the left to export those entries as an encrypted file for a coworker"
+    "message": "Check the boxes on the left to export those entries as an encrypted file, or move them to the Trash together"
   },
   "opt_export_selected": {
     "message": "Export selected (encrypted)"
@@ -626,6 +629,33 @@
   "opt_export_selected_n_other": {
     "message": "Export $1 selected (encrypted)",
     "description": "$1 = number of checked entries."
+  },
+  "opt_selected_n_one": {
+    "message": "$1 selected",
+    "description": "$1 = number of checked entries."
+  },
+  "opt_selected_n_other": {
+    "message": "$1 selected",
+    "description": "$1 = number of checked entries."
+  },
+  "opt_trash_selected": {
+    "message": "Move selected to the Trash"
+  },
+  "opt_trash_selected_n_one": {
+    "message": "Move $1 selected to the Trash",
+    "description": "$1 = number of checked entries."
+  },
+  "opt_trash_selected_n_other": {
+    "message": "Move $1 selected to the Trash",
+    "description": "$1 = number of checked entries."
+  },
+  "opt_confirm_trash_selected_one": {
+    "message": "Move $1 selected password to the Trash? You can restore it within $2 days.",
+    "description": "$1 = number of checked entries, $2 = days items stay in the Trash."
+  },
+  "opt_confirm_trash_selected_other": {
+    "message": "Move $1 selected passwords to the Trash? You can restore them within $2 days.",
+    "description": "$1 = number of checked entries, $2 = days items stay in the Trash."
   },
   "opt_check_all_title": {
     "message": "Select all listed"
@@ -1675,7 +1705,7 @@
     "message": "Protection method"
   },
   "opt_lock_mode_tip": {
-    "message": "Safe if the data is copied: someone who copies the browser's data folder still can't read your passwords.\nWith encryption on, if you forget the custom password or system verification stops working, you can only restore from a backup file.\nBoth encryption methods need an auto backup password first."
+    "message": "Safe if the data is copied: someone who copies the browser's data folder still can't read your passwords.\nWith encryption on, if you forget the custom password or system verification stops working, you can only restore from a backup file.\nBoth encryption methods need auto backup turned on first."
   },
   "opt_lock_mode_off": {
     "message": "Off"
@@ -1738,7 +1768,22 @@
     "message": "Couldn't change it: $1"
   },
   "opt_lock_needs_backup_password": {
-    "message": "Set an auto backup password in the Backup tab first."
+    "message": "No auto backup password yet. Choosing this asks you to set one first."
+  },
+  "opt_backup_first_title": {
+    "message": "Set a backup password first"
+  },
+  "opt_backup_first_hint": {
+    "message": "If you forget your password after encrypting, only a backup file can restore your passwords. Once it's set, auto backup turns on and saves a copy right away. The extension doesn't keep this password."
+  },
+  "opt_enable_backup_first_title": {
+    "message": "Turn on auto backup before encrypting"
+  },
+  "opt_enable_backup_first_text": {
+    "message": "If you forget your password after encrypting, only a backup file can restore your passwords. Auto backup will turn on with your current settings and save a copy right away."
+  },
+  "opt_enable_backup_first_ok": {
+    "message": "Turn on and continue"
   },
   "opt_lock_downgrade_title": {
     "message": "Turn off encryption?"
@@ -3125,6 +3170,21 @@
   },
   "opt_theme_teal": {
     "message": "Teal"
+  },
+  "opt_theme_midnight": {
+    "message": "Midnight"
+  },
+  "opt_theme_rose": {
+    "message": "Rose"
+  },
+  "opt_theme_amber": {
+    "message": "Amber"
+  },
+  "opt_theme_violet": {
+    "message": "Violet"
+  },
+  "opt_theme_wisteria": {
+    "message": "Wisteria"
   },
   "opt_theme_failed": {
     "message": "Couldn't change the theme: $1"

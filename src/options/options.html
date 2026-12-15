@@ -50,6 +50,11 @@
     .swatch.white { background: linear-gradient(135deg, #FFFFFF 0 50%, #2563EB 50% 100%); }
     .swatch.dark { background: linear-gradient(135deg, #0E1116 0 50%, #A99BFF 50% 100%); }
     .swatch.teal { background: linear-gradient(135deg, #0F2A2E 0 50%, #19C2AD 50% 100%); }
+    .swatch.midnight { background: linear-gradient(135deg, #0A1020 0 50%, #6EA8FF 50% 100%); }
+    .swatch.rose { background: linear-gradient(135deg, #3A1426 0 50%, #F472B6 50% 100%); }
+    .swatch.amber { background: linear-gradient(135deg, #2E1F12 0 50%, #F59E0B 50% 100%); }
+    .swatch.violet { background: linear-gradient(135deg, #22113F 0 50%, #A78BFA 50% 100%); }
+    .swatch.wisteria { background: linear-gradient(135deg, #EAE4F5 0 50%, #6F5E9E 50% 100%); }
 
     /* 密碼以外的分頁：內容放在中間，最寬 1180px */
     .tabpane { display: flex; flex-direction: column; gap: 14px; }
@@ -97,6 +102,8 @@
     a.button { display: inline-flex; align-items: center; height: 34px; padding: 0 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); color: var(--text); font-size: 13px; text-decoration: none; }
     a.button:hover { background: var(--hover); }
     .detail-head button { height: 34px; }
+    .head-actions .icon-btn { width: 34px; height: 34px; border-radius: 8px; color: var(--text); }
+    .head-actions .icon-btn:hover { background: var(--hover); }
     .issue { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid var(--warn-border); border-radius: 10px; background: var(--warn-bg); color: var(--warn-text); font-size: 13px; }
     .issue .grow { flex: 1 1 200px; }
     .issue button.link { color: var(--warn-text); text-decoration: underline; }
@@ -554,6 +561,11 @@
         <button role="menuitemradio" aria-checked="false" data-theme-choice="white"><span class="swatch white" aria-hidden="true"></span><span class="name" data-i18n="opt_theme_white">白色</span><svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg></button>
         <button role="menuitemradio" aria-checked="false" data-theme-choice="dark"><span class="swatch dark" aria-hidden="true"></span><span class="name" data-i18n="opt_theme_dark">深色</span><svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg></button>
         <button role="menuitemradio" aria-checked="false" data-theme-choice="teal"><span class="swatch teal" aria-hidden="true"></span><span class="name" data-i18n="opt_theme_teal">青綠</span><svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg></button>
+        <button role="menuitemradio" aria-checked="false" data-theme-choice="midnight"><span class="swatch midnight" aria-hidden="true"></span><span class="name" data-i18n="opt_theme_midnight">午夜藍</span><svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg></button>
+        <button role="menuitemradio" aria-checked="false" data-theme-choice="rose"><span class="swatch rose" aria-hidden="true"></span><span class="name" data-i18n="opt_theme_rose">玫瑰</span><svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg></button>
+        <button role="menuitemradio" aria-checked="false" data-theme-choice="amber"><span class="swatch amber" aria-hidden="true"></span><span class="name" data-i18n="opt_theme_amber">琥珀</span><svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg></button>
+        <button role="menuitemradio" aria-checked="false" data-theme-choice="violet"><span class="swatch violet" aria-hidden="true"></span><span class="name" data-i18n="opt_theme_violet">紫羅蘭</span><svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg></button>
+        <button role="menuitemradio" aria-checked="false" data-theme-choice="wisteria"><span class="swatch wisteria" aria-hidden="true"></span><span class="name" data-i18n="opt_theme_wisteria">藤紫</span><svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg></button>
       </div>
     </div>
   </nav>
@@ -582,7 +594,7 @@
               <h1 data-i18n="opt_tab_passwords">密碼</h1>
               <span id="entryCount" class="muted"></span>
               <span class="grow"></span>
-              <button id="selectMode" class="small" title="勾選左邊的方框，把那幾筆匯出成加密檔給同事" data-i18n-title="opt_export_selected_title" data-i18n="opt_select_mode">勾選</button>
+              <button id="selectMode" class="small" title="勾選左邊的方框，把那幾筆匯出成加密檔，或一起移到回收桶" data-i18n-title="opt_export_selected_title" data-i18n="opt_select_mode">勾選</button>
               <button id="add" class="primary small" data-i18n="opt_add_button">＋ 新增</button>
             </div>
             <label class="search-box">
@@ -598,7 +610,9 @@
             </div>
             <div id="selectBar" class="select-bar" hidden>
               <label class="inline"><input type="checkbox" id="checkAll" title="全選目前列出的" data-i18n-title="opt_check_all_title"> <span data-i18n="opt_select_all">全選</span></label>
-              <button id="exportSelected" class="primary small push" disabled data-i18n="opt_export_selected">匯出勾選的（加密）</button>
+              <span id="selectedCount" class="muted"></span>
+              <button id="exportSelected" class="icon-btn push" disabled title="匯出勾選的（加密）" aria-label="匯出勾選的（加密）" data-i18n-title="opt_export_selected" data-i18n-aria-label="opt_export_selected"></button>
+              <button id="deleteSelected" class="icon-btn danger" disabled title="把勾選的移到回收桶" aria-label="把勾選的移到回收桶" data-i18n-title="opt_trash_selected" data-i18n-aria-label="opt_trash_selected"></button>
               <button id="selectCancel" class="small" data-i18n="opt_cancel">取消</button>
             </div>
           </div>
@@ -776,7 +790,7 @@
           <div class="sec-body">
             <h3><span data-i18n="opt_lock_mode_title">保護方式</span><span class="tip" data-i18n-tip="opt_lock_mode_tip" data-tip="防資料被拷走：有人拷走瀏覽器的資料夾，也讀不到密碼。
 加密後，忘了自訂密碼或系統驗證不能用，只能用備份檔還原。
-兩種加密都要先設好自動備份密碼。">?</span><span class="tip" data-i18n-tip="opt_lock_block_tip" data-tip="鎖住時，小視窗、管理頁、網頁自動填入、快捷鍵、瀏覽器驗證視窗都要先解鎖。
+兩種加密都要先啟用自動備份。">?</span><span class="tip" data-i18n-tip="opt_lock_block_tip" data-tip="鎖住時，小視窗、管理頁、網頁自動填入、快捷鍵、瀏覽器驗證視窗都要先解鎖。
 擴充功能的資料夾搬家後要重新設定。">?</span></h3>
             <div id="lockLegacy" class="lock-legacy" data-i18n="opt_lock_legacy_screen" hidden>目前是舊版的「只鎖畫面」，硬碟上的密碼沒有加密，請改選下面一種。</div>
             <div class="lock-modes" role="radiogroup">
@@ -791,14 +805,14 @@
                 <span class="lock-check"><span data-i18n="opt_lock_guard_peek">防旁人偷看</span><span class="sr-only" data-i18n="opt_lock_guard_yes">有</span></span>
                 <span class="lock-check"><span data-i18n="opt_lock_guard_copy">防資料被拷走</span><span class="sr-only" data-i18n="opt_lock_guard_yes">有</span></span>
                 <span class="lock-card-how" data-i18n="opt_lock_how_password">解鎖都打自訂密碼，要多記一組密碼</span>
-                <span class="lock-card-note" data-i18n="opt_lock_needs_backup_password" hidden>先到「備份」分頁設定自動備份密碼。</span>
+                <span class="lock-card-note" data-i18n="opt_lock_needs_backup_password" hidden>還沒設自動備份密碼，選了會先請你設定。</span>
               </label>
               <label id="lockCardHello" class="lock-card">
                 <span class="lock-card-head"><input type="radio" name="lockMode" value="hello"> <span id="lockModeHello" data-i18n="opt_lock_mode_hello">系統驗證加密</span><span id="lockRecommend" class="lock-badge" data-i18n="opt_lock_recommended" hidden>建議</span></span>
                 <span class="lock-check"><span data-i18n="opt_lock_guard_peek">防旁人偷看</span><span class="sr-only" data-i18n="opt_lock_guard_yes">有</span></span>
                 <span class="lock-check"><span data-i18n="opt_lock_guard_copy">防資料被拷走</span><span class="sr-only" data-i18n="opt_lock_guard_yes">有</span></span>
                 <span id="lockHowHello" class="lock-card-how"></span>
-                <span class="lock-card-note" data-i18n="opt_lock_needs_backup_password" hidden>先到「備份」分頁設定自動備份密碼。</span>
+                <span class="lock-card-note" data-i18n="opt_lock_needs_backup_password" hidden>還沒設自動備份密碼，選了會先請你設定。</span>
               </label>
             </div>
             <div id="lockStep" class="lock-step" role="status" hidden></div>

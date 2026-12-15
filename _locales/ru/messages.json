@@ -8,6 +8,9 @@
   "ext_name": {
     "message": "Хранитель паролей"
   },
+  "ext_short_name": {
+    "message": "Хранитель"
+  },
   "ext_description": {
     "message": "Сохраняет пароли и сам заполняет формы входа, когда менеджер паролей браузера отключён. Данные остаются на этом компьютере."
   },
@@ -644,7 +647,7 @@
     "message": "← К списку"
   },
   "opt_export_selected_title": {
-    "message": "Отметьте флажки слева, чтобы экспортировать эти записи в зашифрованный файл для коллеги"
+    "message": "Отметьте флажки слева, чтобы экспортировать эти записи в зашифрованный файл или переместить их в корзину"
   },
   "opt_export_selected": {
     "message": "Экспортировать выбранные (с шифрованием)"
@@ -664,6 +667,57 @@
   "opt_export_selected_n_other": {
     "message": "Экспортировать $1 выбранные записи (с шифрованием)",
     "description": "$1 = number of checked entries."
+  },
+  "opt_selected_n_one": {
+    "message": "Выбрана $1",
+    "description": "$1 = number of checked entries."
+  },
+  "opt_selected_n_few": {
+    "message": "Выбрано $1",
+    "description": "$1 = number of checked entries."
+  },
+  "opt_selected_n_many": {
+    "message": "Выбрано $1",
+    "description": "$1 = number of checked entries."
+  },
+  "opt_selected_n_other": {
+    "message": "Выбрано $1",
+    "description": "$1 = number of checked entries."
+  },
+  "opt_trash_selected": {
+    "message": "Переместить выбранные в корзину"
+  },
+  "opt_trash_selected_n_one": {
+    "message": "Переместить $1 выбранную запись в корзину",
+    "description": "$1 = number of checked entries."
+  },
+  "opt_trash_selected_n_few": {
+    "message": "Переместить $1 выбранные записи в корзину",
+    "description": "$1 = number of checked entries."
+  },
+  "opt_trash_selected_n_many": {
+    "message": "Переместить $1 выбранных записей в корзину",
+    "description": "$1 = number of checked entries."
+  },
+  "opt_trash_selected_n_other": {
+    "message": "Переместить $1 выбранные записи в корзину",
+    "description": "$1 = number of checked entries."
+  },
+  "opt_confirm_trash_selected_one": {
+    "message": "Переместить $1 выбранный пароль в корзину? Восстановить можно в течение $2 дн.",
+    "description": "$1 = number of checked entries, $2 = days items stay in the Trash."
+  },
+  "opt_confirm_trash_selected_few": {
+    "message": "Переместить $1 выбранных пароля в корзину? Восстановить можно в течение $2 дн.",
+    "description": "$1 = number of checked entries, $2 = days items stay in the Trash."
+  },
+  "opt_confirm_trash_selected_many": {
+    "message": "Переместить $1 выбранных паролей в корзину? Восстановить можно в течение $2 дн.",
+    "description": "$1 = number of checked entries, $2 = days items stay in the Trash."
+  },
+  "opt_confirm_trash_selected_other": {
+    "message": "Переместить $1 выбранных пароля в корзину? Восстановить можно в течение $2 дн.",
+    "description": "$1 = number of checked entries, $2 = days items stay in the Trash."
   },
   "opt_check_all_title": {
     "message": "Выбрать все в списке"
@@ -2005,7 +2059,7 @@
     "message": "Способ защиты"
   },
   "opt_lock_mode_tip": {
-    "message": "Защита при копировании данных: даже если кто-то скопирует папку с данными браузера, он не сможет прочитать пароли.\nЕсли при включённом шифровании вы забудете личный пароль или системная проверка подлинности перестанет работать, восстановить данные можно будет только из резервной копии.\nДля обоих способов шифрования сначала нужен пароль автоматического резервного копирования."
+    "message": "Защита при копировании данных: даже если кто-то скопирует папку с данными браузера, он не сможет прочитать пароли.\nЕсли при включённом шифровании вы забудете личный пароль или системная проверка подлинности перестанет работать, восстановить данные можно будет только из резервной копии.\nДля обоих способов шифрования сначала нужно включить автоматическое резервное копирование."
   },
   "opt_lock_mode_off": {
     "message": "Выключено"
@@ -2068,7 +2122,22 @@
     "message": "Не удалось изменить: $1"
   },
   "opt_lock_needs_backup_password": {
-    "message": "Сначала задайте пароль автоматического резервного копирования на вкладке «Резервное копирование»."
+    "message": "Пароль автоматического резервного копирования ещё не задан. При выборе вам сначала предложат его задать."
+  },
+  "opt_backup_first_title": {
+    "message": "Сначала задайте пароль резервной копии"
+  },
+  "opt_backup_first_hint": {
+    "message": "Если после шифрования вы забудете пароль, восстановить пароли можно будет только из резервной копии. После этого автоматическое резервное копирование включится и сразу сохранит копию. Расширение не хранит этот пароль."
+  },
+  "opt_enable_backup_first_title": {
+    "message": "Включите автоматическое резервное копирование перед шифрованием"
+  },
+  "opt_enable_backup_first_text": {
+    "message": "Если после шифрования вы забудете пароль, восстановить пароли можно будет только из резервной копии. Автоматическое резервное копирование включится с текущими настройками и сразу сохранит копию."
+  },
+  "opt_enable_backup_first_ok": {
+    "message": "Включить и продолжить"
   },
   "opt_lock_downgrade_title": {
     "message": "Отключить шифрование?"
@@ -3499,6 +3568,21 @@
   },
   "opt_theme_teal": {
     "message": "Бирюзовая"
+  },
+  "opt_theme_midnight": {
+    "message": "Полночь"
+  },
+  "opt_theme_rose": {
+    "message": "Роза"
+  },
+  "opt_theme_amber": {
+    "message": "Янтарь"
+  },
+  "opt_theme_violet": {
+    "message": "Фиалка"
+  },
+  "opt_theme_wisteria": {
+    "message": "Глициния"
   },
   "opt_theme_failed": {
     "message": "Не удалось сменить тему: $1"

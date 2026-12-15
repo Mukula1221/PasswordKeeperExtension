@@ -8,6 +8,9 @@
   "ext_name": {
     "message": "Passwort-Hüter"
   },
+  "ext_short_name": {
+    "message": "PW-Hüter"
+  },
   "ext_description": {
     "message": "Speichert Passwörter und füllt sie automatisch aus, wenn der Browser-Passwortmanager gesperrt ist. Daten bleiben auf dem Computer."
   },
@@ -614,7 +617,7 @@
     "message": "← Zurück zur Liste"
   },
   "opt_export_selected_title": {
-    "message": "Setzen Sie links Häkchen, um diese Einträge als verschlüsselte Datei für Kollegen zu exportieren"
+    "message": "Setzen Sie links Häkchen, um diese Einträge als verschlüsselte Datei zu exportieren oder gemeinsam in den Papierkorb zu verschieben"
   },
   "opt_export_selected": {
     "message": "Ausgewählte exportieren (verschlüsselt)"
@@ -626,6 +629,33 @@
   "opt_export_selected_n_other": {
     "message": "$1 ausgewählte Einträge exportieren (verschlüsselt)",
     "description": "$1 = number of checked entries."
+  },
+  "opt_selected_n_one": {
+    "message": "$1 ausgewählt",
+    "description": "$1 = number of checked entries."
+  },
+  "opt_selected_n_other": {
+    "message": "$1 ausgewählt",
+    "description": "$1 = number of checked entries."
+  },
+  "opt_trash_selected": {
+    "message": "Ausgewählte in den Papierkorb verschieben"
+  },
+  "opt_trash_selected_n_one": {
+    "message": "$1 ausgewählten Eintrag in den Papierkorb verschieben",
+    "description": "$1 = number of checked entries."
+  },
+  "opt_trash_selected_n_other": {
+    "message": "$1 ausgewählte Einträge in den Papierkorb verschieben",
+    "description": "$1 = number of checked entries."
+  },
+  "opt_confirm_trash_selected_one": {
+    "message": "$1 ausgewähltes Passwort in den Papierkorb verschieben? Sie können es innerhalb von $2 Tagen wiederherstellen.",
+    "description": "$1 = number of checked entries, $2 = days items stay in the Trash."
+  },
+  "opt_confirm_trash_selected_other": {
+    "message": "$1 ausgewählte Passwörter in den Papierkorb verschieben? Sie können sie innerhalb von $2 Tagen wiederherstellen.",
+    "description": "$1 = number of checked entries, $2 = days items stay in the Trash."
   },
   "opt_check_all_title": {
     "message": "Alle angezeigten auswählen"
@@ -1675,7 +1705,7 @@
     "message": "Schutzmethode"
   },
   "opt_lock_mode_tip": {
-    "message": "Geschützt, falls Daten kopiert werden: Wer den Datenordner des Browsers kopiert, kann die Passwörter trotzdem nicht lesen.\nMit Verschlüsselung gilt: Wenn Sie das eigene Passwort vergessen oder die Systemauthentifizierung nicht mehr funktioniert, hilft nur das Wiederherstellen aus einer Sicherungsdatei.\nFür beide Verschlüsselungsarten muss zuerst ein Passwort für die automatische Sicherung festgelegt sein."
+    "message": "Geschützt, falls Daten kopiert werden: Wer den Datenordner des Browsers kopiert, kann die Passwörter trotzdem nicht lesen.\nMit Verschlüsselung gilt: Wenn Sie das eigene Passwort vergessen oder die Systemauthentifizierung nicht mehr funktioniert, hilft nur das Wiederherstellen aus einer Sicherungsdatei.\nFür beide Verschlüsselungsarten muss zuerst die automatische Sicherung eingeschaltet sein."
   },
   "opt_lock_mode_off": {
     "message": "Aus"
@@ -1738,7 +1768,22 @@
     "message": "Änderung fehlgeschlagen: $1"
   },
   "opt_lock_needs_backup_password": {
-    "message": "Legen Sie zuerst im Tab „Sicherung“ ein Passwort für die automatische Sicherung fest."
+    "message": "Noch kein Passwort für die automatische Sicherung. Bei Auswahl werden Sie zuerst danach gefragt."
+  },
+  "opt_backup_first_title": {
+    "message": "Legen Sie zuerst ein Sicherungspasswort fest"
+  },
+  "opt_backup_first_hint": {
+    "message": "Wenn Sie Ihr Passwort nach dem Verschlüsseln vergessen, lassen sich Ihre Passwörter nur aus einer Sicherungsdatei wiederherstellen. Danach wird die automatische Sicherung eingeschaltet und sofort eine Kopie gespeichert. Die Erweiterung speichert dieses Passwort nicht."
+  },
+  "opt_enable_backup_first_title": {
+    "message": "Vor dem Verschlüsseln die automatische Sicherung einschalten"
+  },
+  "opt_enable_backup_first_text": {
+    "message": "Wenn Sie Ihr Passwort nach dem Verschlüsseln vergessen, lassen sich Ihre Passwörter nur aus einer Sicherungsdatei wiederherstellen. Die automatische Sicherung wird mit Ihren aktuellen Einstellungen eingeschaltet und speichert sofort eine Kopie."
+  },
+  "opt_enable_backup_first_ok": {
+    "message": "Einschalten und weiter"
   },
   "opt_lock_downgrade_title": {
     "message": "Verschlüsselung ausschalten?"
@@ -3125,6 +3170,21 @@
   },
   "opt_theme_teal": {
     "message": "Petrol"
+  },
+  "opt_theme_midnight": {
+    "message": "Mitternacht"
+  },
+  "opt_theme_rose": {
+    "message": "Rose"
+  },
+  "opt_theme_amber": {
+    "message": "Bernstein"
+  },
+  "opt_theme_violet": {
+    "message": "Violett"
+  },
+  "opt_theme_wisteria": {
+    "message": "Glyzinie"
   },
   "opt_theme_failed": {
     "message": "Farbschema konnte nicht geändert werden: $1"

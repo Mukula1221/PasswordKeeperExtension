@@ -8,6 +8,9 @@
   "ext_name": {
     "message": "パスワードキーパー"
   },
+  "ext_short_name": {
+    "message": "パスワードキーパー"
+  },
   "ext_description": {
     "message": "ブラウザーのパスワード管理が使えないときに、ログイン情報を保存して自動入力します。データはこのパソコンにだけ保存されます。"
   },
@@ -614,7 +617,7 @@
     "message": "← 一覧に戻る"
   },
   "opt_export_selected_title": {
-    "message": "左のチェックボックスで選んだ項目を、同僚に渡す暗号化ファイルとしてエクスポートします"
+    "message": "左のチェックボックスで選んだ項目を、暗号化ファイルとしてエクスポートするか、まとめてごみ箱に移動します"
   },
   "opt_export_selected": {
     "message": "選択した項目をエクスポート（暗号化）"
@@ -626,6 +629,33 @@
   "opt_export_selected_n_other": {
     "message": "選択した $1 件をエクスポート（暗号化）",
     "description": "$1 = number of checked entries."
+  },
+  "opt_selected_n_one": {
+    "message": "$1 件選択中",
+    "description": "$1 = number of checked entries."
+  },
+  "opt_selected_n_other": {
+    "message": "$1 件選択中",
+    "description": "$1 = number of checked entries."
+  },
+  "opt_trash_selected": {
+    "message": "選択した項目をごみ箱に移動"
+  },
+  "opt_trash_selected_n_one": {
+    "message": "選択した $1 件をごみ箱に移動",
+    "description": "$1 = number of checked entries."
+  },
+  "opt_trash_selected_n_other": {
+    "message": "選択した $1 件をごみ箱に移動",
+    "description": "$1 = number of checked entries."
+  },
+  "opt_confirm_trash_selected_one": {
+    "message": "選択した $1 件をごみ箱に移動しますか？$2 日以内なら復元できます。",
+    "description": "$1 = number of checked entries, $2 = days items stay in the Trash."
+  },
+  "opt_confirm_trash_selected_other": {
+    "message": "選択した $1 件をごみ箱に移動しますか？$2 日以内なら復元できます。",
+    "description": "$1 = number of checked entries, $2 = days items stay in the Trash."
   },
   "opt_check_all_title": {
     "message": "表示中の項目をすべて選択"
@@ -1675,7 +1705,7 @@
     "message": "保護方法"
   },
   "opt_lock_mode_tip": {
-    "message": "コピーされても読まれない：ブラウザーのデータフォルダーをコピーされても、パスワードは読めません。\n暗号化した後にカスタムパスワードを忘れたり、システム認証が使えなくなったりした場合は、バックアップファイルから復元するしかありません。\nどちらの暗号化も、先に自動バックアップ用のパスワードを設定する必要があります。"
+    "message": "コピーされても読まれない：ブラウザーのデータフォルダーをコピーされても、パスワードは読めません。\n暗号化した後にカスタムパスワードを忘れたり、システム認証が使えなくなったりした場合は、バックアップファイルから復元するしかありません。\nどちらの暗号化も、先に自動バックアップをオンにする必要があります。"
   },
   "opt_lock_mode_off": {
     "message": "オフ"
@@ -1738,7 +1768,22 @@
     "message": "変更できませんでした：$1"
   },
   "opt_lock_needs_backup_password": {
-    "message": "先に「バックアップ」タブで自動バックアップ用のパスワードを設定してください。"
+    "message": "自動バックアップ用のパスワードが未設定です。選ぶと、先に設定する画面が開きます。"
+  },
+  "opt_backup_first_title": {
+    "message": "先にバックアップ用パスワードを設定してください"
+  },
+  "opt_backup_first_hint": {
+    "message": "暗号化後にパスワードを忘れると、バックアップファイルからしか復元できません。設定すると自動バックアップがオンになり、すぐに 1 つ保存します。拡張機能はこのパスワードを保存しません。"
+  },
+  "opt_enable_backup_first_title": {
+    "message": "暗号化の前に自動バックアップをオンにします"
+  },
+  "opt_enable_backup_first_text": {
+    "message": "暗号化後にパスワードを忘れると、バックアップファイルからしか復元できません。今の設定で自動バックアップをオンにし、すぐに 1 つ保存します。"
+  },
+  "opt_enable_backup_first_ok": {
+    "message": "オンにして続ける"
   },
   "opt_lock_downgrade_title": {
     "message": "暗号化をオフにしますか？"
@@ -3125,6 +3170,21 @@
   },
   "opt_theme_teal": {
     "message": "青緑"
+  },
+  "opt_theme_midnight": {
+    "message": "ミッドナイト"
+  },
+  "opt_theme_rose": {
+    "message": "ローズ"
+  },
+  "opt_theme_amber": {
+    "message": "アンバー"
+  },
+  "opt_theme_violet": {
+    "message": "バイオレット"
+  },
+  "opt_theme_wisteria": {
+    "message": "藤色"
   },
   "opt_theme_failed": {
     "message": "配色を変更できませんでした：$1"

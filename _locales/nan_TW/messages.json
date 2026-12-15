@@ -8,6 +8,9 @@
   "ext_name": {
     "message": "密碼小管家"
   },
+  "ext_short_name": {
+    "message": "密碼小管家"
+  },
   "ext_description": {
     "message": "共登入的帳號密碼記起來閣自動填入，補轉來予人鎖起來的瀏覽器密碼管理功能。資料干焦存佇這台電腦。"
   },
@@ -614,7 +617,7 @@
     "message": "← 轉去清單"
   },
   "opt_export_selected_title": {
-    "message": "勾倒爿的框仔，共彼幾筆匯出做加密檔予同事"
+    "message": "勾倒爿的框仔，共彼幾筆匯出做加密檔，抑是做伙徙去回收桶"
   },
   "opt_export_selected": {
     "message": "匯出有勾的（加密）"
@@ -626,6 +629,33 @@
   "opt_export_selected_n_other": {
     "message": "匯出有勾的 $1 筆（加密）",
     "description": "$1 = number of checked entries."
+  },
+  "opt_selected_n_one": {
+    "message": "揀 $1 筆",
+    "description": "$1 = number of checked entries."
+  },
+  "opt_selected_n_other": {
+    "message": "揀 $1 筆",
+    "description": "$1 = number of checked entries."
+  },
+  "opt_trash_selected": {
+    "message": "共有勾的徙去回收桶"
+  },
+  "opt_trash_selected_n_one": {
+    "message": "共有勾的 $1 筆徙去回收桶",
+    "description": "$1 = number of checked entries."
+  },
+  "opt_trash_selected_n_other": {
+    "message": "共有勾的 $1 筆徙去回收桶",
+    "description": "$1 = number of checked entries."
+  },
+  "opt_confirm_trash_selected_one": {
+    "message": "欲共有勾的 $1 筆徙去回收桶無？$2 工內會當復原。",
+    "description": "$1 = number of checked entries, $2 = days items stay in the Trash."
+  },
+  "opt_confirm_trash_selected_other": {
+    "message": "欲共有勾的 $1 筆徙去回收桶無？$2 工內會當復原。",
+    "description": "$1 = number of checked entries, $2 = days items stay in the Trash."
   },
   "opt_check_all_title": {
     "message": "攏揀這馬列出來的"
@@ -1675,7 +1705,7 @@
     "message": "保護方式"
   },
   "opt_lock_mode_tip": {
-    "message": "防資料予人拷走：有人共瀏覽器的資料夾拷走，嘛讀袂著密碼。\n加密了後，若袂記得自訂密碼抑是系統驗證袂當用，就干焦會當用備份檔還原。\n兩種加密攏愛先設好自動備份密碼。"
+    "message": "防資料予人拷走：有人共瀏覽器的資料夾拷走，嘛讀袂著密碼。\n加密了後，若袂記得自訂密碼抑是系統驗證袂當用，就干焦會當用備份檔還原。\n兩種加密攏愛先啟用自動備份。"
   },
   "opt_lock_mode_off": {
     "message": "關掉"
@@ -1738,7 +1768,22 @@
     "message": "無改成功：$1"
   },
   "opt_lock_needs_backup_password": {
-    "message": "先去「備份」分頁設定自動備份密碼。"
+    "message": "猶未設自動備份密碼，揀了會先請你設定。"
+  },
+  "opt_backup_first_title": {
+    "message": "請先設定備份密碼"
+  },
+  "opt_backup_first_hint": {
+    "message": "加密了後袂記得密碼，就干焦會當用備份檔還原。設好了後會啟用自動備份，閣隨存一份。擴充功能袂共這組密碼記起來。"
+  },
+  "opt_enable_backup_first_title": {
+    "message": "加密進前先啟用自動備份"
+  },
+  "opt_enable_backup_first_text": {
+    "message": "加密了後袂記得密碼，就干焦會當用備份檔還原。會照這馬的設定啟用自動備份，閣隨存一份。"
+  },
+  "opt_enable_backup_first_ok": {
+    "message": "啟用閣繼續"
   },
   "opt_lock_downgrade_title": {
     "message": "敢欲改做無加密？"
@@ -3125,6 +3170,21 @@
   },
   "opt_theme_teal": {
     "message": "青綠"
+  },
+  "opt_theme_midnight": {
+    "message": "半暝藍"
+  },
+  "opt_theme_rose": {
+    "message": "玫瑰"
+  },
+  "opt_theme_amber": {
+    "message": "琥珀"
+  },
+  "opt_theme_violet": {
+    "message": "紫羅蘭"
+  },
+  "opt_theme_wisteria": {
+    "message": "藤紫"
   },
   "opt_theme_failed": {
     "message": "色系無換成功：$1"

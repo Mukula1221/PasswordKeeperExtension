@@ -16,9 +16,9 @@
   };
   const fontStack = () => '-apple-system, "Segoe UI", ' + (FONTS[uiLocale()] || '"Microsoft JhengHei", "PingFang TC", "Noto Sans TC"') + ', sans-serif';
 
-  // 三套色系，跟 src/shared/ui.css 的顏色對應。網頁上的畫面在 closed shadow DOM 裡，不用 CSS 變數：
+  // 每一套色系跟 src/shared/ui.css 的顏色對應。網頁上的畫面在 closed shadow DOM 裡，不用 CSS 變數：
   // 變數會從外框繼承，網頁的樣式表可以改外框的變數，把小管家的畫面改成透明或換顏色。顏色直接寫進樣式，網頁就碰不到。
-  // test/unit/theme.test.js 會檢查三套的顏色一樣多、文字對比夠不夠。
+  // test/unit/theme.test.js 會檢查每一套的顏色一樣多、文字對比夠不夠。
   const PALETTES = {
     teal: {
       card: '#FFFFFF', text: '#10201E', muted: '#51625F', border: '#DDE7E5', divider: '#EEF3F2', field: '#FFFFFF', fieldBorder: '#B9C9C5',
@@ -43,6 +43,46 @@
       barBg: '#161B22', barText: '#E6EDF3', barMuted: '#9AA7B4', barBorder: '#2A323D', barButtonBorder: '#3E4855', barHover: '#1F2630',
       barField: '#0E1116', barLink: '#C9C0FF', barPrimary: '#A99BFF', barOnPrimary: '#15112E',
       logoBg: '#A99BFF', logoFg: '#15112E', toastBg: '#2A323D', toastText: '#E6EDF3', shadow: 'rgba(0,0,0,.5)',
+    },
+    midnight: {
+      card: '#111A2E', text: '#E5ECF7', muted: '#9AA9C2', border: '#24324F', divider: '#1C2945', field: '#0A1020', fieldBorder: '#3A4A6B',
+      primary: '#6EA8FF', onPrimary: '#0A1630', soft: '#1B2E55', softText: '#CFE0FF', selected: '#182A4D', link: '#9CC3FF',
+      button: '#16213A', buttonText: '#E5ECF7', buttonHover: '#1C2945', warnBg: '#3A2A12', warnText: '#F5C77E',
+      barBg: '#070C18', barText: '#E5ECF7', barMuted: '#9AA9C2', barBorder: '#24324F', barButtonBorder: '#24324F', barHover: '#111A2E',
+      barField: '#16213A', barLink: '#9CC3FF', barPrimary: '#6EA8FF', barOnPrimary: '#0A1630',
+      logoBg: '#6EA8FF', logoFg: '#0A1630', toastBg: '#24324F', toastText: '#E5ECF7', shadow: 'rgba(0,0,0,.5)',
+    },
+    rose: {
+      card: '#FFFFFF', text: '#2A1820', muted: '#6B5560', border: '#EBDCE3', divider: '#F3E9EE', field: '#FFFFFF', fieldBorder: '#CDB4C0',
+      primary: '#BE185D', onPrimary: '#FFFFFF', soft: '#FCE7F0', softText: '#8E1248', selected: '#FCE7F0', link: '#9D174D',
+      button: '#F3E9EE', buttonText: '#2A1820', buttonHover: '#EEDFE6', warnBg: '#FFF1DC', warnText: '#7A4500',
+      barBg: '#3A1426', barText: '#FBEAF1', barMuted: '#D9AFC2', barBorder: '#3A1426', barButtonBorder: '#67304A', barHover: '#4A1B31',
+      barField: '#4C1D33', barLink: '#F9A8D4', barPrimary: '#F472B6', barOnPrimary: '#3A1426',
+      logoBg: '#F472B6', logoFg: '#3A1426', toastBg: '#2A1820', toastText: '#FFFFFF', shadow: 'rgba(58,20,38,.25)',
+    },
+    amber: {
+      card: '#FFFFFF', text: '#26190C', muted: '#6A5A48', border: '#E8DDCD', divider: '#F2EADF', field: '#FFFFFF', fieldBorder: '#CDBBA3',
+      primary: '#B45309', onPrimary: '#FFFFFF', soft: '#F8E2C2', softText: '#7C3A06', selected: '#F8E2C2', link: '#8F4307',
+      button: '#F2EADF', buttonText: '#26190C', buttonHover: '#EBE0D1', warnBg: '#FFF1DC', warnText: '#7A4500',
+      barBg: '#2E1F12', barText: '#F8EEDF', barMuted: '#D2B999', barBorder: '#2E1F12', barButtonBorder: '#5A4129', barHover: '#3B2918',
+      barField: '#3F2B1A', barLink: '#FCD38D', barPrimary: '#F59E0B', barOnPrimary: '#2E1F12',
+      logoBg: '#F59E0B', logoFg: '#2E1F12', toastBg: '#26190C', toastText: '#FFFFFF', shadow: 'rgba(46,31,18,.25)',
+    },
+    violet: {
+      card: '#FFFFFF', text: '#1C1530', muted: '#5E5675', border: '#E3DFF1', divider: '#EFECF7', field: '#FFFFFF', fieldBorder: '#C2BADB',
+      primary: '#6D28D9', onPrimary: '#FFFFFF', soft: '#EFE7FD', softText: '#5B21B6', selected: '#EFE7FD', link: '#5B21B6',
+      button: '#EFECF7', buttonText: '#1C1530', buttonHover: '#E6E1F3', warnBg: '#FFF1DC', warnText: '#7A4500',
+      barBg: '#22113F', barText: '#F0EAFF', barMuted: '#BBA8E6', barBorder: '#22113F', barButtonBorder: '#44306E', barHover: '#2D1850',
+      barField: '#2F1A55', barLink: '#C4B5FD', barPrimary: '#A78BFA', barOnPrimary: '#22113F',
+      logoBg: '#A78BFA', logoFg: '#22113F', toastBg: '#1C1530', toastText: '#FFFFFF', shadow: 'rgba(34,17,63,.25)',
+    },
+    wisteria: {
+      card: '#FDFCFF', text: '#241D33', muted: '#5E5571', border: '#DED6EE', divider: '#ECE7F5', field: '#FDFCFF', fieldBorder: '#BFB3D6',
+      primary: '#6F5E9E', onPrimary: '#FFFFFF', soft: '#ECE6F7', softText: '#4F4180', selected: '#E7E0F4', link: '#57478A',
+      button: '#ECE7F5', buttonText: '#241D33', buttonHover: '#E3DCF0', warnBg: '#FFF1DC', warnText: '#7A4500',
+      barBg: '#EAE4F5', barText: '#241D33', barMuted: '#5A5170', barBorder: '#DED6EE', barButtonBorder: '#D3C9E6', barHover: '#E0D8EF',
+      barField: '#E0D8EF', barLink: '#4F4180', barPrimary: '#6F5E9E', barOnPrimary: '#FFFFFF',
+      logoBg: '#6F5E9E', logoFg: '#FFFFFF', toastBg: '#241D33', toastText: '#FFFFFF', shadow: 'rgba(36,29,51,.18)',
     },
   };
 
