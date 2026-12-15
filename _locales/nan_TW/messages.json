@@ -1705,7 +1705,7 @@
     "message": "保護方式"
   },
   "opt_lock_mode_tip": {
-    "message": "防資料予人拷走：有人共瀏覽器的資料夾拷走，嘛讀袂著密碼。\n加密了後，若袂記得自訂密碼抑是系統驗證袂當用，就干焦會當用備份檔還原。\n兩種加密攏愛先設好自動備份密碼。"
+    "message": "防資料予人拷走：有人共瀏覽器的資料夾拷走，嘛讀袂著密碼。\n加密了後，若袂記得自訂密碼抑是系統驗證袂當用，就干焦會當用備份檔還原。\n兩種加密攏愛先啟用自動備份。"
   },
   "opt_lock_mode_off": {
     "message": "關掉"
@@ -1768,7 +1768,22 @@
     "message": "無改成功：$1"
   },
   "opt_lock_needs_backup_password": {
-    "message": "先去「備份」分頁設定自動備份密碼。"
+    "message": "猶未設自動備份密碼，揀了會先請你設定。"
+  },
+  "opt_backup_first_title": {
+    "message": "請先設定備份密碼"
+  },
+  "opt_backup_first_hint": {
+    "message": "加密了後袂記得密碼，就干焦會當用備份檔還原。設好了後會啟用自動備份，閣隨存一份。擴充功能袂共這組密碼記起來。"
+  },
+  "opt_enable_backup_first_title": {
+    "message": "加密進前先啟用自動備份"
+  },
+  "opt_enable_backup_first_text": {
+    "message": "加密了後袂記得密碼，就干焦會當用備份檔還原。會照這馬的設定啟用自動備份，閣隨存一份。"
+  },
+  "opt_enable_backup_first_ok": {
+    "message": "啟用閣繼續"
   },
   "opt_lock_downgrade_title": {
     "message": "敢欲改做無加密？"

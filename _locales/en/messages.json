@@ -1705,7 +1705,7 @@
     "message": "Protection method"
   },
   "opt_lock_mode_tip": {
-    "message": "Safe if the data is copied: someone who copies the browser's data folder still can't read your passwords.\nWith encryption on, if you forget the custom password or system verification stops working, you can only restore from a backup file.\nBoth encryption methods need an auto backup password first."
+    "message": "Safe if the data is copied: someone who copies the browser's data folder still can't read your passwords.\nWith encryption on, if you forget the custom password or system verification stops working, you can only restore from a backup file.\nBoth encryption methods need auto backup turned on first."
   },
   "opt_lock_mode_off": {
     "message": "Off"
@@ -1768,7 +1768,22 @@
     "message": "Couldn't change it: $1"
   },
   "opt_lock_needs_backup_password": {
-    "message": "Set an auto backup password in the Backup tab first."
+    "message": "No auto backup password yet. Choosing this asks you to set one first."
+  },
+  "opt_backup_first_title": {
+    "message": "Set a backup password first"
+  },
+  "opt_backup_first_hint": {
+    "message": "If you forget your password after encrypting, only a backup file can restore your passwords. Once it's set, auto backup turns on and saves a copy right away. The extension doesn't keep this password."
+  },
+  "opt_enable_backup_first_title": {
+    "message": "Turn on auto backup before encrypting"
+  },
+  "opt_enable_backup_first_text": {
+    "message": "If you forget your password after encrypting, only a backup file can restore your passwords. Auto backup will turn on with your current settings and save a copy right away."
+  },
+  "opt_enable_backup_first_ok": {
+    "message": "Turn on and continue"
   },
   "opt_lock_downgrade_title": {
     "message": "Turn off encryption?"

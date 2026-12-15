@@ -3384,7 +3384,8 @@ test('自訂密碼加密：瀏覽器重開還沒解鎖時，自動備份照樣�
 
 test('系統驗證加密：虛擬驗證器給 PRF 秘密值，瀏覽器重開後按系統驗證就解得開', async () => {
   await seedEntry('right');
-  await setBackupPassword();
+  // 自動備份已經啟用，選加密時才會直接進入系統驗證，不先問要不要啟用
+  await w.eval(`handlers['autoBackup.set']({ password: 'backup-pass-123', enabled: true }).then(() => true)`);
   const page = await openPage(b.cdp, 'about:blank');
   await page.send('WebAuthn.enable', { enableUI: false });
   await page.send('WebAuthn.addVirtualAuthenticator', {
@@ -3555,7 +3556,7 @@ test('管理頁：忘了自訂密碼要確認兩次，第二次寫出最近備�
   await closePage(page);
 });
 
-test('管理頁：保護方式有三張卡片，沒設自動備份密碼選加密會被擋', async () => {
+test('管理頁：保護方式有三張卡片，沒設自動備份選加密會先引導設定', async () => {
   await seedEntry('right');
   const page = await open('chrome-extension://' + extId + '/src/options/options.html#settings', 1200);
   await page.eval(`document.querySelector('#tab-settings > details.card').open = true`);
@@ -3578,30 +3579,47 @@ test('管理頁：保護方式有三張卡片，沒設自動備份密碼選加�
   await page.eval(`document.querySelector('#tab-settings > details.card').scrollIntoView()`);
   await page.screenshot(path.join(SHOTS, 'lock-cards-no-backup.png'));
   await page.click('input[name="lockMode"][value="password"]');
-  const toastText = await until(() => page.eval(`document.getElementById('toast').textContent`), 3000);
-  check(toastText.includes('自動備份密碼'), '要說先設自動備份密碼：' + toastText);
-  check(await until(() => page.eval(`document.querySelector('input[name="lockMode"][value="off"]').checked`), 2000), '沒改成功要回到關閉');
+  check(await until(() => page.eval(`document.getElementById('pwDialog').open`), 3000), '沒設自動備份密碼，要直接打開設定備份密碼的視窗');
+  const pwTitle = await page.eval(`document.getElementById('pwTitle').textContent`);
+  check(pwTitle === (await msgOf('opt_backup_first_title')), '視窗標題要寫請先設定備份密碼：' + pwTitle);
+  await page.screenshot(path.join(SHOTS, 'lock-backup-first.png'));
+  await page.eval(`document.getElementById('pwCancel').click()`);
+  check(await until(() => page.eval(`document.querySelector('input[name="lockMode"][value="off"]').checked`), 2000), '取消要回到關閉');
+  check(!(await w.eval('getAutoBackupKey().then(Boolean)')), '取消不能存備份密碼');
 
   await setBackupPassword();
   await page.eval('renderLock()');
   check(await until(async () => (await notes()).every((n) => !n[1]), 2000), '設好自動備份密碼，提示要拿掉：' + JSON.stringify(await notes()));
-  // 走管理頁選自訂密碼加密的流程：問密碼的對話框一打開就填好按確定，系統驗證一叫就記下來
+  // 走管理頁選自訂密碼加密的流程：自動備份沒啟用，先問要不要啟用，按「啟用並繼續」。
+  // 問密碼的對話框一打開就填好按確定，系統驗證一叫就記下來
   const viaPage = await page.eval(`(async () => {
     const calls = [];
+    const opened = [];
     for (const name of ['create', 'setupHello', 'assertion']) PK.webauthnClient[name] = async () => { calls.push(name); throw new Error(name); };
     const dlg = document.getElementById('pwDialog');
+    const choice = document.getElementById('choiceDialog');
     const answer = new MutationObserver(() => {
-      if (!dlg.open) return;
-      document.getElementById('pw1').value = ${JSON.stringify(MASTER)};
-      document.getElementById('pw2').value = ${JSON.stringify(MASTER)};
-      document.getElementById('pwOk').click();
+      if (choice.open && opened[opened.length - 1] !== 'choice') {
+        opened.push('choice');
+        document.querySelector('#choiceButtons .primary').click();
+      }
+      if (dlg.open && opened[opened.length - 1] !== 'pw') {
+        opened.push('pw');
+        document.getElementById('pw1').value = ${JSON.stringify(MASTER)};
+        document.getElementById('pw2').value = ${JSON.stringify(MASTER)};
+        document.getElementById('pwOk').click();
+      }
     });
-    answer.observe(dlg, { attributes: true, attributeFilter: ['open'] });
+    for (const d of [dlg, choice]) answer.observe(d, { attributes: true, attributeFilter: ['open'] });
     const result = await changeLockMode('password').catch((e) => e.message);
     answer.disconnect();
-    return { result, calls };
+    return { result, calls, opened };
   })()`);
   check(viaPage.result === 'done' && viaPage.calls.length === 0, '選自訂密碼加密不能叫系統驗證：' + JSON.stringify(viaPage));
+  check(sameList(viaPage.opened, ['choice', 'pw']), '要先問啟用自動備份，再問自訂密碼：' + JSON.stringify(viaPage.opened));
+  check((await w.eval(`handlers['autoBackup.get']()`)).enabled, '選加密時要順便啟用自動備份');
+  const kinds = await w.eval('getSettings().then((s) => s.backupLog.map((x) => x.kind))');
+  check(kinds[0] === 'now', '選加密前要馬上存一份備份：' + JSON.stringify(kinds));
   await page.eval('renderLock()');
   await sleep(200);
   const st = await page.eval(`({

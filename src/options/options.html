@@ -780,7 +780,7 @@
           <div class="sec-body">
             <h3><span data-i18n="opt_lock_mode_title">保護方式</span><span class="tip" data-i18n-tip="opt_lock_mode_tip" data-tip="防資料被拷走：有人拷走瀏覽器的資料夾，也讀不到密碼。
 加密後，忘了自訂密碼或系統驗證不能用，只能用備份檔還原。
-兩種加密都要先設好自動備份密碼。">?</span><span class="tip" data-i18n-tip="opt_lock_block_tip" data-tip="鎖住時，小視窗、管理頁、網頁自動填入、快捷鍵、瀏覽器驗證視窗都要先解鎖。
+兩種加密都要先啟用自動備份。">?</span><span class="tip" data-i18n-tip="opt_lock_block_tip" data-tip="鎖住時，小視窗、管理頁、網頁自動填入、快捷鍵、瀏覽器驗證視窗都要先解鎖。
 擴充功能的資料夾搬家後要重新設定。">?</span></h3>
             <div id="lockLegacy" class="lock-legacy" data-i18n="opt_lock_legacy_screen" hidden>目前是舊版的「只鎖畫面」，硬碟上的密碼沒有加密，請改選下面一種。</div>
             <div class="lock-modes" role="radiogroup">
@@ -795,14 +795,14 @@
                 <span class="lock-check"><span data-i18n="opt_lock_guard_peek">防旁人偷看</span><span class="sr-only" data-i18n="opt_lock_guard_yes">有</span></span>
                 <span class="lock-check"><span data-i18n="opt_lock_guard_copy">防資料被拷走</span><span class="sr-only" data-i18n="opt_lock_guard_yes">有</span></span>
                 <span class="lock-card-how" data-i18n="opt_lock_how_password">解鎖都打自訂密碼，要多記一組密碼</span>
-                <span class="lock-card-note" data-i18n="opt_lock_needs_backup_password" hidden>先到「備份」分頁設定自動備份密碼。</span>
+                <span class="lock-card-note" data-i18n="opt_lock_needs_backup_password" hidden>還沒設自動備份密碼，選了會先請你設定。</span>
               </label>
               <label id="lockCardHello" class="lock-card">
                 <span class="lock-card-head"><input type="radio" name="lockMode" value="hello"> <span id="lockModeHello" data-i18n="opt_lock_mode_hello">系統驗證加密</span><span id="lockRecommend" class="lock-badge" data-i18n="opt_lock_recommended" hidden>建議</span></span>
                 <span class="lock-check"><span data-i18n="opt_lock_guard_peek">防旁人偷看</span><span class="sr-only" data-i18n="opt_lock_guard_yes">有</span></span>
                 <span class="lock-check"><span data-i18n="opt_lock_guard_copy">防資料被拷走</span><span class="sr-only" data-i18n="opt_lock_guard_yes">有</span></span>
                 <span id="lockHowHello" class="lock-card-how"></span>
-                <span class="lock-card-note" data-i18n="opt_lock_needs_backup_password" hidden>先到「備份」分頁設定自動備份密碼。</span>
+                <span class="lock-card-note" data-i18n="opt_lock_needs_backup_password" hidden>還沒設自動備份密碼，選了會先請你設定。</span>
               </label>
             </div>
             <div id="lockStep" class="lock-step" role="status" hidden></div>

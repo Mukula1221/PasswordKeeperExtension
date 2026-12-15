@@ -1538,14 +1538,42 @@
     });
   }
 
+  // 加密後忘了密碼只能靠備份檔還原，所以選加密前要有自動備份，而且電腦上先存好一份。
+  // 沒設密碼就問密碼，沒啟用就問要不要啟用，補好後馬上存一份。回傳 ok 或 cancelled，失敗丟錯誤。
+  async function ensureBackupBeforeEncrypt() {
+    const ab = await send({ type: 'autoBackup.get' });
+    if (!ab.ok) throw new Error(ab.error);
+    if (ab.data.hasPassword && ab.data.enabled) return 'ok';
+    let patch;
+    if (!ab.data.hasPassword) {
+      const password = await askPassword({ title: t('opt_backup_first_title'), hint: t('opt_backup_first_hint'), confirm: true });
+      if (password == null) return 'cancelled';
+      patch = { password, enabled: true };
+    } else {
+      const ok = await askChoice({
+        title: t('opt_enable_backup_first_title'),
+        text: t('opt_enable_backup_first_text'),
+        buttons: [
+          { label: t('opt_cancel'), value: false },
+          { label: t('opt_enable_backup_first_ok'), value: true, className: 'primary' },
+        ],
+      });
+      if (!ok) return 'cancelled';
+      patch = { enabled: true };
+    }
+    const set = await send({ type: 'autoBackup.set', ...patch });
+    if (!set.ok) throw new Error(set.error);
+    renderAutoBackup(set.data);
+    const run = await send({ type: 'autoBackup.runNow' });
+    if (!run.ok) throw new Error(run.error);
+    if (run.data.ran) toast(t('opt_backed_up_to', run.data.path));
+    return 'ok';
+  }
+
   // 換保護方式。回傳 cancelled（使用者取消）或 done。
   async function changeLockMode(target) {
     const st = lockSt;
-    if (isEncryptedLock(target)) {
-      const ab = await send({ type: 'autoBackup.get' });
-      if (!ab.ok) throw new Error(ab.error);
-      if (!ab.data.hasPassword) throw new Error(t('opt_lock_needs_backup_password'));
-    }
+    if (isEncryptedLock(target) && (await ensureBackupBeforeEncrypt()) === 'cancelled') return 'cancelled';
     if (isEncryptedLock(st.mode) && !isEncryptedLock(target)) {
       const ok = await askChoice({
         title: t('opt_lock_downgrade_title'),

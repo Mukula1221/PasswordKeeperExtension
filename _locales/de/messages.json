@@ -1705,7 +1705,7 @@
     "message": "Schutzmethode"
   },
   "opt_lock_mode_tip": {
-    "message": "Geschützt, falls Daten kopiert werden: Wer den Datenordner des Browsers kopiert, kann die Passwörter trotzdem nicht lesen.\nMit Verschlüsselung gilt: Wenn Sie das eigene Passwort vergessen oder die Systemauthentifizierung nicht mehr funktioniert, hilft nur das Wiederherstellen aus einer Sicherungsdatei.\nFür beide Verschlüsselungsarten muss zuerst ein Passwort für die automatische Sicherung festgelegt sein."
+    "message": "Geschützt, falls Daten kopiert werden: Wer den Datenordner des Browsers kopiert, kann die Passwörter trotzdem nicht lesen.\nMit Verschlüsselung gilt: Wenn Sie das eigene Passwort vergessen oder die Systemauthentifizierung nicht mehr funktioniert, hilft nur das Wiederherstellen aus einer Sicherungsdatei.\nFür beide Verschlüsselungsarten muss zuerst die automatische Sicherung eingeschaltet sein."
   },
   "opt_lock_mode_off": {
     "message": "Aus"
@@ -1768,7 +1768,22 @@
     "message": "Änderung fehlgeschlagen: $1"
   },
   "opt_lock_needs_backup_password": {
-    "message": "Legen Sie zuerst im Tab „Sicherung“ ein Passwort für die automatische Sicherung fest."
+    "message": "Noch kein Passwort für die automatische Sicherung. Bei Auswahl werden Sie zuerst danach gefragt."
+  },
+  "opt_backup_first_title": {
+    "message": "Legen Sie zuerst ein Sicherungspasswort fest"
+  },
+  "opt_backup_first_hint": {
+    "message": "Wenn Sie Ihr Passwort nach dem Verschlüsseln vergessen, lassen sich Ihre Passwörter nur aus einer Sicherungsdatei wiederherstellen. Danach wird die automatische Sicherung eingeschaltet und sofort eine Kopie gespeichert. Die Erweiterung speichert dieses Passwort nicht."
+  },
+  "opt_enable_backup_first_title": {
+    "message": "Vor dem Verschlüsseln die automatische Sicherung einschalten"
+  },
+  "opt_enable_backup_first_text": {
+    "message": "Wenn Sie Ihr Passwort nach dem Verschlüsseln vergessen, lassen sich Ihre Passwörter nur aus einer Sicherungsdatei wiederherstellen. Die automatische Sicherung wird mit Ihren aktuellen Einstellungen eingeschaltet und speichert sofort eine Kopie."
+  },
+  "opt_enable_backup_first_ok": {
+    "message": "Einschalten und weiter"
   },
   "opt_lock_downgrade_title": {
     "message": "Verschlüsselung ausschalten?"
