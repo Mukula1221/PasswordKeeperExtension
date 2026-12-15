@@ -1390,7 +1390,7 @@ test('管理頁：密碼表、備份紀錄、回收桶列太多時也會自己�
   await page.click('#selectMode');
   await sleep(200);
   await checkClickKeepsScroll(page, 'passwordTableWrap', '#checkAll');
-  check(/40 筆/.test(await page.eval(`document.getElementById('exportSelected').textContent`)), '全選要算整個清單');
+  check(/40 筆/.test(await page.eval(`document.getElementById('selectedCount').textContent`)), '全選要算整個清單');
 
   await page.eval(`location.hash = '#backup'; document.getElementById('logDetails').open = true;`);
   await sleep(300);

@@ -614,7 +614,7 @@
     "message": "← Back to list"
   },
   "opt_export_selected_title": {
-    "message": "Check the boxes on the left to export those entries as an encrypted file for a coworker"
+    "message": "Check the boxes on the left to export those entries as an encrypted file, or move them to the Trash together"
   },
   "opt_export_selected": {
     "message": "Export selected (encrypted)"
@@ -626,6 +626,33 @@
   "opt_export_selected_n_other": {
     "message": "Export $1 selected (encrypted)",
     "description": "$1 = number of checked entries."
+  },
+  "opt_selected_n_one": {
+    "message": "$1 selected",
+    "description": "$1 = number of checked entries."
+  },
+  "opt_selected_n_other": {
+    "message": "$1 selected",
+    "description": "$1 = number of checked entries."
+  },
+  "opt_trash_selected": {
+    "message": "Move selected to the Trash"
+  },
+  "opt_trash_selected_n_one": {
+    "message": "Move $1 selected to the Trash",
+    "description": "$1 = number of checked entries."
+  },
+  "opt_trash_selected_n_other": {
+    "message": "Move $1 selected to the Trash",
+    "description": "$1 = number of checked entries."
+  },
+  "opt_confirm_trash_selected_one": {
+    "message": "Move $1 selected password to the Trash? You can restore it within $2 days.",
+    "description": "$1 = number of checked entries, $2 = days items stay in the Trash."
+  },
+  "opt_confirm_trash_selected_other": {
+    "message": "Move $1 selected passwords to the Trash? You can restore them within $2 days.",
+    "description": "$1 = number of checked entries, $2 = days items stay in the Trash."
   },
   "opt_check_all_title": {
     "message": "Select all listed"

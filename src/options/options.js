@@ -197,7 +197,7 @@
     $('selectMode').hidden = selecting || !entries.length;
     $('selectBar').hidden = !selecting;
     $('checkAll').checked = visible.length > 0 && visible.every((e) => selected.has(e.id));
-    updateExportSelected();
+    updateSelectionTools();
     // 右邊那筆被刪掉、或被搜尋和篩選擋掉時，寬的視窗改顯示清單第一筆。窄的視窗回到清單。
     if (!visible.some((e) => e.id === currentId)) {
       currentId = narrow.matches || !visible.length ? null : visible[0].id;
@@ -216,7 +216,7 @@
           if (check.checked) selected.add(e.id);
           else selected.delete(e.id);
           $('checkAll').checked = lastVisible.every((id) => selected.has(id));
-          updateExportSelected();
+          updateSelectionTools();
         });
         row.appendChild(check);
       }
@@ -458,11 +458,36 @@
 
   narrow.addEventListener('change', renderList);
 
-  function updateExportSelected() {
-    const btn = $('exportSelected');
-    btn.disabled = selected.size === 0;
-    btn.textContent = selected.size ? tn('opt_export_selected_n', selected.size) : t('opt_export_selected');
+  function setIconLabel(btn, text) {
+    btn.title = text;
+    btn.setAttribute('aria-label', text);
   }
+
+  $('exportSelected').appendChild(svgIcon(ICON.download));
+  $('deleteSelected').appendChild(svgIcon(ICON.trash));
+
+  function updateSelectionTools() {
+    const n = selected.size;
+    $('selectedCount').textContent = n ? tn('opt_selected_n', n) : '';
+    $('exportSelected').disabled = n === 0;
+    $('deleteSelected').disabled = n === 0;
+    setIconLabel($('exportSelected'), n ? tn('opt_export_selected_n', n) : t('opt_export_selected'));
+    setIconLabel($('deleteSelected'), n ? tn('opt_trash_selected_n', n) : t('opt_trash_selected'));
+  }
+
+  $('deleteSelected').addEventListener('click', async () => {
+    const n = selected.size;
+    if (!n) return;
+    if (!confirm(tn('opt_confirm_trash_selected', n, currentTrashDays()))) return;
+    const res = await send({ type: 'entries.deleteMany', ids: [...selected] });
+    if (!res.ok) {
+      toast(t('opt_delete_failed', res.error));
+      return;
+    }
+    selected.clear();
+    toast(tn('opt_moved_to_trash', currentTrashDays()));
+    await load();
+  });
 
   $('checkAll').addEventListener('change', (e) => {
     for (const id of lastVisible) {

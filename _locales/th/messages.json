@@ -614,7 +614,7 @@
     "message": "← กลับไปที่รายการ"
   },
   "opt_export_selected_title": {
-    "message": "ทำเครื่องหมายในช่องด้านซ้าย เพื่อส่งออกรายการเหล่านั้นเป็นไฟล์เข้ารหัสให้เพื่อนร่วมงาน"
+    "message": "ทำเครื่องหมายในช่องด้านซ้าย เพื่อส่งออกรายการเหล่านั้นเป็นไฟล์เข้ารหัส หรือย้ายไปที่ถังขยะพร้อมกัน"
   },
   "opt_export_selected": {
     "message": "ส่งออกรายการที่เลือก (เข้ารหัส)"
@@ -626,6 +626,33 @@
   "opt_export_selected_n_other": {
     "message": "ส่งออก $1 รายการที่เลือก (เข้ารหัส)",
     "description": "$1 = number of checked entries."
+  },
+  "opt_selected_n_one": {
+    "message": "เลือกแล้ว $1 รายการ",
+    "description": "$1 = number of checked entries."
+  },
+  "opt_selected_n_other": {
+    "message": "เลือกแล้ว $1 รายการ",
+    "description": "$1 = number of checked entries."
+  },
+  "opt_trash_selected": {
+    "message": "ย้ายรายการที่เลือกไปที่ถังขยะ"
+  },
+  "opt_trash_selected_n_one": {
+    "message": "ย้าย $1 รายการที่เลือกไปที่ถังขยะ",
+    "description": "$1 = number of checked entries."
+  },
+  "opt_trash_selected_n_other": {
+    "message": "ย้าย $1 รายการที่เลือกไปที่ถังขยะ",
+    "description": "$1 = number of checked entries."
+  },
+  "opt_confirm_trash_selected_one": {
+    "message": "ย้าย $1 รายการที่เลือกไปที่ถังขยะใช่ไหม กู้คืนได้ภายใน $2 วัน",
+    "description": "$1 = number of checked entries, $2 = days items stay in the Trash."
+  },
+  "opt_confirm_trash_selected_other": {
+    "message": "ย้าย $1 รายการที่เลือกไปที่ถังขยะใช่ไหม กู้คืนได้ภายใน $2 วัน",
+    "description": "$1 = number of checked entries, $2 = days items stay in the Trash."
   },
   "opt_check_all_title": {
     "message": "เลือกทั้งหมดที่แสดงอยู่"

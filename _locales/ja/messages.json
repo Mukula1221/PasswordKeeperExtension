@@ -614,7 +614,7 @@
     "message": "← 一覧に戻る"
   },
   "opt_export_selected_title": {
-    "message": "左のチェックボックスで選んだ項目を、同僚に渡す暗号化ファイルとしてエクスポートします"
+    "message": "左のチェックボックスで選んだ項目を、暗号化ファイルとしてエクスポートするか、まとめてごみ箱に移動します"
   },
   "opt_export_selected": {
     "message": "選択した項目をエクスポート（暗号化）"
@@ -626,6 +626,33 @@
   "opt_export_selected_n_other": {
     "message": "選択した $1 件をエクスポート（暗号化）",
     "description": "$1 = number of checked entries."
+  },
+  "opt_selected_n_one": {
+    "message": "$1 件選択中",
+    "description": "$1 = number of checked entries."
+  },
+  "opt_selected_n_other": {
+    "message": "$1 件選択中",
+    "description": "$1 = number of checked entries."
+  },
+  "opt_trash_selected": {
+    "message": "選択した項目をごみ箱に移動"
+  },
+  "opt_trash_selected_n_one": {
+    "message": "選択した $1 件をごみ箱に移動",
+    "description": "$1 = number of checked entries."
+  },
+  "opt_trash_selected_n_other": {
+    "message": "選択した $1 件をごみ箱に移動",
+    "description": "$1 = number of checked entries."
+  },
+  "opt_confirm_trash_selected_one": {
+    "message": "選択した $1 件をごみ箱に移動しますか？$2 日以内なら復元できます。",
+    "description": "$1 = number of checked entries, $2 = days items stay in the Trash."
+  },
+  "opt_confirm_trash_selected_other": {
+    "message": "選択した $1 件をごみ箱に移動しますか？$2 日以内なら復元できます。",
+    "description": "$1 = number of checked entries, $2 = days items stay in the Trash."
   },
   "opt_check_all_title": {
     "message": "表示中の項目をすべて選択"

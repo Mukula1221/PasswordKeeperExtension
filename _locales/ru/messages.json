@@ -644,7 +644,7 @@
     "message": "← К списку"
   },
   "opt_export_selected_title": {
-    "message": "Отметьте флажки слева, чтобы экспортировать эти записи в зашифрованный файл для коллеги"
+    "message": "Отметьте флажки слева, чтобы экспортировать эти записи в зашифрованный файл или переместить их в корзину"
   },
   "opt_export_selected": {
     "message": "Экспортировать выбранные (с шифрованием)"
@@ -664,6 +664,57 @@
   "opt_export_selected_n_other": {
     "message": "Экспортировать $1 выбранные записи (с шифрованием)",
     "description": "$1 = number of checked entries."
+  },
+  "opt_selected_n_one": {
+    "message": "Выбрана $1",
+    "description": "$1 = number of checked entries."
+  },
+  "opt_selected_n_few": {
+    "message": "Выбрано $1",
+    "description": "$1 = number of checked entries."
+  },
+  "opt_selected_n_many": {
+    "message": "Выбрано $1",
+    "description": "$1 = number of checked entries."
+  },
+  "opt_selected_n_other": {
+    "message": "Выбрано $1",
+    "description": "$1 = number of checked entries."
+  },
+  "opt_trash_selected": {
+    "message": "Переместить выбранные в корзину"
+  },
+  "opt_trash_selected_n_one": {
+    "message": "Переместить $1 выбранную запись в корзину",
+    "description": "$1 = number of checked entries."
+  },
+  "opt_trash_selected_n_few": {
+    "message": "Переместить $1 выбранные записи в корзину",
+    "description": "$1 = number of checked entries."
+  },
+  "opt_trash_selected_n_many": {
+    "message": "Переместить $1 выбранных записей в корзину",
+    "description": "$1 = number of checked entries."
+  },
+  "opt_trash_selected_n_other": {
+    "message": "Переместить $1 выбранные записи в корзину",
+    "description": "$1 = number of checked entries."
+  },
+  "opt_confirm_trash_selected_one": {
+    "message": "Переместить $1 выбранный пароль в корзину? Восстановить можно в течение $2 дн.",
+    "description": "$1 = number of checked entries, $2 = days items stay in the Trash."
+  },
+  "opt_confirm_trash_selected_few": {
+    "message": "Переместить $1 выбранных пароля в корзину? Восстановить можно в течение $2 дн.",
+    "description": "$1 = number of checked entries, $2 = days items stay in the Trash."
+  },
+  "opt_confirm_trash_selected_many": {
+    "message": "Переместить $1 выбранных паролей в корзину? Восстановить можно в течение $2 дн.",
+    "description": "$1 = number of checked entries, $2 = days items stay in the Trash."
+  },
+  "opt_confirm_trash_selected_other": {
+    "message": "Переместить $1 выбранных пароля в корзину? Восстановить можно в течение $2 дн.",
+    "description": "$1 = number of checked entries, $2 = days items stay in the Trash."
   },
   "opt_check_all_title": {
     "message": "Выбрать все в списке"

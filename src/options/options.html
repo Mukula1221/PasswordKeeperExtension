@@ -584,7 +584,7 @@
               <h1 data-i18n="opt_tab_passwords">密碼</h1>
               <span id="entryCount" class="muted"></span>
               <span class="grow"></span>
-              <button id="selectMode" class="small" title="勾選左邊的方框，把那幾筆匯出成加密檔給同事" data-i18n-title="opt_export_selected_title" data-i18n="opt_select_mode">勾選</button>
+              <button id="selectMode" class="small" title="勾選左邊的方框，把那幾筆匯出成加密檔，或一起移到回收桶" data-i18n-title="opt_export_selected_title" data-i18n="opt_select_mode">勾選</button>
               <button id="add" class="primary small" data-i18n="opt_add_button">＋ 新增</button>
             </div>
             <label class="search-box">
@@ -600,7 +600,9 @@
             </div>
             <div id="selectBar" class="select-bar" hidden>
               <label class="inline"><input type="checkbox" id="checkAll" title="全選目前列出的" data-i18n-title="opt_check_all_title"> <span data-i18n="opt_select_all">全選</span></label>
-              <button id="exportSelected" class="primary small push" disabled data-i18n="opt_export_selected">匯出勾選的（加密）</button>
+              <span id="selectedCount" class="muted"></span>
+              <button id="exportSelected" class="icon-btn push" disabled title="匯出勾選的（加密）" aria-label="匯出勾選的（加密）" data-i18n-title="opt_export_selected" data-i18n-aria-label="opt_export_selected"></button>
+              <button id="deleteSelected" class="icon-btn danger" disabled title="把勾選的移到回收桶" aria-label="把勾選的移到回收桶" data-i18n-title="opt_trash_selected" data-i18n-aria-label="opt_trash_selected"></button>
               <button id="selectCancel" class="small" data-i18n="opt_cancel">取消</button>
             </div>
           </div>

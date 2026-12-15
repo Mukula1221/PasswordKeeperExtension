@@ -614,7 +614,7 @@
     "message": "← 轉去清單"
   },
   "opt_export_selected_title": {
-    "message": "勾倒爿的框仔，共彼幾筆匯出做加密檔予同事"
+    "message": "勾倒爿的框仔，共彼幾筆匯出做加密檔，抑是做伙徙去回收桶"
   },
   "opt_export_selected": {
     "message": "匯出有勾的（加密）"
@@ -626,6 +626,33 @@
   "opt_export_selected_n_other": {
     "message": "匯出有勾的 $1 筆（加密）",
     "description": "$1 = number of checked entries."
+  },
+  "opt_selected_n_one": {
+    "message": "揀 $1 筆",
+    "description": "$1 = number of checked entries."
+  },
+  "opt_selected_n_other": {
+    "message": "揀 $1 筆",
+    "description": "$1 = number of checked entries."
+  },
+  "opt_trash_selected": {
+    "message": "共有勾的徙去回收桶"
+  },
+  "opt_trash_selected_n_one": {
+    "message": "共有勾的 $1 筆徙去回收桶",
+    "description": "$1 = number of checked entries."
+  },
+  "opt_trash_selected_n_other": {
+    "message": "共有勾的 $1 筆徙去回收桶",
+    "description": "$1 = number of checked entries."
+  },
+  "opt_confirm_trash_selected_one": {
+    "message": "欲共有勾的 $1 筆徙去回收桶無？$2 工內會當復原。",
+    "description": "$1 = number of checked entries, $2 = days items stay in the Trash."
+  },
+  "opt_confirm_trash_selected_other": {
+    "message": "欲共有勾的 $1 筆徙去回收桶無？$2 工內會當復原。",
+    "description": "$1 = number of checked entries, $2 = days items stay in the Trash."
   },
   "opt_check_all_title": {
     "message": "攏揀這馬列出來的"

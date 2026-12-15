@@ -614,7 +614,7 @@
     "message": "← 回到清單"
   },
   "opt_export_selected_title": {
-    "message": "勾選左邊的方框，把那幾筆匯出成加密檔給同事"
+    "message": "勾選左邊的方框，把那幾筆匯出成加密檔，或一起移到回收桶"
   },
   "opt_export_selected": {
     "message": "匯出勾選的（加密）"
@@ -626,6 +626,33 @@
   "opt_export_selected_n_other": {
     "message": "匯出勾選的 $1 筆（加密）",
     "description": "$1 = number of checked entries."
+  },
+  "opt_selected_n_one": {
+    "message": "已選 $1 筆",
+    "description": "$1 = number of checked entries."
+  },
+  "opt_selected_n_other": {
+    "message": "已選 $1 筆",
+    "description": "$1 = number of checked entries."
+  },
+  "opt_trash_selected": {
+    "message": "把勾選的移到回收桶"
+  },
+  "opt_trash_selected_n_one": {
+    "message": "把勾選的 $1 筆移到回收桶",
+    "description": "$1 = number of checked entries."
+  },
+  "opt_trash_selected_n_other": {
+    "message": "把勾選的 $1 筆移到回收桶",
+    "description": "$1 = number of checked entries."
+  },
+  "opt_confirm_trash_selected_one": {
+    "message": "要把勾選的 $1 筆移到回收桶嗎？$2 天內可以復原。",
+    "description": "$1 = number of checked entries, $2 = days items stay in the Trash."
+  },
+  "opt_confirm_trash_selected_other": {
+    "message": "要把勾選的 $1 筆移到回收桶嗎？$2 天內可以復原。",
+    "description": "$1 = number of checked entries, $2 = days items stay in the Trash."
   },
   "opt_check_all_title": {
     "message": "全選目前列出的"
