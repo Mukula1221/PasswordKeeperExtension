@@ -9,6 +9,24 @@
   const PK = (globalThis.PK ??= {});
   PK.changelog = [
     {
+      version: '1.23.1',
+      date: '2026-12-16',
+      items: {
+        zh_TW: [
+          '設定系統驗證加密時，卡片下面會顯示兩個步驟，看得出現在是第幾次 Windows Hello、是不是還在處理。',
+          'Windows 上第 1 次 Windows Hello 完成後，會倒數 45 秒再自動跳出第 2 次，選單就會直接列出 password-keeper，不用先點其他選項再按「選擇其他金鑰」。不想等可以按「直接開始第 2 次 Windows Hello」，畫面會提示怎麼在選單裡找到它。其他系統照舊馬上接第 2 次。',
+        ],
+        en: [
+          'When you set up encryption with system verification, two steps now show under the cards, so you can see which Windows Hello prompt you\'re on and whether it\'s still working.',
+          'On Windows, after the first Windows Hello prompt, a 45-second countdown runs before the second one opens on its own. The list then shows password-keeper right away, so you don\'t need to pick another option and then "Choose a different passkey". If you don\'t want to wait, select "Start step 2 with Windows Hello now", and a hint explains how to find it in the list. Other systems still go straight to the second prompt.',
+        ],
+        ja: [
+          'システム認証で暗号化を設定するとき、カードの下に 2 つのステップが表示され、今が何回目の Windows Hello か、処理中かどうかが分かるようになりました。',
+          'Windows では 1 回目の Windows Hello が終わると 45 秒のカウントダウン後に 2 回目が自動で始まり、一覧に password-keeper がすぐ表示されます。別の項目を選んでから「別のパスキーを選択」を押す必要はありません。待ちたくない場合は「今すぐ 2 回目の Windows Hello を始める」を押すと、一覧での見つけ方が表示されます。ほかのシステムでは今までどおりすぐ 2 回目に進みます。',
+        ],
+      },
+    },
+    {
       version: '1.23.0',
       date: '2026-12-15',
       items: {

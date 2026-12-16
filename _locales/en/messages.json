@@ -1726,10 +1726,22 @@
     "message": "You're using the old \"Lock screen only\" setting, so passwords on your disk aren't encrypted. Choose one of the options below."
   },
   "opt_hello_step_create": {
-    "message": "$1, step 1 of 2: creating the encryption key"
+    "message": "Set up encryption"
   },
   "opt_hello_step_verify": {
-    "message": "$1, step 2 of 2: checking that it can unlock"
+    "message": "Check that it can unlock"
+  },
+  "opt_hello_step_wait": {
+    "message": "Preparing… step 2 with $2 starts automatically in $1 seconds"
+  },
+  "opt_hello_step_go": {
+    "message": "Start step 2 with $1 now"
+  },
+  "opt_hello_step_hint": {
+    "message": "Don't see $1? Pick another option first, then select \"Choose a different passkey\"."
+  },
+  "opt_hello_step_saving": {
+    "message": "Processing, please wait…"
   },
   "opt_lock_guard_peek": {
     "message": "Hidden from people nearby"

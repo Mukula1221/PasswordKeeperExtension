@@ -1726,10 +1726,22 @@
     "message": "旧バージョンの「画面のロックのみ」を使っているため、ディスク上のパスワードは暗号化されていません。下から選び直してください。"
   },
   "opt_hello_step_create": {
-    "message": "$1 の 1 回目（全 2 回）：暗号化用のキーを作成しています"
+    "message": "暗号化を設定"
   },
   "opt_hello_step_verify": {
-    "message": "$1 の 2 回目（全 2 回）：ロックを解除できるか確認しています"
+    "message": "ロックを解除できるか確認"
+  },
+  "opt_hello_step_wait": {
+    "message": "処理中です。$1 秒後に 2 回目の $2 が自動で始まります"
+  },
+  "opt_hello_step_go": {
+    "message": "今すぐ 2 回目の $1 を始める"
+  },
+  "opt_hello_step_hint": {
+    "message": "$1 が表示されない場合は、いったん別の項目を選んでから「別のパスキーを選択」を押してください"
+  },
+  "opt_hello_step_saving": {
+    "message": "処理中です。しばらくお待ちください"
   },
   "opt_lock_guard_peek": {
     "message": "近くの人に見られない"

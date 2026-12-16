@@ -57,6 +57,9 @@
     }
   }
 
+  // 鑰匙的帳號名稱，Windows 選金鑰的選單列的就是這個。設定頁的提示照這個寫，使用者才找得到
+  const KEY_USER_NAME = 'password-keeper';
+
   // 跳系統驗證建一把新鑰匙，回傳背景程式要核對、存起來的資料，還沒交給背景程式。
   // prfSalt 有給的話順便要 PRF 秘密值（系統驗證加密用），有些瀏覽器建鑰匙時就會給，放在 prf。
   async function create(opts) {
@@ -70,7 +73,7 @@
       cred = await navigator.credentials.create({
         publicKey: {
           rp: { name: t('ext_name'), id: c.data.rpId },
-          user: { id: crypto.getRandomValues(new Uint8Array(16)), name: 'password-keeper', displayName: t('ext_name') },
+          user: { id: crypto.getRandomValues(new Uint8Array(16)), name: KEY_USER_NAME, displayName: t('ext_name') },
           challenge: fromB64url(c.data.challenge),
           pubKeyCredParams: [
             { type: 'public-key', alg: -7 },
@@ -110,13 +113,18 @@
 
   // 系統驗證加密的設定：建一把新鑰匙，再用它驗一次拿 PRF 秘密值。
   // 一定要另外驗一次：建鑰匙時給的秘密值，不保證之後解鎖時拿得到，拿不到就會被鎖在外面。
-  // onStep(1)、onStep(2) 在跳第幾次系統驗證之前叫，讓畫面告訴使用者為什麼要驗兩次。
+  // onStep 讓畫面顯示現在在哪一步：'create' 第 1 次系統驗證、'verify' 第 2 次系統驗證。
+  // confirmVerify 有給的話，第 1 次完成後等它回 true 才跳第 2 次，回 false 就不設定、回傳 null。
+  // Windows 要用它等一下：剛建好的鑰匙，Windows 要 30 到 40 秒以上才放進「這台電腦有哪些金鑰」的清單，
+  // 馬上驗的話選單沒有這把鑰匙，要按「選擇其他金鑰」才出現（Windows 的 WebAuthN 事件記錄量過，擴充功能沒辦法叫它提早更新）。
   async function setupHello(opts) {
     const onStep = (opts && opts.onStep) || (() => {});
+    const confirmVerify = (opts && opts.confirmVerify) || (async () => true);
     const prfSalt = b64url(crypto.getRandomValues(new Uint8Array(32)));
-    onStep(1);
+    onStep('create');
     const credential = await create({ prfSalt });
-    onStep(2);
+    if (!(await confirmVerify())) return null;
+    onStep('verify');
     const check = await assertion({ credentialId: credential.id, prfSalt });
     if (!check.prf) throw new Error(t('wa_no_prf', label()));
     if (credential.prf && credential.prf !== check.prf) throw new Error(t('wa_prf_unstable', label()));
@@ -148,8 +156,8 @@
           rpId: c.data.rpId,
           timeout: 60000,
           userVerification: 'required',
-          // 不帶 transports：只帶 internal 的話，Edge 會先查 Windows 列得出來的鑰匙，
-          // 但 residentKey: 'discouraged' 建的鑰匙不在清單裡，Edge 就直接說「此裝置上沒有金鑰」，不交給 Windows Hello。
+          // 不帶 transports：只帶 internal 的話，Edge 只看 Windows 的金鑰清單有沒有這把。
+          // 剛建好鑰匙時清單還沒更新（見 setupHello），Edge 就直接說「此裝置上沒有金鑰」，不交給 Windows Hello。
           allowCredentials: [{ type: 'public-key', id: fromB64url(credentialId) }],
           extensions: prfSalt ? { prf: { eval: { first: fromB64url(prfSalt) } } } : undefined,
         },
@@ -175,5 +183,5 @@
     return r.data;
   }
 
-  PK.webauthnClient = { label, supported, hasPlatformAuthenticator, create, setupHello, assertion, unlock };
+  PK.webauthnClient = { label, keyUserName: KEY_USER_NAME, supported, hasPlatformAuthenticator, create, setupHello, assertion, unlock };
 })();

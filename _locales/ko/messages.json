@@ -1726,10 +1726,22 @@
     "message": "예전 버전의 '화면만 잠금'을 사용 중이라 디스크의 비밀번호가 암호화되어 있지 않습니다. 아래에서 하나를 다시 선택하세요."
   },
   "opt_hello_step_create": {
-    "message": "$1 (1/2): 암호화 키를 만드는 중"
+    "message": "암호화 설정"
   },
   "opt_hello_step_verify": {
-    "message": "$1 (2/2): 잠금 해제가 되는지 확인하는 중"
+    "message": "잠금 해제 확인"
+  },
+  "opt_hello_step_wait": {
+    "message": "처리 중… $1초 후 두 번째 $2이(가) 자동으로 시작됩니다"
+  },
+  "opt_hello_step_go": {
+    "message": "지금 두 번째 $1 시작"
+  },
+  "opt_hello_step_hint": {
+    "message": "$1이(가) 보이지 않으면 다른 항목을 먼저 누른 뒤 '다른 패스키 선택'을 누르세요"
+  },
+  "opt_hello_step_saving": {
+    "message": "처리 중입니다. 잠시 기다려 주세요"
   },
   "opt_lock_guard_peek": {
     "message": "주변 사람 엿보기 방지"

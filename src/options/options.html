@@ -267,7 +267,23 @@
     .lock-check.no::before { content: "✕" / ""; color: var(--danger); }
     .lock-card-how { margin-top: 4px; color: var(--muted); font-size: 12px; }
     .lock-card-note { color: var(--warn-text); font-size: 12px; }
-    .lock-step { margin-top: 8px; color: var(--link); font-size: 13px; font-weight: 600; }
+    /* 設定系統驗證加密時的 stepper：一個圓圈是一次系統驗證，data-state 是 todo、active、busy（轉圈）、done */
+    .lock-step { max-width: 400px; margin-top: 12px; }
+    .stepper { display: flex; margin: 0; padding: 0; list-style: none; counter-reset: step; }
+    .stepper .step { position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; text-align: center; counter-increment: step; }
+    /* 前一個圓圈到這個圓圈的連線，兩端各讓出圓圈的半徑 */
+    .stepper .step + .step::before { content: ""; position: absolute; top: 13px; left: calc(-50% + 20px); right: calc(50% + 20px); height: 2px; background: var(--border-strong); }
+    .stepper .step:not([data-state="todo"]) + .step:not([data-state="todo"])::before { background: var(--primary); }
+    .step-dot { flex: none; box-sizing: border-box; width: 28px; height: 28px; border: 2px solid var(--border-strong); border-radius: 50%; background: var(--card); display: flex; align-items: center; justify-content: center; font-weight: 600; }
+    .step-dot::before { content: counter(step); }
+    .step[data-state="active"], .step[data-state="busy"] { color: var(--text); font-weight: 600; }
+    .step[data-state="active"] .step-dot, .step[data-state="done"] .step-dot { border-color: var(--primary); background: var(--primary); color: var(--on-primary); }
+    .step[data-state="done"] .step-dot::before { content: "✓"; }
+    .step[data-state="busy"] .step-dot { border: 3px solid var(--primary-soft); border-top-color: var(--primary); animation: spin 0.9s linear infinite; }
+    .step[data-state="busy"] .step-dot::before { content: none; }
+    .lock-step-text { margin-top: 10px; color: var(--link); font-size: 13px; font-weight: 600; text-align: center; }
+    .lock-step-hint { margin-top: 4px; color: var(--muted); font-size: 12px; text-align: center; }
+    .lock-step-actions { justify-content: center; margin-top: 10px; }
     .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     .ver { padding: 12px 0; border-bottom: 1px solid var(--divider); }
     .ver:last-child { border-bottom: 0; }
@@ -815,7 +831,18 @@
                 <span class="lock-card-note" data-i18n="opt_lock_needs_backup_password" hidden>還沒設自動備份密碼，選了會先請你設定。</span>
               </label>
             </div>
-            <div id="lockStep" class="lock-step" role="status" hidden></div>
+            <div id="lockStep" class="lock-step" hidden>
+              <ol class="stepper">
+                <li class="step" data-state="todo"><span class="step-dot" aria-hidden="true"></span><span data-i18n="opt_hello_step_create">設定加密</span></li>
+                <li class="step" data-state="todo"><span class="step-dot" aria-hidden="true"></span><span data-i18n="opt_hello_step_verify">確認之後解得開</span></li>
+              </ol>
+              <div id="lockStepText" class="lock-step-text" role="status"></div>
+              <div id="lockStepHint" class="lock-step-hint" role="status" hidden></div>
+              <div id="lockStepActions" class="row lock-step-actions" hidden>
+                <button id="lockStepCancel" class="small" data-i18n="opt_cancel">取消</button>
+                <button id="lockStepGo" class="small primary"></button>
+              </div>
+            </div>
             <div id="lockInfo" class="muted"></div>
             <div class="row wrap"><button id="lockChangePw" class="small" hidden data-i18n="opt_lock_change_password">更改自訂密碼</button></div>
           </div>
