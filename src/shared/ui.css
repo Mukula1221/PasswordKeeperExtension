@@ -434,6 +434,8 @@ h2 { font-size: 15px; margin: 0 0 10px; }
 .logo svg { width: 15px; height: 15px; }
 
 .muted { color: var(--muted); font-size: 12px; }
+/* 等待中的轉圈：解鎖小視窗等系統驗證、設定頁兩次系統驗證中間都用 */
+@keyframes spin { to { transform: rotate(360deg); } }
 .site { font-size: 12px; color: var(--muted); word-break: break-all; }
 button { font: inherit; border: 1px solid var(--border); background: var(--card); color: var(--text); border-radius: 8px; padding: 6px 12px; cursor: pointer; white-space: nowrap; }
 button:hover { background: var(--hover); }

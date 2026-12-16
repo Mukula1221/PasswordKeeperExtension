@@ -3393,23 +3393,100 @@ test('系統驗證加密：虛擬驗證器給 PRF 秘密值，瀏覽器重開後
   });
   await page.send('Emulation.setDeviceMetricsOverride', { width: 1100, height: 800, deviceScaleFactor: 1, mobile: false });
   await page.goto('chrome-extension://' + extId + '/src/options/options.html#settings', 1200);
-  // 記下卡片下面每次顯示的「第幾次」說明
-  const result = await page.eval(`(() => {
-    window.__steps = [];
+  // 卡片下面的 stepper 每變一次，記下兩個圓圈的狀態、下面那行字和提示，例如「done/busy 處理中，60 秒後…」。
+  // 等待中出現按鈕時，照 window.__answer 按「直接開始」或「取消」；沒給就不按，等它自己跳第 2 次。
+  await page.eval(`(() => {
     const step = document.getElementById('lockStep');
+    const actions = document.getElementById('lockStepActions');
+    const hint = document.getElementById('lockStepHint');
     new MutationObserver(() => {
-      if (!step.hidden && window.__steps[window.__steps.length - 1] !== step.textContent) window.__steps.push(step.textContent);
+      if (step.hidden) return;
+      const now =
+        Array.from(step.querySelectorAll('.step'), (li) => li.dataset.state).join('/') +
+        ' ' + document.getElementById('lockStepText').textContent +
+        (hint.hidden ? '' : ' | ' + hint.textContent);
+      if (window.__steps[window.__steps.length - 1] !== now) window.__steps.push(now);
+      if (!actions.hidden && window.__answer && !window.__waTimes.clicked) {
+        window.__waTimes.clicked = performance.now();
+        window.__goText = document.getElementById('lockStepGo').textContent;
+        document.getElementById(window.__answer).click();
+      }
     }).observe(step, { attributes: true, childList: true, characterData: true, subtree: true });
-    return renderLock().then(() => changeLockMode('hello')).then((r) => r, (e) => 'error: ' + e.message);
+    // 記下建好鑰匙、跳第 2 次驗證的時間
+    const create = navigator.credentials.create.bind(navigator.credentials);
+    const get = navigator.credentials.get.bind(navigator.credentials);
+    navigator.credentials.create = (o) => create(o).then((c) => { window.__waTimes.created = performance.now(); return c; });
+    navigator.credentials.get = (o) => {
+      window.__waTimes.asked ??= performance.now();
+      return get(o);
+    };
+    return true;
   })()`);
-  check(result === 'done', '選系統驗證加密要成功：' + result);
+  const pickHello = (answer, waitSeconds) =>
+    page.eval(`(window.__answer = ${JSON.stringify(answer)}, window.__steps = [], window.__waTimes = {},
+      PK.options.helloWaitSeconds = ${waitSeconds},
+      renderLock().then(() => changeLockMode('hello')).then((r) => r, (e) => 'error: ' + e.message))`);
   const label = await page.eval('PK.webauthnClient.label()');
-  const steps = await page.eval('window.__steps');
+  const waitText = await msgOf('unl_wait_title', label);
+  const savingText = await msgOf('opt_hello_step_saving');
+  const countdown = (s) => msgOf('opt_hello_step_wait', s, label);
+  const hintText = await msgOf('opt_hello_step_hint', await page.eval('PK.webauthnClient.keyUserName'));
+  check(hintText.includes('password-keeper'), '提示要寫 Windows 選單上鑰匙的名稱：' + hintText);
+  const stepsNow = () => page.eval('window.__steps');
+  const stepperHidden = async () => !(await page.eval(`document.getElementById('lockStep').checkVisibility()`));
+
+  // 等待中按「取消」：不跳第 2 次，保護方式不變
+  const modeBefore = await w.eval(`chrome.storage.local.get('vaultKeyLock').then((x) => x.vaultKeyLock ? x.vaultKeyLock.mode : null)`);
+  check((await pickHello('lockStepCancel', 60)) === 'cancelled', '等待中按取消，要當作取消');
+  const cancelTimes = await page.eval('window.__waTimes');
+  check(cancelTimes.created && !cancelTimes.asked, '按取消就不能跳第 2 次驗證：' + JSON.stringify(cancelTimes));
   check(
-    JSON.stringify(steps) === JSON.stringify([await msgOf('opt_hello_step_create', label), await msgOf('opt_hello_step_verify', label)]),
-    '兩次系統驗證前都要說在做什麼：' + JSON.stringify(steps)
+    JSON.stringify(await stepsNow()) === JSON.stringify(['active/todo ' + waitText, 'done/busy ' + (await countdown(60))]),
+    '按取消前 stepper 要停在倒數：' + JSON.stringify(await stepsNow())
   );
-  check(!(await page.eval(`document.getElementById('lockStep').checkVisibility()`)), '設好之後說明要收起來');
+  check(await stepperHidden(), '按取消後 stepper 要收起來');
+  check(
+    (await w.eval(`chrome.storage.local.get('vaultKeyLock').then((x) => x.vaultKeyLock ? x.vaultKeyLock.mode : null)`)) === modeBefore,
+    '按取消不能換保護方式'
+  );
+
+  // 等待中按「直接開始」：馬上跳第 2 次，選單可能還沒有新鑰匙，要顯示提示
+  check((await pickHello('lockStepGo', 60)) === 'done', '提早按直接開始，選系統驗證加密要成功');
+  const early = await page.eval('window.__waTimes');
+  check(early.created < early.clicked && early.clicked < early.asked, '按了直接開始才跳第 2 次驗證：' + JSON.stringify(early));
+  check(early.asked - early.created < 5000, '按了直接開始就不用等倒數：' + JSON.stringify(early));
+  const goText = await page.eval('window.__goText');
+  check(goText === (await msgOf('opt_hello_step_go', label)), '直接開始按鈕要寫第 2 次用什麼驗證：' + goText);
+  const earlySteps = await stepsNow();
+  const earlyWant = ['active/todo ' + waitText, 'done/busy ' + (await countdown(60)), 'done/active ' + waitText + ' | ' + hintText, 'done/done ' + savingText];
+  check(JSON.stringify(earlySteps) === JSON.stringify(earlyWant), '提早按時，第 2 次要顯示提示：' + JSON.stringify(earlySteps));
+  check(await stepperHidden(), '設好之後 stepper 要收起來');
+
+  // 不按按鈕：倒數完自動跳第 2 次，不顯示提示
+  check((await pickHello(null, 2)) === 'done', '等倒數完自動跳第 2 次，選系統驗證加密要成功');
+  const auto = await page.eval('window.__waTimes');
+  check(!auto.clicked && auto.asked - auto.created >= 1900, '要等倒數完才自動跳第 2 次：' + JSON.stringify(auto));
+  const steps = await stepsNow();
+  const want = ['active/todo ' + waitText, 'done/busy ' + (await countdown(2)), 'done/busy ' + (await countdown(1)), 'done/active ' + waitText, 'done/done ' + savingText];
+  check(JSON.stringify(steps) === JSON.stringify(want), 'stepper 要依序顯示第 1 次、倒數、第 2 次、存設定：' + JSON.stringify(steps));
+  check(await stepperHidden(), '設好之後 stepper 要收起來');
+
+  // 只有 Windows 的金鑰清單會慢：其他系統第 1 次完成就直接跳第 2 次，沒有倒數和按鈕
+  const realOs = await page.eval('PK.platform.osName()');
+  await page.eval(`(window.__realOsName = PK.platform.osName, PK.platform.osName = () => 'mac', true)`);
+  try {
+    check((await pickHello(null, 60)) === 'done', 'Mac 上選系統驗證加密要成功');
+    const macLabel = await page.eval('PK.webauthnClient.label()');
+    const macWait = await msgOf('unl_wait_title', macLabel);
+    const macSteps = await stepsNow();
+    check(
+      JSON.stringify(macSteps) === JSON.stringify(['active/todo ' + macWait, 'done/active ' + macWait, 'done/done ' + savingText]),
+      'Mac 上不能有倒數，第 1 次完成直接跳第 2 次：' + JSON.stringify(macSteps)
+    );
+  } finally {
+    await page.eval(`(PK.platform.osName = window.__realOsName, true)`);
+  }
+  check((await page.eval('PK.platform.osName()')) === realOs, '測完要換回原本的系統');
   const disk = await w.eval(`Promise.all([chrome.storage.local.get(null), loadKey()]).then(([all, key]) => ({
     hasKey: 'keyB64' in all || !!key,
     mode: all.vaultKeyLock && all.vaultKeyLock.mode,

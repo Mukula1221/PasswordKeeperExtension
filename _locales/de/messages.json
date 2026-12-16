@@ -1726,10 +1726,22 @@
     "message": "Sie verwenden noch die alte Einstellung „Nur Bildschirm sperren“. Die Passwörter auf der Festplatte sind daher nicht verschlüsselt. Wählen Sie unten eine der Optionen."
   },
   "opt_hello_step_create": {
-    "message": "Schritt 1 von 2 mit $1: Schlüssel für die Verschlüsselung wird erstellt"
+    "message": "Verschlüsselung einrichten"
   },
   "opt_hello_step_verify": {
-    "message": "Schritt 2 von 2 mit $1: Entsperren wird geprüft"
+    "message": "Entsperren prüfen"
+  },
+  "opt_hello_step_wait": {
+    "message": "Wird vorbereitet … Schritt 2 mit $2 startet automatisch in $1 Sekunden"
+  },
+  "opt_hello_step_go": {
+    "message": "Schritt 2 mit $1 jetzt starten"
+  },
+  "opt_hello_step_hint": {
+    "message": "Sie sehen $1 nicht? Wählen Sie zuerst eine andere Option und dann „Anderen Passkey auswählen“."
+  },
+  "opt_hello_step_saving": {
+    "message": "Wird verarbeitet, bitte warten …"
   },
   "opt_lock_guard_peek": {
     "message": "Geschützt vor neugierigen Blicken"

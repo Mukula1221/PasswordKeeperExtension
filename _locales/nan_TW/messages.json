@@ -1726,10 +1726,22 @@
     "message": "這馬是舊版的「干焦鎖畫面」，硬碟內底的密碼無加密，請改揀下跤其中一種。"
   },
   "opt_hello_step_create": {
-    "message": "第 1 擺 $1（總共 2 擺）：建立加密用的鎖匙"
+    "message": "設定加密"
   },
   "opt_hello_step_verify": {
-    "message": "第 2 擺 $1（總共 2 擺）：確認以後解會開"
+    "message": "確認以後解會開"
+  },
+  "opt_hello_step_wait": {
+    "message": "處理中，$1 秒後自動跳出第 2 擺 $2"
+  },
+  "opt_hello_step_go": {
+    "message": "直接開始第 2 擺 $1"
+  },
+  "opt_hello_step_hint": {
+    "message": "若無看著 $1，先揤其他選項，閣揤「選擇其他金鑰」"
+  },
+  "opt_hello_step_saving": {
+    "message": "處理中，請小等一下"
   },
   "opt_lock_guard_peek": {
     "message": "防邊仔的人偷看"
