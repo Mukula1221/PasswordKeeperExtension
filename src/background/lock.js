@@ -89,6 +89,13 @@
     }
   }
 
+  // 寫好「鎖著」、還沒刪金鑰的時候，背景程式可能剛好被瀏覽器關掉，金鑰就一直留在記憶體。醒來時補刪。
+  // 清暫存要用到 pending.js，所以由 pending.js 載好之後叫
+  async function finishInterruptedLock() {
+    const { locked, vaultKey } = await chrome.storage.session.get(['locked', 'vaultKey']);
+    if (locked && vaultKey && isEncryptedMode((await PK.settings.getSettings()).lock.mode)) await clearKeyAndPending();
+  }
+
   async function notifyLockChanged(locked, encrypted) {
     PK.badge.refreshActiveBadges();
     // 離開座位時剪貼簿裡不要留著小管家複製的密碼
@@ -198,6 +205,8 @@
   async function setLockMode({ mode, proof, setup, idleMinutes, onStartup }) {
     if (!LOCK_MODES.includes(mode)) throw new Error(t('bg_lock_mode_unknown'));
     const startCount = lockCount;
+    // dispatch 問過有沒有鎖，但問完到這裡的中間可能鎖上了，記下 startCount 之後要再問一次
+    if (await isLocked()) throw lockedError();
     setup = setup || {};
     const settings = await PK.settings.getSettings();
     const current = settings.lock.mode;
@@ -251,7 +260,11 @@
       if (mode === 'off' || lockCount === startCount) await chrome.storage.session.set({ locked: false });
     });
     // 鎖上的時候可能還沒換成加密的保護方式，金鑰是後來才放進記憶體的，要再清一次
-    if (isEncryptedMode(mode) && lockCount !== startCount) await clearKeyAndPending();
+    // 網頁也要再通知一次：從只鎖畫面換過來的，鎖上那時沒有叫網頁清掉填好的密碼
+    if (isEncryptedMode(mode) && lockCount !== startCount) {
+      await clearKeyAndPending();
+      await notifyLockChanged(true, true);
+    }
     applyIdleInterval();
     PK.badge.refreshActiveBadges();
     await PK.autoBackup.refreshAutoBackupReadyLater();
@@ -297,5 +310,5 @@
 
   migrateLock().catch((err) => console.warn('[密碼小管家] 鎖定設定升級失敗', err)); // i18n-ignore：給開發者看的
 
-  PK.lock = { applyIdleInterval, currentLockCount, handleIdleState, isEncryptedMode, isLocked, lockStatus, lockedError, normalizeLock, setLockMode, setLocked, unlockWithHello, unlockWithPassword };
+  PK.lock = { applyIdleInterval, currentLockCount, finishInterruptedLock, handleIdleState, isEncryptedMode, isLocked, lockStatus, lockedError, normalizeLock, setLockMode, setLocked, unlockWithHello, unlockWithPassword };
 })();

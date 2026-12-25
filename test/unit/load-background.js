@@ -135,10 +135,11 @@ function fakeChrome(origin) {
 // origin 是擴充功能自己的網址開頭，要模擬 Firefox 就給 moz-extension://<UUID>
 // canRestrict 是 false 時模擬 Firefox：storage.local 沒有 setAccessLevel
 // alwaysPrivate 模擬 Firefox 設成永遠使用私密瀏覽：背景程式也在私密環境，IndexedDB 打不開
-// local 是載入前 storage.local 就有的東西，key 是 IndexedDB 裡已經有的金鑰，模擬背景程式重新啟動
-function loadBackground({ origin = EXT_ORIGIN, local = {}, key, canRestrict = true, alwaysPrivate = false } = {}) {
+// local、session 是載入前 storage 就有的東西，key 是 IndexedDB 裡已經有的金鑰，模擬背景程式重新啟動
+function loadBackground({ origin = EXT_ORIGIN, local = {}, session = {}, key, canRestrict = true, alwaysPrivate = false } = {}) {
   const chrome = fakeChrome(origin);
   Object.assign(chrome.storage.local.data, structuredClone(local));
+  Object.assign(chrome.storage.session.data, structuredClone(session));
   if (!canRestrict) delete chrome.storage.local.setAccessLevel;
   const idb = memoryIndexedDB(key);
   if (alwaysPrivate) {

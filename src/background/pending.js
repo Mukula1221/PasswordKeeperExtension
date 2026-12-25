@@ -100,6 +100,8 @@
         if (data[k] != null && data[k] !== '') merged[k] = data[k];
       }
       await chrome.storage.session.set({ [pendingKey(tabId)]: merged });
+      // 一直停在同一頁的話不會有人來問，過期了也沒人刪，所以排好時間來清
+      await chrome.alarms.create(pendingKey(tabId), { when: merged.at + PENDING_TTL_MS + 1000 });
       return merged;
     });
   }
@@ -154,5 +156,13 @@
     return { pending, mode, existingId: existing ? existing.id : null, existingUsername };
   }
 
+  // 時間到了讀一次，過期的 readPending 會刪
+  chrome.alarms.onAlarm.addListener((alarm) => {
+    if (!alarm.name.startsWith('pending:')) return;
+    getPending(Number(alarm.name.slice('pending:'.length))).catch((err) => console.warn('[密碼小管家] 清不掉過期的暫存帳密', err)); // i18n-ignore：給開發者看的
+  });
+
   PK.pending = { clearAllPending, clearPending, clearPendingIf, getPending, pendingDecision, setPending };
+
+  PK.lock.finishInterruptedLock().catch((err) => console.error('[密碼小管家] 補刪金鑰失敗', err)); // i18n-ignore：給開發者看的
 })();

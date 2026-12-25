@@ -140,6 +140,25 @@ test('過期的暫存拿不到，刪過期的不會刪到剛存進去的', async
   assert.equal(bg.chrome.storage.session.data['pending:7'].username, 'new');
 });
 
+test('放滿 2 分鐘就清掉，不用等人來問，別的分頁還沒滿的不動', async () => {
+  const bg = await fresh();
+  const alarms = [];
+  bg.chrome.alarms.create = async (name, info) => {
+    alarms.push({ name, ...info });
+  };
+  await bg.run(`setPending(7, ${site('a.example.com', { username: 'u', password: 'Test-Only-pass' })})`);
+  assert.equal(alarms.length, 1);
+  const [alarm] = alarms;
+  assert.ok(alarm.when - Date.now() > 110 * 1000 && alarm.when - Date.now() < 130 * 1000, '要排在大約 2 分鐘後：' + (alarm.when - Date.now()));
+
+  // 時間到了。背景程式跑在自己的環境裡，要改那裡的時鐘
+  bg.run('(() => { const now = Date.now; Date.now = () => now() + 125 * 1000; })()');
+  await bg.run(`setPending(8, ${site('b.example.com', { username: 'u', password: 'Test-Only-pass' })})`);
+  for (const listener of bg.chrome.alarms.onAlarm.listeners) listener({ name: alarm.name });
+  await bg.settle();
+  assert.deepEqual(pendingKeys(bg), ['pending:8']);
+});
+
 test('符合條件才丟掉，丟掉之後馬上來問也問不到', async () => {
   const bg = await fresh();
   await bg.run(`setPending(7, ${site('a.example.com', { username: 'u', password: 'Test-Only-pass', submitUrl: 'https://a.example.com/login' })})`);
