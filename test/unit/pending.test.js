@@ -14,11 +14,18 @@ const pendingKeys = (bg) => Object.keys(bg.chrome.storage.session.data).filter((
 
 test('前一筆已經有密碼，換到同主網域的另一個網站，密碼不會帶過去', async () => {
   const bg = await fresh();
-  await bg.run(`setPending(7, ${site('victim.github.io', { username: 'victim', password: 'Test-Only-victim' })})`);
-  const merged = await bg.run(`setPending(7, ${site('evil.github.io', { username: 'evil' })})`);
-  assert.equal(merged.host, 'evil.github.io');
+  await bg.run(`setPending(7, ${site('shop.example.com', { username: 'victim', password: 'Test-Only-victim' })})`);
+  const merged = await bg.run(`setPending(7, ${site('forum.example.com', { username: 'evil' })})`);
+  assert.equal(merged.host, 'forum.example.com');
   assert.equal(merged.username, 'evil');
   assert.equal(merged.password, undefined);
+});
+
+test('共用網域底下別人的網站，連第一頁打的帳號也不帶過去', async () => {
+  const bg = await fresh();
+  await bg.run(`setPending(7, ${site('victim.github.io', { username: 'victim' })})`);
+  const merged = await bg.run(`setPending(7, ${site('evil.github.io', { password: 'Test-Only-evil' })})`);
+  assert.equal(merged.username, undefined);
 });
 
 test('兩段式登入：帳號在 login 子網域、密碼在 auth 子網域，照常合併', async () => {

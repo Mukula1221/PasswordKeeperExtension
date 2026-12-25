@@ -89,8 +89,8 @@
       let old = await readPending(tabId);
       // 兩段式登入（第一頁打帳號、第二頁才打密碼）要把兩頁的資料合併成一筆。
       // 換到別的網站不能合併，不然 A 站的帳號會配到 B 站的密碼。
-      // 同主網域但不同主機（例如 xxx.github.io），或同一台主機但不同來源（http、https、連接埠不同），
-      // 是不同人的網站或不同的服務，前一筆已經有密碼就不能帶過去，最多帶帳號。
+      // 同主網域但不同主機，或同一台主機但不同來源（http、https、連接埠不同），
+      // 可能是不同的服務，前一筆已經有密碼就不能帶過去，最多帶帳號。
       if (old && baseDomain(old.host) !== baseDomain(data.host)) old = null;
       else if (old && (old.host !== data.host || old.origin !== data.origin)) old = old.password ? null : { username: old.username };
       const merged = { ...(old || {}), at: Date.now() };

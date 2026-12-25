@@ -217,6 +217,21 @@ test('主網域、網址轉網站', () => {
   assert.equal(hostFromUrl(undefined), '');
 });
 
+test('主網域：很多人共用的網域底下，每個子網域算不同的網站', () => {
+  const baseDomain = loadBackground().run('baseDomain');
+  assert.equal(baseDomain('victim.github.io'), 'victim.github.io');
+  assert.equal(baseDomain('shop.go.jp'), 'shop.go.jp');
+  // 同一個人自己再分的子網域，照樣算同一個
+  assert.equal(baseDomain('dsm.home.synology.me'), 'home.synology.me');
+  // 中間還隔著地區的，主機名稱完全一樣才算
+  assert.equal(baseDomain('a.s3.ap-northeast-1.amazonaws.com'), 'a.s3.ap-northeast-1.amazonaws.com');
+  assert.equal(baseDomain('shop-1.eastasia-01.azurewebsites.net'), 'shop-1.eastasia-01.azurewebsites.net');
+  // 名字很像的、共用網域本身，不受影響
+  assert.equal(baseDomain('www.notgithub.io'), 'notgithub.io');
+  assert.equal(baseDomain('docs.github.com'), 'github.com');
+  assert.equal(baseDomain('github.io'), 'github.io');
+});
+
 test('擴充功能頁面的網址用 getURL 算', () => {
   const bg = loadBackground();
   assert.equal(bg.run('extensionOrigin()'), 'chrome-extension://unittestextensionid');

@@ -61,6 +61,21 @@ test('填入：最外層沒有登入框，同網站的 iframe 拿代號領得到
   assert.equal(claimed[1].data.entry.password, PASSWORD);
 });
 
+test('填入：共用網域底下別人的 iframe 領不到', async () => {
+  let stolen = null;
+  const { bg, tab, fill } = await setUp({
+    url: 'https://victim.azurewebsites.net/',
+    top: { ok: false, error: 'no fields' },
+    onOffer: async (token, bg2) => {
+      stolen = await claim(bg2, token, page('https://evil.azurewebsites.net/ad', 7, 3));
+    },
+  });
+  const saved = await bg.send({ type: 'entries.save', entry: { host: 'victim.azurewebsites.net', origin: tab.url, username: 'v', password: PASSWORD } }, OPTIONS);
+  assert.equal((await fill({ id: saved.data.entry.id })).ok, false);
+  assert.equal(stolen.ok, false, JSON.stringify(stolen));
+  assert.equal(stolen.data, undefined);
+});
+
 test('填入：最外層只填到帳號，也問同網站的 iframe；iframe 沒回應時照樣算成功', async () => {
   const { sent, fill } = await setUp({ top: { ok: true, error: null, noPassword: true } });
   assert.equal((await fill()).ok, true);
