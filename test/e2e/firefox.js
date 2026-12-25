@@ -275,6 +275,24 @@ test('自動備份：用 blob 網址存到下載資料夾底下的子資料夾',
   check(/[\\/]pk-firefox-e2e[\\/][^\\/]+\.pkbak$/.test(files[0].filename), '要存在子資料夾裡、副檔名 .pkbak：' + files[0].filename);
 });
 
+test('匯出 CSV：管理頁做的 blob 網址，背景程式下載得到，內容正確', async () => {
+  const page = await openTab(fx.bidi, EXT + 'src/options/options.html#backup', 1500);
+  const inBackground = (body) => page.eval(`chrome.runtime.getBackgroundPage().then((bg) => { ${body}; return true; })`);
+  try {
+    // 沒有視窗的瀏覽器跳不出另存新檔，只換掉這一項
+    await inBackground(`const { downloads } = bg.chrome; window.__real = downloads.download; downloads.download = (o) => window.__real.call(downloads, { ...o, saveAs: false })`);
+    await page.eval(`(document.getElementById('export').click(), true)`);
+    const file = await until(() => page.eval(`chrome.downloads.search({ mime: 'text/csv' }).then((list) => list.find((d) => d.state === 'complete') || null)`), 6000);
+    check(file, '下載要完成，畫面的提示：' + (await page.eval(`document.getElementById('toast').textContent`)));
+    check(file.url.startsWith('blob:'), '下載紀錄只能記到 blob 網址：' + file.url.slice(0, 60));
+    const csv = fs.readFileSync(file.filename, 'utf8');
+    check(csv.includes('"test-user@example.test","right"'), '檔案裡要有帳號密碼：' + csv.slice(0, 200));
+  } finally {
+    await inBackground('bg.chrome.downloads.download = window.__real');
+    await page.close();
+  }
+});
+
 test('工具鎖定：自訂密碼加密，鎖上之後打自訂密碼解開', async () => {
   const set = await send({ type: 'lock.setMode', mode: 'password', setup: { password: MASTER } });
   check(set.ok && set.data.mode === 'password', '換成自訂密碼加密：' + JSON.stringify(set));

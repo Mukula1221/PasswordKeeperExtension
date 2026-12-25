@@ -57,5 +57,11 @@
     return !fromExtensionPage(sender) && PK.platform.privateBlocked(sender && sender.tab && sender.tab.incognito);
   }
 
-  PK.callers = { callerHost, contentSaveSites, fromBlockedPrivateTab, fromExtensionPage, fromTopFrame, requireExtensionPage, siteNotAllowed };
+  // 網站常把使用者上傳的檔案放在 sandbox 頁面：網址是網站的，來源是 null，不能當成網站本身。
+  // content.js 在這種頁面一開始就停了，這裡是第二道。舊版瀏覽器沒有 sender.origin，照舊只看網址。
+  function fromOtherOrigin(sender) {
+    return !fromExtensionPage(sender) && !!sender && sender.origin != null && sender.origin !== originFromUrl(sender.url);
+  }
+
+  PK.callers = { callerHost, contentSaveSites, fromBlockedPrivateTab, fromExtensionPage, fromOtherOrigin, fromTopFrame, requireExtensionPage, siteNotAllowed };
 })();

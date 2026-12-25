@@ -1032,6 +1032,35 @@ test('備份：完整備份帶規則，挑幾筆不帶，重複匯入不會多',
   check(r.statsAgain.clickRules === 0 && r.afterAgain === 1, '重複匯入不應該多 ' + JSON.stringify(r.statsAgain));
 });
 
+test('匯出 CSV：檔案內容正確，瀏覽器的下載紀錄裡沒有密碼', async () => {
+  await seedEntry('Test-Only-csv-secret');
+  const dir = path.join(WORK, 'downloads');
+  fs.rmSync(dir, { recursive: true, force: true });
+  fs.mkdirSync(dir, { recursive: true });
+  await b.cdp.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: dir });
+  // 沒有視窗的瀏覽器跳不出另存新檔，只換掉這一項，網址照管理頁給的
+  await w.eval(`(() => {
+    globalThis.__realDownload = chrome.downloads.download;
+    chrome.downloads.download = (options) => globalThis.__realDownload.call(chrome.downloads, { ...options, saveAs: false });
+    return true;
+  })()`);
+  try {
+    const page = await open('chrome-extension://' + extId + '/src/options/options.html#backup', 1200);
+    await page.click('#export');
+    const log = await until(() => w.eval(`getBackupLog().then((list) => list[0] || null)`), 6000);
+    check(log && log.kind === 'csv', '要記一筆 CSV 的備份紀錄：' + JSON.stringify(log));
+    const csv = fs.readFileSync(log.path, 'utf8');
+    check(csv.includes('"test-user@example.test","Test-Only-csv-secret"'), '檔案裡要有帳號密碼：' + csv);
+    const [record] = await w.eval(`chrome.downloads.search({ id: ${log.downloadId} })`);
+    check(record.url.startsWith('blob:') && record.finalUrl.startsWith('blob:'), '下載紀錄只能記到 blob 網址：' + record.url.slice(0, 60));
+    await closePage(page);
+  } finally {
+    await w.eval(`(chrome.downloads.download = globalThis.__realDownload, true)`);
+    await b.cdp.send('Browser.setDownloadBehavior', { behavior: 'default' });
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('自動備份指紋：沒有規則時跟舊版一樣，有規則時會變', async () => {
   const r = await w.eval(`(async () => {
     const entries = [{ id: 'a', updatedAt: 1 }];
@@ -3075,7 +3104,7 @@ test('工具鎖定：自訂密碼加密鎖上時，網頁清掉小管家填的�
   page = await open(ORIGIN + '/lock-signup', 800);
   const genFilled = await w.eval(`(async () => {
     const [tab] = await chrome.tabs.query({ url: ${JSON.stringify(ORIGIN + '/lock-signup')} });
-    const res = await chrome.tabs.sendMessage(tab.id, { type: 'fill', generatedPassword: 'Test-Only-Gen-1!' });
+    const res = await fillPage(tab, { generatedPassword: 'Test-Only-Gen-1!' });
     return !!(res && res.ok);
   })()`);
   check(genFilled, '產生的密碼要填得進去');
@@ -4207,6 +4236,29 @@ test('安全：網頁裡的程式讀不到也改不了擴充功能的儲存區',
   await closePage(page);
 });
 
+// 網頁用瀏覽器內建的找字功能找不找得到。小管家的畫面在 closed shadow DOM 裡，找字照樣會找進去
+const pageCanFind = (page, text) => page.eval(`(getSelection().removeAllRanges(), window.find(${JSON.stringify(text)}, false, false, true))`);
+
+// 報讀軟體讀到的名稱
+const spokenNames = async (page, role) => {
+  const { nodes } = await page.send('Accessibility.getFullAXTree');
+  return nodes.filter((n) => !n.ignored && n.role && n.role.value === role).map((n) => (n.name ? n.name.value : ''));
+};
+
+test('安全：網頁用找字功能猜不出帳號清單上的帳號，報讀和點選照常', async () => {
+  await seedEntry('right');
+  await noAutoFill();
+  const page = await open(T + 'harness.html', 1000);
+  await page.eval(`(document.body.append('page-own-text'), true)`);
+  check(await pageCanFind(page, 'page-own-text'), '網頁自己的字要找得到，不然這個測試看不出什麼');
+  await openAccountList(page);
+  check(!(await pageCanFind(page, 'test-user')), '網頁不能找到清單上的帳號');
+  check((await spokenNames(page, 'button')).includes('test-user@example.test'), '報讀軟體要讀得到帳號：' + JSON.stringify(await spokenNames(page, 'button')));
+  await page.clickShadow('test-user@example.test', 'DIV');
+  check(await until(async () => (await fieldValues(page)).p === 'right', 3000), '點清單上的帳號要照常填');
+  await closePage(page);
+});
+
 test('安全：清單剛出現就被點，不會填', async () => {
   await seedEntry('right');
   await noAutoFill();
@@ -4385,7 +4437,7 @@ test('安全：跨網站 iframe 裡從清單選帳號要先確認，小視窗的
   // 小視窗、快捷鍵送的填入，跨網站 iframe 不收
   await w.eval(`(async () => {
     const [tab] = await chrome.tabs.query({ url: ${JSON.stringify(ORIGIN + '/wrap*')} });
-    await chrome.tabs.sendMessage(tab.id, { type: 'fill', entry: { username: 'popup-user', password: 'popup-pass' } }).catch(() => null);
+    await fillPage(tab, { entry: { username: 'popup-user', password: 'popup-pass' } });
     return true;
   })()`);
   await sleep(600);
@@ -5293,6 +5345,80 @@ test('儲存提示：登入後跳到別的網址，看不到密碼，存的是�
   await closePage(page);
 });
 
+test('安全：登入後跳到的別的網站，用找字功能猜不出剛登入的網站和帳號', async () => {
+  const page = await open();
+  await page.goto(ORIGIN + '/jump-login?kind=other', 500);
+  await typeInto(page, '#u', 'alice');
+  await typeInto(page, '#p', 'Test-Only-1');
+  await page.click('#go');
+  check(await promptShown(page), '登入後應該跳儲存提示');
+  check(!(await pageCanFind(page, 'alice')), '不能找到帳號');
+  check(!(await pageCanFind(page, '127.0.0.1')), '不能找到剛登入的網站');
+  const names = await spokenNames(page, 'dialog');
+  check(names.some((name) => name.includes('127.0.0.1') && name.includes('alice')), '報讀軟體要讀得到網站和帳號：' + JSON.stringify(names));
+  await sleep(700);
+  await page.clickShadow(await msgOf('cs_banner_never'));
+  const done = await msgOf('cs_banner_never_done', '127.0.0.1');
+  check(await until(async () => (await page.toastText()) === done, 3000), '要顯示「' + done + '」');
+  check(!(await pageCanFind(page, '127.0.0.1')), '「永遠不問」的提示訊息裡也不能找到網站');
+  await closePage(page);
+});
+
+test('安全：網頁一直送假的登入通知，照樣按得到「儲存」', async () => {
+  const page = await open();
+  await page.goto(ORIGIN + '/jump-login?kind=post', 500);
+  await typeLogin(page);
+  await page.click('#go');
+  check(await promptShown(page), '登入後應該跳儲存提示');
+  await page.eval(`(setInterval(() => postMessage({ __pk: 'captured' }, '*'), 100), true)`);
+  await sleep(1800);
+  await page.clickShadow('儲存');
+  check(await until(async () => (await savedLogins()).length === 1, 3000), '要存得進去');
+  await closePage(page);
+});
+
+test('安全：沒人碰過的 iframe 自己送假的登入，換不掉剛登入的那組', async () => {
+  const page = await open();
+  await page.goto(ORIGIN + '/jump-login?kind=post', 500);
+  await typeInto(page, '#u', 'alice');
+  await typeInto(page, '#p', 'Test-Only-1');
+  await page.click('#go');
+  check(await promptShown(page), '登入後應該跳儲存提示');
+  await page.eval(`(() => { const f = document.createElement('iframe'); f.src = 'http://localhost:${PORT}/frame-login'; document.body.appendChild(f); })()`);
+  await sleep(1500);
+  const frame = await attachFrame(b.cdp, 'localhost');
+  await frame.eval(`(document.getElementById('u').value = 'mallory', document.getElementById('p').value = 'Test-Only-ad', document.getElementById('go').click(), true)`);
+  await sleep(1500);
+  const pending = await w.eval(`chrome.storage.session.get(null).then((all) => Object.entries(all).filter(([k]) => k.startsWith('pending:')).map(([, p]) => p.username))`);
+  check(pending.join() === 'alice', '暫存的要還是剛登入的那組：' + JSON.stringify(pending));
+  await page.clickShadow('儲存');
+  const saved = await until(async () => {
+    const list = await savedLogins();
+    return list.length ? list : null;
+  }, 3000);
+  check(saved && saved[0].username === 'alice' && saved[0].password === 'Test-Only-1', '存的要是剛登入的那組：' + JSON.stringify(saved));
+  await closePage(page);
+});
+
+test('儲存提示：真人在別的網站的 iframe 裡登入，最外層沒換頁也會問', async () => {
+  const page = await open();
+  await page.goto(ORIGIN + '/wrap?src=' + encodeURIComponent('http://localhost:' + PORT + '/frame-login'), 1500);
+  const frame = await attachFrame(b.cdp, 'localhost');
+  const off = await page.eval(`(() => { const e = document.getElementById('f'); const r = e.getBoundingClientRect(); return { x: r.left + e.clientLeft, y: r.top + e.clientTop }; })()`);
+  const clickInFrame = async (selector) => {
+    const c = await frame.centerOf(selector);
+    await page.clickAt(off.x + c.x, off.y + c.y);
+  };
+  await clickInFrame('#u');
+  await frame.send('Input.insertText', { text: 'alice' });
+  await clickInFrame('#p');
+  await frame.send('Input.insertText', { text: 'Test-Only-1' });
+  await clickInFrame('#go');
+  check(await promptShown(page), 'iframe 裡登入完，最外層應該跳儲存提示');
+  check((await page.shadowTexts()).includes('localhost · alice'), '要寫出是哪個網站的哪個帳號：' + JSON.stringify(await page.shadowTexts()));
+  await closePage(page);
+});
+
 test('儲存提示：框在網頁裡的別的網站問不到剛登入的帳密', async () => {
   const page = await open();
   await page.goto(ORIGIN + '/jump-login?kind=post', 500);
@@ -6046,7 +6172,7 @@ const PRESS_CASES = [
       await failInPlace(page);
       const filled = await w.eval(`(async () => {
         const [tab] = await chrome.tabs.query({ url: ${JSON.stringify(ORIGIN + '/press-login*')} });
-        const res = await chrome.tabs.sendMessage(tab.id, { type: 'fill', generatedPassword: 'Test-Only-made-1234' });
+        const res = await fillPage(tab, { generatedPassword: 'Test-Only-made-1234' });
         return !!(res && res.ok);
       })()`);
       check(filled, '產生的密碼要填得進去');
@@ -7023,6 +7149,10 @@ const ROUTES = {
     }[kind];
     return '<!doctype html><meta charset="utf-8"><title>jump login</title><link rel="icon" href="data:,">' + go;
   },
+  // 登入後不換頁，登入框收掉就算登入成功
+  '/frame-login': () =>
+    '<!doctype html><meta charset="utf-8"><title>frame login</title><link rel="icon" href="data:,"><div id="box"><input id="u" name="username" autocomplete="username"><input id="p" name="password" type="password" autocomplete="current-password"><button id="go" type="button">登入</button></div>' +
+    '<script>document.getElementById("go").onclick = () => setTimeout(() => { document.getElementById("box").textContent = "welcome"; }, 200);</script>',
   '/jump-api': () => ({ headers: { 'Content-Type': 'application/json' }, body: '{}' }),
   '/jump-home': () => '<!doctype html><meta charset="utf-8"><title>jump home</title><link rel="icon" href="data:,"><h1>home</h1>',
   // 各種寫法的登入頁，登入成功到 /press-home。新增一種就在 kinds 加一筆：

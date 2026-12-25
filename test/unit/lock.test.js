@@ -270,8 +270,16 @@ test('系統驗證解鎖：核對的中間又鎖上，以鎖上為準，也不�
   assert.deepEqual(sent.pages, [{ type: 'lockChanged', locked: true, encrypted: true }]);
 });
 
-// 換保護方式的最後幾毫秒鎖上：寫設定的那一刻。from 是原本的，to 是要換成的
-async function lockWhileChanging(from, to) {
+test('系統驗證：亂數填成物件內建的名字，不能當成我們發的', async () => {
+  const bg = loadBackground();
+  await bg.chrome.storage.local.set({ webauthn: { id: 'x', alg: -7, publicKey: '' } });
+  const clientData = { type: 'webauthn.get', origin: 'chrome-extension://unittestextensionid', challenge: 'toString' };
+  const res = await bg.send({ type: 'webauthn.unlock', id: 'x', clientDataJSON: Buffer.from(JSON.stringify(clientData)).toString('base64url') }, OPTIONS);
+  assert.equal(res.error, bg.text('bg_webauthn_expired'));
+});
+
+// 準備好可以換保護方式的背景程式，from 是原本的
+async function readyToChange(from) {
   const bg = from === 'password' ? await withMasterPassword() : await encryptedUnlocked();
   if (from === 'screen') {
     await bg.chrome.storage.local.set({ settings: { lock: { enabled: true, mode: 'screen' } }, webauthn: { id: 'x' } });
@@ -284,6 +292,15 @@ async function lockWhileChanging(from, to) {
   bg.pk().backup.BACKUP_ITERATIONS = 1000;
   await bg.run(`modifyEntries((list) => { list.push(${ENTRY}); })`);
   await bg.chrome.storage.session.set({ 'pending:7': { host: 'a.example.com', at: Date.now() } });
+  return bg;
+}
+
+const changeTo = (bg, mode) => bg.send({ type: 'lock.setMode', mode, proof: { password: MASTER }, setup: { password: 'Test-Only-master-2' } }, OPTIONS);
+
+// 換保護方式的最後幾毫秒鎖上：寫設定的那一刻。to 是要換成的
+async function lockWhileChanging(from, to) {
+  const bg = await readyToChange(from);
+  const sent = capture(bg, [1, 2]);
   const { settings } = bg.pk();
   const realUpdate = settings.updateSettings;
   let lock = null;
@@ -291,11 +308,47 @@ async function lockWhileChanging(from, to) {
     if (!lock) lock = bg.run('setLocked(true)');
     return realUpdate(change);
   };
-  const res = await bg.send({ type: 'lock.setMode', mode: to, proof: { password: MASTER }, setup: { password: 'Test-Only-master-2' } }, OPTIONS);
+  const res = await changeTo(bg, to);
   assert.ok(lock, '寫設定的時候要鎖上，不然這個測試沒測到東西');
   await lock;
-  return { bg, res };
+  return { bg, res, sent };
 }
+
+test('從只鎖畫面換成加密的中間鎖上：開著的網頁也收到通知，才會清掉填好的密碼', async () => {
+  const { sent } = await lockWhileChanging('screen', 'password');
+  assert.deepEqual(sent.tabs, [1, 2]);
+});
+
+test('換保護方式的要求剛通過「有沒有鎖」的檢查就鎖上：不換，維持鎖著', async () => {
+  const bg = await readyToChange('screen');
+  const { session: area } = bg.chrome.storage;
+  const realGet = area.get;
+  let lock = null;
+  area.get = async (keys) => {
+    const value = await realGet.call(area, keys);
+    if (!lock && [].concat(keys).includes('locked')) lock = bg.run('setLocked(true)');
+    return value;
+  };
+  const res = await changeTo(bg, 'password');
+  await lock;
+  assert.equal(res.ok, false, JSON.stringify(res));
+  assert.equal(await bg.run('isLocked()'), true);
+});
+
+test('鎖上的途中背景程式被關掉：醒來時補刪金鑰和暫存的帳密', async () => {
+  const local = { settings: { lock: { enabled: true, mode: 'password' } }, vaultKeyLock: { mode: 'password' } };
+  const pending = { 'pending:7': { host: 'a.example.com', password: 'Test-Only-pass', at: Date.now() } };
+  const bg = loadBackground({ local, session: { locked: true, vaultKey: KEY, ...pending } });
+  await bg.settle();
+  assert.equal('vaultKey' in session(bg), false);
+  assert.equal('pending:7' in session(bg), false);
+
+  // 沒鎖的時候醒來，什麼都不能刪
+  const awake = loadBackground({ local, session: { locked: false, vaultKey: KEY, ...pending } });
+  await awake.settle();
+  assert.equal(session(awake).vaultKey, KEY);
+  assert.equal('pending:7' in session(awake), true);
+});
 
 for (const from of ['password', 'screen']) {
   test(`換保護方式（${from} 換成自訂密碼）的中間鎖上：換得成，最後是鎖著、記憶體沒有金鑰，用新的自訂密碼解得開`, async () => {

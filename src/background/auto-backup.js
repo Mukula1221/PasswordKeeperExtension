@@ -243,7 +243,7 @@
       const stamp = PK.backupFiles.backupStamp(true);
       const name = force ? t('bg_backup_file_now', stamp) : t('bg_backup_file_auto', stamp);
       const filename = PK.backupFiles.safeFolder(ab.folder) + '/' + name + '.pkbak';
-      const { id, path } = await PK.backupFiles.saveFile({ content, filename, mime: 'application/json', saveAs: false });
+      const { id, path } = await PK.backupFiles.saveFile({ content, filename, mime: 'application/json' });
       await PK.backupFiles.appendBackupLog({ kind: force ? 'now' : 'auto', path, count, downloadId: id });
       await patchAutoBackup({ lastRunAt: Date.now(), lastResult: 'saved', lastError: '', lastSignature: signature });
       await PK.settings.setSettings({ lastBackupAt: Date.now() });

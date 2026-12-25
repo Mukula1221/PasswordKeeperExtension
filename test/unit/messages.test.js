@@ -68,6 +68,15 @@ test('網頁可以叫醒背景程式，鎖住時也可以，回答裡沒有資�
   assert.equal(await ok(bg, { type: 'ping' }, EVIL), 'pong');
 });
 
+test('sandbox 頁面的網址是網站的、來源卻是 null：不能當成那個網站', async () => {
+  const bg = loadBackground();
+  await saveFromOptions(bg, { host: 'files.example', origin: 'https://files.example', username: 'u', password: 'Test-Only-pass' });
+  const uploaded = page('https://files.example/upload/1.html');
+  await rejected(bg, { type: 'entries.forHost' }, { ...uploaded, origin: 'null' }, 'bg_site_not_allowed');
+  assert.equal((await ok(bg, { type: 'entries.forHost' }, { ...uploaded, origin: 'https://files.example' })).entries.length, 1);
+  assert.equal((await ok(bg, { type: 'entries.forHost' }, uploaded)).entries.length, 1, '舊版瀏覽器沒有 origin，照舊看網址');
+});
+
 test('不認得的訊息和 Object 內建的名字都拒絕', async () => {
   const bg = loadBackground();
   for (const type of ['nope', 'toString', 'constructor', '__proto__', 'hasOwnProperty', 'valueOf']) {
@@ -217,6 +226,21 @@ test('主網域、網址轉網站', () => {
   assert.equal(hostFromUrl(undefined), '');
 });
 
+test('主網域：很多人共用的網域底下，每個子網域算不同的網站', () => {
+  const baseDomain = loadBackground().run('baseDomain');
+  assert.equal(baseDomain('victim.github.io'), 'victim.github.io');
+  assert.equal(baseDomain('shop.go.jp'), 'shop.go.jp');
+  // 同一個人自己再分的子網域，照樣算同一個
+  assert.equal(baseDomain('dsm.home.synology.me'), 'home.synology.me');
+  // 中間還隔著地區的，主機名稱完全一樣才算
+  assert.equal(baseDomain('a.s3.ap-northeast-1.amazonaws.com'), 'a.s3.ap-northeast-1.amazonaws.com');
+  assert.equal(baseDomain('shop-1.eastasia-01.azurewebsites.net'), 'shop-1.eastasia-01.azurewebsites.net');
+  // 名字很像的、共用網域本身，不受影響
+  assert.equal(baseDomain('www.notgithub.io'), 'notgithub.io');
+  assert.equal(baseDomain('docs.github.com'), 'github.com');
+  assert.equal(baseDomain('github.io'), 'github.io');
+});
+
 test('擴充功能頁面的網址用 getURL 算', () => {
   const bg = loadBackground();
   assert.equal(bg.run('extensionOrigin()'), 'chrome-extension://unittestextensionid');
@@ -345,6 +369,29 @@ test('暫存的帳密：iframe 問不到，不能存，也不能設成永遠不�
     await ok(bg, { type: 'pending.clear' }, frame);
     assert.equal((await ok(bg, { type: 'pending.get' }, SAME_TOP)).pending.username, 'alice', 'iframe 不能直接丟掉');
   }
+});
+
+test('iframe 裡登入完，叫同一個分頁的最外層來問要不要儲存，訊息裡沒有帳密', async () => {
+  const bg = loadBackground();
+  const sent = [];
+  bg.chrome.tabs.sendMessage = async (...args) => {
+    sent.push(structuredClone(args));
+  };
+  await loggedIn(bg);
+  assert.equal(await ok(bg, { type: 'pending.ready' }, SAME_FRAME), true);
+  assert.deepEqual(sent, [[SAME_FRAME.tab.id, { type: 'askToSave' }, { frameId: 0 }]]);
+});
+
+test('剛登入的不是這個 iframe，或根本沒有剛登入的，叫不動最外層', async () => {
+  const bg = loadBackground();
+  const sent = [];
+  bg.chrome.tabs.sendMessage = async (...args) => {
+    sent.push(args);
+  };
+  assert.equal(await ok(bg, { type: 'pending.ready' }, SAME_FRAME), false, '還沒登入');
+  await loggedIn(bg);
+  assert.equal(await ok(bg, { type: 'pending.ready' }, OTHER_FRAME), false, '別的網站的 iframe');
+  assert.deepEqual(sent, []);
 });
 
 test('離開登入頁：從同一頁送出的才丟，同來源的 iframe 也可以，不同來源的 iframe 不行', async () => {

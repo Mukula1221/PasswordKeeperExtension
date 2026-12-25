@@ -124,6 +124,7 @@
     .bar-title { font-size: 14px; font-weight: 700; }
     .bar-sub { display: flex; align-items: baseline; gap: 6px; font-size: 12px; }
     .bar-sub .who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: ${c.barMuted}; font-size: 12px; }
+    .bar-sub .who span { color: inherit; font-size: inherit; }
     .bar-sub button { flex: none; margin: 0; padding: 0; background: transparent; color: ${c.barLink}; font-size: 12px; text-decoration: underline; }
     .bar-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
     .bar-actions button { height: 34px; padding: 0 14px; border: 1px solid ${c.barButtonBorder}; background: transparent; color: ${c.barText}; }
@@ -367,12 +368,19 @@
     return node;
   }
 
+  // 網頁用 window.find() 找得到 closed shadow DOM 裡的字，一個字一個字試，就猜得出畫面上的帳號。設成 inert 就找不到。
+  // 報讀軟體也會跟著讀不到，要讀的字另外寫在外層的 aria-label。滑鼠的事件會落在外層。
+  function unsearchable(node) {
+    node.inert = true;
+    return node;
+  }
+
   let toastTimer = null;
   function toast(text) {
     const root = ui();
     const old = root.querySelector('.toast');
     if (old) old.remove();
-    const box = el('div', 'toast', text);
+    const box = unsearchable(el('div', 'toast', text));
     root.appendChild(box);
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => box.remove(), 2500);
@@ -416,5 +424,5 @@
     return box;
   }
 
-  PK.contentUi = { PALETTES, el, hiddenFromUser, host, logoMark, refreshShadowStyle, root, setTheme, toast, ui, watchSeen };
+  PK.contentUi = { PALETTES, el, hiddenFromUser, host, logoMark, refreshShadowStyle, root, setTheme, toast, ui, unsearchable, watchSeen };
 })();

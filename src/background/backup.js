@@ -16,6 +16,9 @@
 
   const BACKUP_ITERATIONS = 600000;
 
+  // 檔案可能是別人給的，疊代次數寫得太大會一直算不完。這個上限大約算 10 秒
+  const ITERATIONS_MAX = 10000000;
+
   function backupBody(entries, settings, partial) {
     return {
       entries,
@@ -62,15 +65,19 @@
     return { content: JSON.stringify(file, null, 2), count: entries.length };
   }
 
+  function iterationsOk(kdf) {
+    return kdf.iterations == null || (kdf.iterations > 0 && kdf.iterations <= ITERATIONS_MAX);
+  }
+
   function isBackupFile(file) {
     if (!file || file.format !== BACKUP_FORMAT) return false;
     if (file.version > BACKUP_VERSION_MAX) return true;
     if (file.version === 2) {
       const w = file.wrappedKey;
       const p = file.payload;
-      return !!(w && w.kdf && w.kdf.salt && w.iv && w.data && p && p.ephemeralPublicKey && p.salt && p.iv && p.data);
+      return !!(w && w.kdf && w.kdf.salt && iterationsOk(w.kdf) && w.iv && w.data && p && p.ephemeralPublicKey && p.salt && p.iv && p.data);
     }
-    return !!(file.kdf && file.kdf.salt && file.iv && file.data);
+    return !!(file.kdf && file.kdf.salt && iterationsOk(file.kdf) && file.iv && file.data);
   }
 
   async function decryptBackup(password, file) {
@@ -96,8 +103,9 @@
       throw new Error(t('bg_wrong_password_or_damaged'));
     }
     const stats = await PK.entries.importEntries(Array.isArray(body.entries) ? body.entries : []);
-    if (Array.isArray(body.neverSave) && body.neverSave.length) {
-      await PK.settings.updateSettings((settings) => ({ neverSave: Array.from(new Set([...settings.neverSave, ...body.neverSave])) }));
+    const neverSave = Array.isArray(body.neverSave) ? body.neverSave.filter((host) => typeof host === 'string') : [];
+    if (neverSave.length) {
+      await PK.settings.updateSettings((settings) => ({ neverSave: Array.from(new Set([...settings.neverSave, ...neverSave])) }));
     }
     stats.clickRules = await PK.clickRules.importClickRules(Array.isArray(body.clickRules) ? body.clickRules : []);
     PK.badge.refreshActiveBadges();

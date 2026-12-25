@@ -14,7 +14,7 @@
   PK.contentLoaded = true;
   const { t, uiLocale, useLocale } = PK.i18n;
   const { baseDomain, rulePathMatches } = PK.domain;
-  const { el, hiddenFromUser, logoMark, refreshShadowStyle, setTheme, toast, ui, watchSeen } = PK.contentUi;
+  const { el, hiddenFromUser, logoMark, refreshShadowStyle, setTheme, toast, ui, unsearchable, watchSeen } = PK.contentUi;
   const { attrText, canFill, clearFilledPasswords, detectGroups, isPasswordField, isTextInput, isUsable, isVisible, notePassword, seenByUser, setValue, typeChanged, usableInputs } = PK.contentFields;
   const { CLICKABLE, clickableOf, elementText, findClickTarget, fireClick, selectorFor } = PK.clickTarget;
   const { AUTO_SUBMIT_WORDS, pressKind, submitCounts } = PK.loginPress;
@@ -181,7 +181,7 @@
   function frameIsTrusted() {
     if (IS_TOP) return true;
     const ancestors = location.ancestorOrigins;
-    // Firefox 沒有 ancestorOrigins。外層跟自己同一個來源時讀得到外層的網址，讀不到就當成別的網站
+    // Firefox 147 以前沒有 ancestorOrigins。外層跟自己同一個來源時讀得到外層的網址，讀不到就當成別的網站
     if (!ancestors) return sameOriginParents();
     if (ancestors.length === 0) return false;
     const mine = baseDomain(HOST);
@@ -265,10 +265,13 @@
 
   let bannerEl = null;
   let bannerTimer = null;
+  // 橫條上是哪一組，同一組不重畫
+  let bannerFor = '';
 
   function closeBanner() {
     if (bannerEl) bannerEl.remove();
     bannerEl = null;
+    bannerFor = '';
     clearTimeout(bannerTimer);
     clearPickBox();
   }
@@ -278,18 +281,20 @@
     const root = ui();
     closeBanner();
     const title = mode === 'update' ? TEXT.bannerUpdateTitle : TEXT.bannerSaveTitle;
+    // 改密碼表單沒有帳號欄時，pending.username 是空的，就顯示背景程式對到的那個帳號
+    const shownUser = pending.username || existingUsername || '';
+    const whoText = shownUser ? pending.host + ' · ' + shownUser : pending.host;
     const box = el('div', 'banner bar');
     box.setAttribute('role', 'dialog');
-    box.setAttribute('aria-label', title);
+    box.setAttribute('aria-label', title + ' ' + whoText);
 
     const top = el('div', 'bar-top');
     top.appendChild(logoMark('logo'));
     const text = el('div', 'bar-text');
     text.appendChild(el('div', 'bar-title', title));
     const sub = el('div', 'bar-sub');
-    // 改密碼表單沒有帳號欄時，pending.username 是空的，就顯示背景程式對到的那個帳號
-    const shownUser = pending.username || existingUsername || '';
-    const who = el('span', 'who', shownUser ? pending.host + ' · ' + shownUser : pending.host);
+    const who = el('span', 'who');
+    who.appendChild(unsearchable(el('span', null, whoText)));
     // 被截成「…」時，滑鼠停在上面看得到全文。網頁上沒載入 tip.js，用瀏覽器內建的提示。
     who.addEventListener('mouseenter', () => {
       if (who.scrollWidth > who.clientWidth) who.title = who.textContent;
@@ -421,7 +426,11 @@
     // 副作用：登入成功後仍停在同一頁、登入框也還留著的網站會變成不問，那種網站要用小視窗手動新增。
     const samePage = p.submitUrl && p.submitUrl === location.origin + location.pathname;
     if (samePage && detectGroups().some((g) => g.kind === 'login')) return;
+    // 重畫的話「儲存」要重新等一下才按得下去，在「修改內容」改到一半的也會不見
+    const asking = JSON.stringify([res.data.mode, p.host, p.origin, p.username, p.password]);
+    if (bannerFor === asking) return;
     showSaveBanner(res.data);
+    bannerFor = asking;
   }
 
   // ---- 帳號清單（點欄位時跳出）----
@@ -535,12 +544,10 @@
     const picks = [];
     for (const choice of choices) {
       const item = el('div', choice.className ? 'item ' + choice.className : 'item');
-      if (choice.initial) {
-        const initial = el('span', 'initial', choice.initial);
-        initial.setAttribute('aria-hidden', 'true');
-        item.appendChild(initial);
-      }
-      const texts = el('div', 'texts');
+      item.setAttribute('role', 'button');
+      item.setAttribute('aria-label', choice.hint ? choice.label + ' ' + choice.hint : choice.label);
+      if (choice.initial) item.appendChild(unsearchable(el('span', 'initial', choice.initial)));
+      const texts = unsearchable(el('div', 'texts'));
       texts.appendChild(el('div', 'u', choice.label));
       if (choice.hint) texts.appendChild(el('div', 'h', choice.hint));
       item.appendChild(texts);
@@ -727,6 +734,8 @@
 
   function capture(g) {
     if (!g) return;
+    // 沒人碰過的 iframe（例如廣告）不會有人在裡面登入，是網頁自己用程式送的，不能換掉使用者剛登入的那組
+    if (!IS_TOP && !navigator.userActivation.hasBeenActive) return;
     const { username, password } = valuesOf(g);
     if (!password && !(g.kind === 'useronly' && username)) return;
     const key = username + '\u0000' + password;
@@ -768,7 +777,7 @@
       if (gone || moved) {
         clearInterval(watchTimer);
         if (IS_TOP) askToSave();
-        else window.top.postMessage({ __pk: 'captured' }, '*');
+        else send({ type: 'pending.ready' });
         return;
       }
       if (Date.now() - startedAt > 10000) clearInterval(watchTimer);
@@ -945,13 +954,6 @@
       },
       { capture: true, passive: true }
     );
-  }
-
-  // 同網站 iframe 裡登入後，由最上層頁面來顯示儲存提示（iframe 太小會被裁掉）
-  if (IS_TOP) {
-    window.addEventListener('message', (e) => {
-      if (e.data && e.data.__pk === 'captured') setTimeout(askToSave, 800);
-    });
   }
 
   // ---- 掃描頁面、掛事件、自動填入 ----
@@ -1506,7 +1508,16 @@
     if (res.ok && res.data.locked) forgetAfterLock();
   });
 
-  // 小視窗的「填入」「填入頁面」和快捷鍵。what：{ entry } 或 { generatedPassword }。
+  // 小視窗的「填入」「填入頁面」和快捷鍵。背景程式只給代號，帳密要拿代號去領，見 pages.js
+  async function claimAndFill(token) {
+    if (!detectGroups().length) return { ok: false, error: TEXT.fillNoFields };
+    const before = lockCount;
+    const res = await send({ type: 'fill.claim', token });
+    // 領的中間鎖上了，跟 getEntries() 一樣不能用
+    return res.ok && before === lockCount ? fillFromBackground(res.data) : { ok: false, error: res.error || TEXT.fillFailed };
+  }
+
+  // 領到的是 { entry } 或 { generatedPassword }。
   // noPassword 是沒填到密碼欄，背景程式會再問 iframe，見 pages.js
   function fillFromBackground({ entry, generatedPassword }) {
     const targets = detectGroups();
@@ -1544,6 +1555,12 @@
       sendResponse({ ok: true });
       return false;
     }
+    // iframe 裡登入完，由最上層頁面來顯示儲存提示（iframe 太小會被裁掉）。背景程式只送給最外層
+    if (msg && msg.type === 'askToSave') {
+      setTimeout(askToSave, 800);
+      sendResponse({ ok: true });
+      return false;
+    }
     if (msg && msg.type === 'displayChanged') {
       followDisplay();
       sendResponse({ ok: true });
@@ -1566,14 +1583,11 @@
       sendResponse({ ok: true });
       return false;
     }
-    // 最外層沒填到密碼時，背景程式拿一次性代號問每個 iframe，去領才拿得到帳密。沒有登入框的不回，讓有的那個回。
+    // 最外層沒填到密碼時，背景程式拿代號問每個 iframe。沒有登入框的不回，讓有的那個回。
     // 別的網站框進來的 iframe 不領，不然別人的網頁可以把登入框框進來騙帳密。
     if (msg && msg.type === 'fillOffer') {
       if (IS_TOP || !TRUSTED || !detectGroups().length) return false;
-      const before = lockCount;
-      send({ type: 'fill.claim', token: msg.token }).then((res) => {
-        // 領的中間鎖上了，跟 getEntries() 一樣不能用
-        const result = res.ok && before === lockCount ? fillFromBackground(res.data) : { ok: false, error: res.error || TEXT.fillFailed };
+      claimAndFill(msg.token).then((result) => {
         // 沒填到密碼的晚一點回，讓填得進去的 iframe 先回
         if (result.ok && !result.noPassword) sendResponse(result);
         else setTimeout(() => sendResponse(result), 300);
@@ -1582,8 +1596,8 @@
     }
     // 背景程式只送給最外層
     if (!msg || msg.type !== 'fill' || !IS_TOP) return false;
-    sendResponse(fillFromBackground(msg));
-    return false;
+    claimAndFill(msg.token).then(sendResponse);
+    return true;
   });
 
   scan().catch((err) => console.warn(TAG, err));

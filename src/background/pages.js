@@ -23,30 +23,44 @@
 
   const OFFER_MS = 2000;
 
-  // 等 iframe 來領的那一份：{ token, tabId, site, what, until }
+  // 等網頁來領的那一份：{ token, what, fits }。fits(sender) 看來領的是不是該拿的那一頁
   let offer = null;
 
+  function makeOffer(what, fits) {
+    offer = { token: crypto.randomUUID(), what, fits };
+    return offer;
+  }
+
+  function dropOffer(mine) {
+    if (offer === mine) offer = null;
+  }
+
   // 把帳密填進分頁。tab 是決定要填哪一組時的分頁，what 是 { entry } 或 { generatedPassword }。
-  // 分頁裡每個 iframe 都有 content.js，別的網站的也有，直接送給整個分頁的話，帳密會跑進它們的執行程序。
-  // 所以帳密先只給最外層。沒填到密碼才問 iframe，問的時候只給一次性代號，同一個網站的才領得到。
+  // 帳密不直接送：分頁裡每個 iframe 都有 content.js，別的網站的也有，分頁也可能剛好換到別的網站。
+  // 只送一次性代號，網頁拿來領的時候核對網址才給。先問最外層，沒填到密碼才問同一個網站的 iframe。
   async function fillPage(tab, what) {
-    const top = await chrome.tabs.sendMessage(tab.id, { type: 'fill', ...what }, { frameId: 0 });
+    const host = hostFromUrl(tab.url);
+    const sameTab = (sender) => !!sender.tab && sender.tab.id === tab.id;
+    const forTop = makeOffer(what, (sender) => sameTab(sender) && hostFromUrl(sender.url) === host);
+    let top;
+    try {
+      // 網頁忙的時候會晚一點才來領，所以不設時間，等到最外層回答為止
+      top = await chrome.tabs.sendMessage(tab.id, { type: 'fill', token: forTop.token }, { frameId: 0 });
+    } finally {
+      dropOffer(forTop);
+    }
     if (!top) return { ok: false, error: t('pop_page_no_response') };
     if (top.ok && !top.noPassword) return top;
-    const mine = { token: crypto.randomUUID(), tabId: tab.id, site: baseDomain(hostFromUrl(tab.url)), what, until: Date.now() + OFFER_MS };
-    offer = mine;
-    setTimeout(() => {
-      if (offer === mine) offer = null;
-    }, OFFER_MS);
-    const inner = await chrome.tabs.sendMessage(tab.id, { type: 'fillOffer', token: mine.token });
+    const until = Date.now() + OFFER_MS;
+    const forFrames = makeOffer(what, (sender) => sameTab(sender) && Date.now() < until && baseDomain(hostFromUrl(sender.url)) === baseDomain(host));
+    setTimeout(() => dropOffer(forFrames), OFFER_MS);
+    const inner = await chrome.tabs.sendMessage(tab.id, { type: 'fillOffer', token: forFrames.token });
     return inner && inner.ok ? inner : top;
   }
 
   // sender 是瀏覽器填的，網頁改不了
   function claimFill(token, sender) {
-    const fits =
-      offer && token === offer.token && Date.now() < offer.until && sender.tab && sender.tab.id === offer.tabId && baseDomain(hostFromUrl(sender.url)) === offer.site;
-    if (!fits) throw PK.callers.siteNotAllowed();
+    if (!offer || token !== offer.token || !offer.fits(sender)) throw PK.callers.siteNotAllowed();
     return offer.what;
   }
 

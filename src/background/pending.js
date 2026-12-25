@@ -89,8 +89,8 @@
       let old = await readPending(tabId);
       // 兩段式登入（第一頁打帳號、第二頁才打密碼）要把兩頁的資料合併成一筆。
       // 換到別的網站不能合併，不然 A 站的帳號會配到 B 站的密碼。
-      // 同主網域但不同主機（例如 xxx.github.io），或同一台主機但不同來源（http、https、連接埠不同），
-      // 是不同人的網站或不同的服務，前一筆已經有密碼就不能帶過去，最多帶帳號。
+      // 同主網域但不同主機，或同一台主機但不同來源（http、https、連接埠不同），
+      // 可能是不同的服務，前一筆已經有密碼就不能帶過去，最多帶帳號。
       if (old && baseDomain(old.host) !== baseDomain(data.host)) old = null;
       else if (old && (old.host !== data.host || old.origin !== data.origin)) old = old.password ? null : { username: old.username };
       const merged = { ...(old || {}), at: Date.now() };
@@ -100,6 +100,8 @@
         if (data[k] != null && data[k] !== '') merged[k] = data[k];
       }
       await chrome.storage.session.set({ [pendingKey(tabId)]: merged });
+      // 一直停在同一頁的話不會有人來問，過期了也沒人刪，所以排好時間來清
+      await chrome.alarms.create(pendingKey(tabId), { when: merged.at + PENDING_TTL_MS + 1000 });
       return merged;
     });
   }
@@ -154,5 +156,13 @@
     return { pending, mode, existingId: existing ? existing.id : null, existingUsername };
   }
 
+  // 時間到了讀一次，過期的 readPending 會刪
+  chrome.alarms.onAlarm.addListener((alarm) => {
+    if (!alarm.name.startsWith('pending:')) return;
+    getPending(Number(alarm.name.slice('pending:'.length))).catch((err) => console.warn('[密碼小管家] 清不掉過期的暫存帳密', err)); // i18n-ignore：給開發者看的
+  });
+
   PK.pending = { clearAllPending, clearPending, clearPendingIf, getPending, pendingDecision, setPending };
+
+  PK.lock.finishInterruptedLock().catch((err) => console.error('[密碼小管家] 補刪金鑰失敗', err)); // i18n-ignore：給開發者看的
 })();

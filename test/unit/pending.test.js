@@ -14,11 +14,18 @@ const pendingKeys = (bg) => Object.keys(bg.chrome.storage.session.data).filter((
 
 test('前一筆已經有密碼，換到同主網域的另一個網站，密碼不會帶過去', async () => {
   const bg = await fresh();
-  await bg.run(`setPending(7, ${site('victim.github.io', { username: 'victim', password: 'Test-Only-victim' })})`);
-  const merged = await bg.run(`setPending(7, ${site('evil.github.io', { username: 'evil' })})`);
-  assert.equal(merged.host, 'evil.github.io');
+  await bg.run(`setPending(7, ${site('shop.example.com', { username: 'victim', password: 'Test-Only-victim' })})`);
+  const merged = await bg.run(`setPending(7, ${site('forum.example.com', { username: 'evil' })})`);
+  assert.equal(merged.host, 'forum.example.com');
   assert.equal(merged.username, 'evil');
   assert.equal(merged.password, undefined);
+});
+
+test('共用網域底下別人的網站，連第一頁打的帳號也不帶過去', async () => {
+  const bg = await fresh();
+  await bg.run(`setPending(7, ${site('victim.github.io', { username: 'victim' })})`);
+  const merged = await bg.run(`setPending(7, ${site('evil.github.io', { password: 'Test-Only-evil' })})`);
+  assert.equal(merged.username, undefined);
 });
 
 test('兩段式登入：帳號在 login 子網域、密碼在 auth 子網域，照常合併', async () => {
@@ -131,6 +138,25 @@ test('過期的暫存拿不到，刪過期的不會刪到剛存進去的', async
   await new Promise((r) => setTimeout(r, 150));
   assert.equal(expired, null);
   assert.equal(bg.chrome.storage.session.data['pending:7'].username, 'new');
+});
+
+test('放滿 2 分鐘就清掉，不用等人來問，別的分頁還沒滿的不動', async () => {
+  const bg = await fresh();
+  const alarms = [];
+  bg.chrome.alarms.create = async (name, info) => {
+    alarms.push({ name, ...info });
+  };
+  await bg.run(`setPending(7, ${site('a.example.com', { username: 'u', password: 'Test-Only-pass' })})`);
+  assert.equal(alarms.length, 1);
+  const [alarm] = alarms;
+  assert.ok(alarm.when - Date.now() > 110 * 1000 && alarm.when - Date.now() < 130 * 1000, '要排在大約 2 分鐘後：' + (alarm.when - Date.now()));
+
+  // 時間到了。背景程式跑在自己的環境裡，要改那裡的時鐘
+  bg.run('(() => { const now = Date.now; Date.now = () => now() + 125 * 1000; })()');
+  await bg.run(`setPending(8, ${site('b.example.com', { username: 'u', password: 'Test-Only-pass' })})`);
+  for (const listener of bg.chrome.alarms.onAlarm.listeners) listener({ name: alarm.name });
+  await bg.settle();
+  assert.deepEqual(pendingKeys(bg), ['pending:8']);
 });
 
 test('符合條件才丟掉，丟掉之後馬上來問也問不到', async () => {

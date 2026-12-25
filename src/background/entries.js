@@ -40,8 +40,10 @@
       origin = origin || originFromUrl(withScheme);
     }
     if (!host) throw new Error(t('bg_site_required'));
+    // 備份檔裡網站和網址是分開的兩欄，檔案可能是別人給的。兩欄對不上的話，畫面上寫的是銀行，按「開啟網站」卻連到別的地方
+    if (hostFromUrl('https://' + host) !== host) throw new Error(t('bg_site_invalid'));
     data.host = host;
-    data.origin = origin || 'https://' + host;
+    data.origin = hostFromUrl(origin) === host ? originFromUrl(origin) : 'https://' + host;
     data.username = String(raw.username || '').trim();
     data.password = String(raw.password || '');
     if (raw.note != null) data.note = String(raw.note);
@@ -69,6 +71,18 @@
     const entry = PK.vault.newEntry(data, now);
     entries.push(entry);
     return { entry, action: 'added' };
+  }
+
+  // 檔案裡記的時間。格式不對、或比現在還晚的，改用 fallback
+  function timeFrom(value, fallback, now) {
+    return typeof value === 'number' && value > 0 && value <= now ? value : fallback;
+  }
+
+  function historyFrom(list, now) {
+    return (Array.isArray(list) ? list : [])
+      .filter((h) => h && typeof h.password === 'string')
+      .map((h) => ({ password: h.password, changedAt: timeFrom(h.changedAt, now, now) }))
+      .slice(0, PK.vault.HISTORY_MAX);
   }
 
   // 匯入 CSV 或備份檔：同網站同帳號且密碼相同的略過，密碼不同的更新，其他新增。
@@ -116,13 +130,14 @@
         } else {
           const now = Date.now();
           // 備份檔裡有原本的時間和舊密碼就沿用，CSV 沒有就用現在
+          const createdAt = timeFrom(row.createdAt, now, now);
           entries.push(
             PK.vault.newEntry(data, now, {
-              history: Array.isArray(row.history) ? row.history.slice(0, PK.vault.HISTORY_MAX) : [],
-              createdAt: row.createdAt || now,
-              updatedAt: row.updatedAt || now,
-              lastUsedAt: row.lastUsedAt || 0,
-              passwordChangedAt: row.passwordChangedAt || row.createdAt || now,
+              history: historyFrom(row.history, now),
+              createdAt,
+              updatedAt: timeFrom(row.updatedAt, now, now),
+              lastUsedAt: timeFrom(row.lastUsedAt, 0, now),
+              passwordChangedAt: timeFrom(row.passwordChangedAt, createdAt, now),
             })
           );
           s.added++;

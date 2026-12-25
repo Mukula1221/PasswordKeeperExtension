@@ -2010,7 +2010,10 @@
 
   // 所有匯出都交給背景程式存檔：會跳另存新檔讓你選位置，存完記進備份紀錄
   async function saveExport({ content, filename, mime, kind, count }) {
-    const res = await send({ type: 'backup.download', content, filename, mime, kind, count });
+    // 背景程式是 service worker，做不出 blob 網址，所以在這裡做
+    const url = URL.createObjectURL(new Blob([content], { type: mime }));
+    const res = await send({ type: 'backup.download', url, filename, kind, count });
+    URL.revokeObjectURL(url);
     if (!res.ok) {
       toast(res.error === t('common_cancelled') ? t('common_cancelled') : t('opt_save_failed', res.error));
       return null;

@@ -11,7 +11,7 @@
   // whenLocked：true 是鎖住時也能叫，沒寫就要先解鎖。
   const MESSAGE_RULES = {
     'display.current': { from: 'any', whenLocked: true },
-    // 使用者按「填入」或快捷鍵之後兩秒內，同一個分頁、同一個網站的 iframe 才領得到，見 pages.js
+    // 使用者按「填入」或快捷鍵時，同一個分頁、同一個網站的網頁才領得到，見 pages.js
     'fill.claim': { from: 'any' },
     // 這幾個鎖住時回傳空的結果和 locked，content.js 看到才知道要提示已鎖定
     'entries.forHost': { from: 'any', whenLocked: true },
@@ -26,6 +26,7 @@
     'pending.set': { from: 'any', whenLocked: true },
     'pending.get': { from: 'any', whenLocked: true },
     'pending.clear': { from: 'any', whenLocked: true },
+    'pending.ready': { from: 'any', whenLocked: true },
     // 登入頁有動作時叫醒背景程式，不給任何資料
     ping: { from: 'any', whenLocked: true },
     'entries.save': { from: 'any' },
@@ -584,9 +585,9 @@
       return PK.backup.backupStatus();
     },
 
-    // content 是檔案內容，kind 是 manual / csv / selected，管理頁組好內容後叫這個存檔
-    async 'backup.download'({ content, filename, mime, kind, count }) {
-      return PK.backupFiles.downloadBackup({ content, filename, mime: mime || 'application/json', kind, count });
+    // url 是管理頁組好內容後做的 blob 網址，kind 是 manual / csv / selected
+    async 'backup.download'({ url, filename, kind, count }) {
+      return PK.backupFiles.downloadBackup({ url, filename, kind, count });
     },
 
     // 單筆刪紀錄前，管理頁先問這個，看要問「要不要一起刪檔案」還是提醒使用者自己去刪
@@ -716,6 +717,18 @@
       return PK.pending.pendingDecision(sender.tab.id, originFromUrl(sender.url));
     },
 
+    // 在 iframe 裡登入完，叫最外層的網頁來問要不要儲存。只有剛登入的那個 iframe 叫得動。
+    // iframe 不能直接用 postMessage 叫最外層：網頁自己也發得出一樣的訊息，最外層分不出來
+    async 'pending.ready'(_, sender) {
+      if (!sender.tab) return false;
+      const pending = await PK.pending.getPending(sender.tab.id);
+      if (!pending || pending.origin !== originFromUrl(sender.url)) return false;
+      chrome.tabs.sendMessage(sender.tab.id, { type: 'askToSave' }, { frameId: 0 }).catch(() => {
+        // 分頁可能已經跳頁或關掉，不用理
+      });
+      return true;
+    },
+
     // 登入框可能在 iframe 裡，在 iframe 裡點「忘記密碼」也要丟得掉，所以給了 page 時 iframe 也收。
     // 但不管是不是最上層，都要跟暫存同一個來源，不然別的網站可以一個一個猜登入頁的路徑。
     // 註冊、改密碼送出的不丟。註冊成功的網頁上常常另外有登入框，看起來跟登入失敗被退回來一樣。
@@ -754,6 +767,7 @@
     const rule = MESSAGE_RULES[msg.type];
     if (rule.from !== 'any' && !PK.callers.fromExtensionPage(sender)) throw new Error(t('bg_extension_page_only'));
     if (PK.callers.fromBlockedPrivateTab(sender)) throw new Error(t('bg_private_window_blocked'));
+    if (PK.callers.fromOtherOrigin(sender)) throw PK.callers.siteNotAllowed();
     if (!rule.whenLocked && (await PK.lock.isLocked())) throw PK.lock.lockedError();
     return handlers[msg.type](msg, sender);
   }
