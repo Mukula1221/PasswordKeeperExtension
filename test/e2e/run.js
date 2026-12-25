@@ -4236,6 +4236,29 @@ test('安全：網頁裡的程式讀不到也改不了擴充功能的儲存區',
   await closePage(page);
 });
 
+// 網頁用瀏覽器內建的找字功能找不找得到。小管家的畫面在 closed shadow DOM 裡，找字照樣會找進去
+const pageCanFind = (page, text) => page.eval(`(getSelection().removeAllRanges(), window.find(${JSON.stringify(text)}, false, false, true))`);
+
+// 報讀軟體讀到的名稱
+const spokenNames = async (page, role) => {
+  const { nodes } = await page.send('Accessibility.getFullAXTree');
+  return nodes.filter((n) => !n.ignored && n.role && n.role.value === role).map((n) => (n.name ? n.name.value : ''));
+};
+
+test('安全：網頁用找字功能猜不出帳號清單上的帳號，報讀和點選照常', async () => {
+  await seedEntry('right');
+  await noAutoFill();
+  const page = await open(T + 'harness.html', 1000);
+  await page.eval(`(document.body.append('page-own-text'), true)`);
+  check(await pageCanFind(page, 'page-own-text'), '網頁自己的字要找得到，不然這個測試看不出什麼');
+  await openAccountList(page);
+  check(!(await pageCanFind(page, 'test-user')), '網頁不能找到清單上的帳號');
+  check((await spokenNames(page, 'button')).includes('test-user@example.test'), '報讀軟體要讀得到帳號：' + JSON.stringify(await spokenNames(page, 'button')));
+  await page.clickShadow('test-user@example.test', 'DIV');
+  check(await until(async () => (await fieldValues(page)).p === 'right', 3000), '點清單上的帳號要照常填');
+  await closePage(page);
+});
+
 test('安全：清單剛出現就被點，不會填', async () => {
   await seedEntry('right');
   await noAutoFill();
@@ -5319,6 +5342,25 @@ test('儲存提示：登入後跳到別的網址，看不到密碼，存的是�
     return list.length ? list : null;
   }, 4000);
   check(saved && saved.length === 1 && saved[0].host === '127.0.0.1' && saved[0].username === 'alice' && saved[0].password === 'Test-Only-1', '存的要是 127.0.0.1、alice、打的那組密碼：' + JSON.stringify(saved));
+  await closePage(page);
+});
+
+test('安全：登入後跳到的別的網站，用找字功能猜不出剛登入的網站和帳號', async () => {
+  const page = await open();
+  await page.goto(ORIGIN + '/jump-login?kind=other', 500);
+  await typeInto(page, '#u', 'alice');
+  await typeInto(page, '#p', 'Test-Only-1');
+  await page.click('#go');
+  check(await promptShown(page), '登入後應該跳儲存提示');
+  check(!(await pageCanFind(page, 'alice')), '不能找到帳號');
+  check(!(await pageCanFind(page, '127.0.0.1')), '不能找到剛登入的網站');
+  const names = await spokenNames(page, 'dialog');
+  check(names.some((name) => name.includes('127.0.0.1') && name.includes('alice')), '報讀軟體要讀得到網站和帳號：' + JSON.stringify(names));
+  await sleep(700);
+  await page.clickShadow(await msgOf('cs_banner_never'));
+  const done = await msgOf('cs_banner_never_done', '127.0.0.1');
+  check(await until(async () => (await page.toastText()) === done, 3000), '要顯示「' + done + '」');
+  check(!(await pageCanFind(page, '127.0.0.1')), '「永遠不問」的提示訊息裡也不能找到網站');
   await closePage(page);
 });
 

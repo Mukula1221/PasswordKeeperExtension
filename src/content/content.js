@@ -14,7 +14,7 @@
   PK.contentLoaded = true;
   const { t, uiLocale, useLocale } = PK.i18n;
   const { baseDomain, rulePathMatches } = PK.domain;
-  const { el, hiddenFromUser, logoMark, refreshShadowStyle, setTheme, toast, ui, watchSeen } = PK.contentUi;
+  const { el, hiddenFromUser, logoMark, refreshShadowStyle, setTheme, toast, ui, unsearchable, watchSeen } = PK.contentUi;
   const { attrText, canFill, clearFilledPasswords, detectGroups, isPasswordField, isTextInput, isUsable, isVisible, notePassword, seenByUser, setValue, typeChanged, usableInputs } = PK.contentFields;
   const { CLICKABLE, clickableOf, elementText, findClickTarget, fireClick, selectorFor } = PK.clickTarget;
   const { AUTO_SUBMIT_WORDS, pressKind, submitCounts } = PK.loginPress;
@@ -278,18 +278,20 @@
     const root = ui();
     closeBanner();
     const title = mode === 'update' ? TEXT.bannerUpdateTitle : TEXT.bannerSaveTitle;
+    // 改密碼表單沒有帳號欄時，pending.username 是空的，就顯示背景程式對到的那個帳號
+    const shownUser = pending.username || existingUsername || '';
+    const whoText = shownUser ? pending.host + ' · ' + shownUser : pending.host;
     const box = el('div', 'banner bar');
     box.setAttribute('role', 'dialog');
-    box.setAttribute('aria-label', title);
+    box.setAttribute('aria-label', title + ' ' + whoText);
 
     const top = el('div', 'bar-top');
     top.appendChild(logoMark('logo'));
     const text = el('div', 'bar-text');
     text.appendChild(el('div', 'bar-title', title));
     const sub = el('div', 'bar-sub');
-    // 改密碼表單沒有帳號欄時，pending.username 是空的，就顯示背景程式對到的那個帳號
-    const shownUser = pending.username || existingUsername || '';
-    const who = el('span', 'who', shownUser ? pending.host + ' · ' + shownUser : pending.host);
+    const who = el('span', 'who');
+    who.appendChild(unsearchable(el('span', null, whoText)));
     // 被截成「…」時，滑鼠停在上面看得到全文。網頁上沒載入 tip.js，用瀏覽器內建的提示。
     who.addEventListener('mouseenter', () => {
       if (who.scrollWidth > who.clientWidth) who.title = who.textContent;
@@ -535,12 +537,10 @@
     const picks = [];
     for (const choice of choices) {
       const item = el('div', choice.className ? 'item ' + choice.className : 'item');
-      if (choice.initial) {
-        const initial = el('span', 'initial', choice.initial);
-        initial.setAttribute('aria-hidden', 'true');
-        item.appendChild(initial);
-      }
-      const texts = el('div', 'texts');
+      item.setAttribute('role', 'button');
+      item.setAttribute('aria-label', choice.hint ? choice.label + ' ' + choice.hint : choice.label);
+      if (choice.initial) item.appendChild(unsearchable(el('span', 'initial', choice.initial)));
+      const texts = unsearchable(el('div', 'texts'));
       texts.appendChild(el('div', 'u', choice.label));
       if (choice.hint) texts.appendChild(el('div', 'h', choice.hint));
       item.appendChild(texts);
