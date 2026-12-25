@@ -181,7 +181,7 @@
   function frameIsTrusted() {
     if (IS_TOP) return true;
     const ancestors = location.ancestorOrigins;
-    // Firefox 沒有 ancestorOrigins。外層跟自己同一個來源時讀得到外層的網址，讀不到就當成別的網站
+    // Firefox 147 以前沒有 ancestorOrigins。外層跟自己同一個來源時讀得到外層的網址，讀不到就當成別的網站
     if (!ancestors) return sameOriginParents();
     if (ancestors.length === 0) return false;
     const mine = baseDomain(HOST);

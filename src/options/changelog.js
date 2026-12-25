@@ -9,6 +9,38 @@
   const PK = (globalThis.PK ??= {});
   PK.changelog = [
     {
+      version: '1.23.2',
+      date: '2026-12-26',
+      items: {
+        zh_TW: [
+          '在 Edge、Chrome 匯出 CSV 之後，瀏覽器的下載紀錄裡不會再留著密碼。以前匯出過的，更新後會自動清掉那幾筆下載紀錄，檔案不會動。',
+          '小視窗和快捷鍵的「填入」，會先確認還是同一個網站才交出密碼。像 github.io 這種很多人共用的網域，別人的網站框在網頁裡也拿不到。',
+          '網頁猜不出帳號清單和儲存提示上的帳號，廣告也換不掉你剛登入、準備儲存的那一組。',
+          '剛登入、還沒儲存的帳號密碼，滿 2 分鐘就從記憶體清掉。工具鎖定補上幾個時間差，剛鎖上時不會又變成沒鎖。',
+          '匯入備份檔和 CSV 時會先檢查內容，格式不對的網站、網址和時間不會存進來。',
+        ],
+        en: [
+          'After you export a CSV file in Edge or Chrome, your passwords no longer stay in the browser\'s download history. If you exported one before, updating removes those download records automatically. The files themselves aren\'t touched.',
+          '"Fill" in the popup and the keyboard shortcut now check that the page is still on the same site before handing over a password. On domains shared by many people, such as github.io, someone else\'s site framed inside the page can\'t get it either.',
+          'Web pages can no longer guess the usernames in the account list and the save prompt, and ads can\'t replace the login you\'re about to save.',
+          'A login you haven\'t saved yet is cleared from memory after 2 minutes. App lock closes a few timing gaps, so it can\'t end up unlocked right after it locks.',
+          'Backup and CSV files are now checked when you import them. Sites, URLs, and dates in the wrong format aren\'t saved.',
+        ],
+        ja: [
+          'Edge や Chrome で CSV をエクスポートしたあと、ブラウザーのダウンロード履歴にパスワードが残らなくなりました。以前エクスポートした分は、更新するとそのダウンロード履歴が自動で削除されます。ファイル自体はそのままです。',
+          'ポップアップとショートカットの「入力」は、同じサイトのままかどうかを確認してからパスワードを渡すようになりました。github.io のように多くの人が共有するドメインで、他人のサイトがページ内に埋め込まれていても渡しません。',
+          'アカウントの一覧や保存の確認に表示されるユーザー名を、ウェブページが推測できなくなりました。ログインしたばかりで保存する前の情報を、広告が置き換えることもできません。',
+          'ログインしたあと保存していないユーザー名とパスワードは、2 分たつとメモリから消えます。アプリロックのわずかなタイミングのずれも直し、ロックした直後にロックが外れることはなくなりました。',
+          'バックアップファイルと CSV は、インポートするときに内容を確認します。形式が正しくないサイト、URL、日時は保存しません。',
+        ],
+      },
+      notes: {
+        zh_TW: ['「備份紀錄」裡以前匯出的 CSV 會顯示「下載紀錄已清除」，不能再從小管家一起刪檔案，要自己到資料夾刪。'],
+        en: ['CSV files you exported before now show as cleared from the download history in "Backup history", so Password Keeper can\'t delete them for you. Delete them from their folder yourself.'],
+        ja: ['以前エクスポートした CSV は「バックアップ履歴」でダウンロード履歴が削除済みと表示され、ここからファイルを削除できなくなります。保存したフォルダーで削除してください。'],
+      },
+    },
+    {
       version: '1.23.1',
       date: '2026-12-16',
       items: {

@@ -109,6 +109,8 @@ test/                測試頁、單元測試和 e2e 測試
 - 會變的狀態不要直接放進 `PK`，放進去的是當下那個值，之後就不會跟著變。要給別的檔用，寫一個函式回傳目前的值，例如 `localeReady()`、`PK.contentUi.host()`。
 - 背景程式的載入順序寫在 `src/background/background.js`，網頁裡的腳本寫在 `manifest.json` 的 `content_scripts`，頁面寫在各自的 HTML。新增檔案時記得加進去，`platform.js` 永遠排第一個。
 - 判斷是哪個瀏覽器、哪個作業系統，或寫到 `chrome-extension://` 這種網址開頭，一律寫在 `src/shared/platform.js`，`tools/check.js` 會擋其他檔。
+- 畫在網頁上的帳號、別的網站的名稱，要用 `ui.js` 的 `unsearchable()` 包起來，要給報讀軟體讀的字放外層的 `aria-label`。網頁讀不到 closed shadow DOM，但用 `window.find()` 找得到裡面的字，一個字一個字試就猜得出來。
+- 「是不是同一個網站」一律用 `domain.js` 的 `baseDomain()`。很多人共用的網域（例如 `github.io`）列在同一個檔的 `SHARED`、`SHARED_DEEP`，照 [publicsuffix.org](https://publicsuffix.org/) 挑常見的。
 - e2e 在背景程式或頁面裡執行程式時，`test/e2e/lib.js` 會讓 `PK` 底下的名稱直接叫得到，測試照舊寫 `getSettings()`，不用寫 `PK.settings.getSettings()`。這些名稱不會變成全域，正式程式漏寫 `PK.` 的地方不會被測試蓋過去。
 
 ## 各瀏覽器的版本
@@ -122,7 +124,7 @@ test/                測試頁、單元測試和 e2e 測試
 | 商店版 | 從 Chrome、Edge、Firefox 的商店安裝。 | 商店自動更新。 |
 | 開發版 | 直接載入專案資料夾。 | 用 git 更新。 |
 
-程式用 `src/background/update.js` 的 `releaseChannel()` 分辨是哪一種：`chrome.management.getSelf()` 的 `installType` 是 `development` 代表載入解壓縮或 Firefox 暫時載入，再用擴充功能 ID 對 `CHANNELS` 表分出 GitHub 版、Firefox 版和開發版，其他都算商店版。`CHANNELS` 也寫了各版本到 Releases 找哪個 zip、會不會每天自動問。商店版完全不連 GitHub：Edge 商店規定擴充功能只能透過商店更新，不連網也讓隱私權政策可以寫成「不連任何外部伺服器」。
+程式用 `src/background/update.js` 的 `releaseChannel()` 分辨是哪一種：`chrome.management.getSelf()` 的 `installType` 是 `development` 代表載入解壓縮或 Firefox 暫時載入，再用擴充功能 ID 對 `CHANNELS` 表分出 GitHub 版、Firefox 版和開發版，其他都算商店版。`CHANNELS` 也寫了各版本到 Releases 找哪個 zip、會不會每天自動問。商店版完全不連 GitHub：Edge 商店規定擴充功能只能透過商店更新，不連網也讓隱私權政策可以寫成「不會自己連到外面」，只有使用者按「檢查有沒有外洩」時才連。
 
 ### 打包
 
@@ -165,7 +167,7 @@ test/                測試頁、單元測試和 e2e 測試
 - **網頁裡的腳本讀得到 `chrome.storage.local`**：Edge、Chrome 140 版起用 `setAccessLevel` 擋掉，Firefox 沒有這個功能。所以解開密碼的金鑰放在 IndexedDB（`key-store.js`），新增的秘密資料也不要放 `chrome.storage.local`。
 - **永遠使用私密瀏覽時沒有 IndexedDB**：背景程式也算在私密視窗裡，一打開就失敗。這時 `key-store.js` 把金鑰放回 `chrome.storage.local`。
 - **開不了擴充功能管理頁**：Firefox 不讓擴充功能用 `tabs.create` 開 `about:debugging`、`about:addons`，會回 `Illegal URL`。
-- **下載備份用 blob 網址**：Firefox 的下載不收 `data:` 網址。`src/background/backup-files.js` 看有沒有 `URL.createObjectURL` 決定用哪一種，不判斷瀏覽器。
+- **自動備份用 blob 網址**：Firefox 的下載不收 `data:` 網址。`src/background/backup-files.js` 看有沒有 `URL.createObjectURL` 決定用哪一種，不判斷瀏覽器。手動匯出在每種瀏覽器都由管理頁做 blob 網址：瀏覽器會把下載網址寫進硬碟，沒加密的 CSV 不能放在 `data:` 網址裡。
 - **背景程式是一般網頁**：Firefox 的背景程式有 `document`，網址是瀏覽器產生的 `/_generated_background_page.html`。`isExtensionPage()` 只認 `src/` 底下的畫面，背景程式才不會被當成畫面去套介面文字。
 
 ### 網站存取權
@@ -188,7 +190,9 @@ Firefox 可以逐站收回擴充功能的網站權限，Chrome 也能改成「�
 - `from: 'any'` 是 `content.js` 也能叫，`from: 'extension'` 只收擴充功能自己的頁面。`content.js` 用不到的訊息一律寫 `'extension'`。
 - 鎖住時也要能叫的訊息加 `whenLocked: true`，沒寫就要先解鎖。
 - `content.js` 送來的網站一律用 `callerHost()` 從瀏覽器給的 `sender.url` 算，不信訊息裡帶的 `host`。存帳號、設成永遠不問只能是 `contentSaveSites()` 列的網站。
-- 暫存的帳密只交給最上層的網頁（`pending.get`）。iframe 拿不到，不同來源的網頁拿不到密碼，按「儲存」時 `entries.save` 用背景程式記著的那組。iframe 只能交出剛打的帳密（`pending.set`），和丟掉從自己那一頁送出的那組（`pending.clear` 帶 `page`）。
+- 暫存的帳密只交給最上層的網頁（`pending.get`）。iframe 拿不到，不同來源的網頁拿不到密碼，按「儲存」時 `entries.save` 用背景程式記著的那組。iframe 只能交出剛打的帳密（`pending.set`）、丟掉從自己那一頁送出的那組（`pending.clear` 帶 `page`），和登入完請最上層來問（`pending.ready`）。
+- 帳密不主動送進網頁。小視窗和快捷鍵的「填入」只送一次性代號，網頁用 `fill.claim` 來領，背景程式核對 `sender.url` 才給（`pages.js`）。
+- iframe 要通知最上層的網頁，請背景程式轉，不要用 `postMessage`：網頁自己也發得出一樣的訊息，收的那邊分不出來。
 - `test/unit/` 會比對 `MESSAGE_RULES` 和實際的訊息是不是一對一，也會比對 `from: 'any'` 的訊息和 `content.js` 送得出去的訊息是不是同一批。
 
 ## 介面文字和多國語系
