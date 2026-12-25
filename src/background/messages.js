@@ -11,7 +11,7 @@
   // whenLocked：true 是鎖住時也能叫，沒寫就要先解鎖。
   const MESSAGE_RULES = {
     'display.current': { from: 'any', whenLocked: true },
-    // 使用者按「填入」或快捷鍵之後兩秒內，同一個分頁、同一個網站的 iframe 才領得到，見 pages.js
+    // 使用者按「填入」或快捷鍵時，同一個分頁、同一個網站的網頁才領得到，見 pages.js
     'fill.claim': { from: 'any' },
     // 這幾個鎖住時回傳空的結果和 locked，content.js 看到才知道要提示已鎖定
     'entries.forHost': { from: 'any', whenLocked: true },

@@ -1506,7 +1506,16 @@
     if (res.ok && res.data.locked) forgetAfterLock();
   });
 
-  // 小視窗的「填入」「填入頁面」和快捷鍵。what：{ entry } 或 { generatedPassword }。
+  // 小視窗的「填入」「填入頁面」和快捷鍵。背景程式只給代號，帳密要拿代號去領，見 pages.js
+  async function claimAndFill(token) {
+    if (!detectGroups().length) return { ok: false, error: TEXT.fillNoFields };
+    const before = lockCount;
+    const res = await send({ type: 'fill.claim', token });
+    // 領的中間鎖上了，跟 getEntries() 一樣不能用
+    return res.ok && before === lockCount ? fillFromBackground(res.data) : { ok: false, error: res.error || TEXT.fillFailed };
+  }
+
+  // 領到的是 { entry } 或 { generatedPassword }。
   // noPassword 是沒填到密碼欄，背景程式會再問 iframe，見 pages.js
   function fillFromBackground({ entry, generatedPassword }) {
     const targets = detectGroups();
@@ -1566,14 +1575,11 @@
       sendResponse({ ok: true });
       return false;
     }
-    // 最外層沒填到密碼時，背景程式拿一次性代號問每個 iframe，去領才拿得到帳密。沒有登入框的不回，讓有的那個回。
+    // 最外層沒填到密碼時，背景程式拿代號問每個 iframe。沒有登入框的不回，讓有的那個回。
     // 別的網站框進來的 iframe 不領，不然別人的網頁可以把登入框框進來騙帳密。
     if (msg && msg.type === 'fillOffer') {
       if (IS_TOP || !TRUSTED || !detectGroups().length) return false;
-      const before = lockCount;
-      send({ type: 'fill.claim', token: msg.token }).then((res) => {
-        // 領的中間鎖上了，跟 getEntries() 一樣不能用
-        const result = res.ok && before === lockCount ? fillFromBackground(res.data) : { ok: false, error: res.error || TEXT.fillFailed };
+      claimAndFill(msg.token).then((result) => {
         // 沒填到密碼的晚一點回，讓填得進去的 iframe 先回
         if (result.ok && !result.noPassword) sendResponse(result);
         else setTimeout(() => sendResponse(result), 300);
@@ -1582,8 +1588,8 @@
     }
     // 背景程式只送給最外層
     if (!msg || msg.type !== 'fill' || !IS_TOP) return false;
-    sendResponse(fillFromBackground(msg));
-    return false;
+    claimAndFill(msg.token).then(sendResponse);
+    return true;
   });
 
   scan().catch((err) => console.warn(TAG, err));
