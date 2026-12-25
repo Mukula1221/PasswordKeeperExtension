@@ -68,6 +68,15 @@ test('網頁可以叫醒背景程式，鎖住時也可以，回答裡沒有資�
   assert.equal(await ok(bg, { type: 'ping' }, EVIL), 'pong');
 });
 
+test('sandbox 頁面的網址是網站的、來源卻是 null：不能當成那個網站', async () => {
+  const bg = loadBackground();
+  await saveFromOptions(bg, { host: 'files.example', origin: 'https://files.example', username: 'u', password: 'Test-Only-pass' });
+  const uploaded = page('https://files.example/upload/1.html');
+  await rejected(bg, { type: 'entries.forHost' }, { ...uploaded, origin: 'null' }, 'bg_site_not_allowed');
+  assert.equal((await ok(bg, { type: 'entries.forHost' }, { ...uploaded, origin: 'https://files.example' })).entries.length, 1);
+  assert.equal((await ok(bg, { type: 'entries.forHost' }, uploaded)).entries.length, 1, '舊版瀏覽器沒有 origin，照舊看網址');
+});
+
 test('不認得的訊息和 Object 內建的名字都拒絕', async () => {
   const bg = loadBackground();
   for (const type of ['nope', 'toString', 'constructor', '__proto__', 'hasOwnProperty', 'valueOf']) {

@@ -270,6 +270,14 @@ test('系統驗證解鎖：核對的中間又鎖上，以鎖上為準，也不�
   assert.deepEqual(sent.pages, [{ type: 'lockChanged', locked: true, encrypted: true }]);
 });
 
+test('系統驗證：亂數填成物件內建的名字，不能當成我們發的', async () => {
+  const bg = loadBackground();
+  await bg.chrome.storage.local.set({ webauthn: { id: 'x', alg: -7, publicKey: '' } });
+  const clientData = { type: 'webauthn.get', origin: 'chrome-extension://unittestextensionid', challenge: 'toString' };
+  const res = await bg.send({ type: 'webauthn.unlock', id: 'x', clientDataJSON: Buffer.from(JSON.stringify(clientData)).toString('base64url') }, OPTIONS);
+  assert.equal(res.error, bg.text('bg_webauthn_expired'));
+});
+
 // 準備好可以換保護方式的背景程式，from 是原本的
 async function readyToChange(from) {
   const bg = from === 'password' ? await withMasterPassword() : await encryptedUnlocked();

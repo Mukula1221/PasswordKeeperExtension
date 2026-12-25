@@ -33,7 +33,7 @@
     if (clientData.origin !== PK.platform.extensionOrigin()) throw new Error(t('bg_webauthn_wrong_origin'));
     const { webauthnChallenges } = await chrome.storage.session.get('webauthnChallenges');
     const map = webauthnChallenges || {};
-    const at = map[clientData.challenge];
+    const at = Object.hasOwn(map, clientData.challenge) ? map[clientData.challenge] : 0;
     if (!at || Date.now() - at > WEBAUTHN_CHALLENGE_TTL_MS) throw new Error(t('bg_webauthn_expired'));
     delete map[clientData.challenge];
     await chrome.storage.session.set({ webauthnChallenges: map });
