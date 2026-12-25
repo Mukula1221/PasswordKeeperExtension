@@ -3104,7 +3104,7 @@ test('工具鎖定：自訂密碼加密鎖上時，網頁清掉小管家填的�
   page = await open(ORIGIN + '/lock-signup', 800);
   const genFilled = await w.eval(`(async () => {
     const [tab] = await chrome.tabs.query({ url: ${JSON.stringify(ORIGIN + '/lock-signup')} });
-    const res = await chrome.tabs.sendMessage(tab.id, { type: 'fill', generatedPassword: 'Test-Only-Gen-1!' });
+    const res = await fillPage(tab, { generatedPassword: 'Test-Only-Gen-1!' });
     return !!(res && res.ok);
   })()`);
   check(genFilled, '產生的密碼要填得進去');
@@ -4437,7 +4437,7 @@ test('安全：跨網站 iframe 裡從清單選帳號要先確認，小視窗的
   // 小視窗、快捷鍵送的填入，跨網站 iframe 不收
   await w.eval(`(async () => {
     const [tab] = await chrome.tabs.query({ url: ${JSON.stringify(ORIGIN + '/wrap*')} });
-    await chrome.tabs.sendMessage(tab.id, { type: 'fill', entry: { username: 'popup-user', password: 'popup-pass' } }).catch(() => null);
+    await fillPage(tab, { entry: { username: 'popup-user', password: 'popup-pass' } });
     return true;
   })()`);
   await sleep(600);
@@ -6172,7 +6172,7 @@ const PRESS_CASES = [
       await failInPlace(page);
       const filled = await w.eval(`(async () => {
         const [tab] = await chrome.tabs.query({ url: ${JSON.stringify(ORIGIN + '/press-login*')} });
-        const res = await chrome.tabs.sendMessage(tab.id, { type: 'fill', generatedPassword: 'Test-Only-made-1234' });
+        const res = await fillPage(tab, { generatedPassword: 'Test-Only-made-1234' });
         return !!(res && res.ok);
       })()`);
       check(filled, '產生的密碼要填得進去');
