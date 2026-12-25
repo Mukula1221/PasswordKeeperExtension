@@ -5364,6 +5364,61 @@ test('安全：登入後跳到的別的網站，用找字功能猜不出剛登�
   await closePage(page);
 });
 
+test('安全：網頁一直送假的登入通知，照樣按得到「儲存」', async () => {
+  const page = await open();
+  await page.goto(ORIGIN + '/jump-login?kind=post', 500);
+  await typeLogin(page);
+  await page.click('#go');
+  check(await promptShown(page), '登入後應該跳儲存提示');
+  await page.eval(`(setInterval(() => postMessage({ __pk: 'captured' }, '*'), 100), true)`);
+  await sleep(1800);
+  await page.clickShadow('儲存');
+  check(await until(async () => (await savedLogins()).length === 1, 3000), '要存得進去');
+  await closePage(page);
+});
+
+test('安全：沒人碰過的 iframe 自己送假的登入，換不掉剛登入的那組', async () => {
+  const page = await open();
+  await page.goto(ORIGIN + '/jump-login?kind=post', 500);
+  await typeInto(page, '#u', 'alice');
+  await typeInto(page, '#p', 'Test-Only-1');
+  await page.click('#go');
+  check(await promptShown(page), '登入後應該跳儲存提示');
+  await page.eval(`(() => { const f = document.createElement('iframe'); f.src = 'http://localhost:${PORT}/frame-login'; document.body.appendChild(f); })()`);
+  await sleep(1500);
+  const frame = await attachFrame(b.cdp, 'localhost');
+  await frame.eval(`(document.getElementById('u').value = 'mallory', document.getElementById('p').value = 'Test-Only-ad', document.getElementById('go').click(), true)`);
+  await sleep(1500);
+  const pending = await w.eval(`chrome.storage.session.get(null).then((all) => Object.entries(all).filter(([k]) => k.startsWith('pending:')).map(([, p]) => p.username))`);
+  check(pending.join() === 'alice', '暫存的要還是剛登入的那組：' + JSON.stringify(pending));
+  await page.clickShadow('儲存');
+  const saved = await until(async () => {
+    const list = await savedLogins();
+    return list.length ? list : null;
+  }, 3000);
+  check(saved && saved[0].username === 'alice' && saved[0].password === 'Test-Only-1', '存的要是剛登入的那組：' + JSON.stringify(saved));
+  await closePage(page);
+});
+
+test('儲存提示：真人在別的網站的 iframe 裡登入，最外層沒換頁也會問', async () => {
+  const page = await open();
+  await page.goto(ORIGIN + '/wrap?src=' + encodeURIComponent('http://localhost:' + PORT + '/frame-login'), 1500);
+  const frame = await attachFrame(b.cdp, 'localhost');
+  const off = await page.eval(`(() => { const e = document.getElementById('f'); const r = e.getBoundingClientRect(); return { x: r.left + e.clientLeft, y: r.top + e.clientTop }; })()`);
+  const clickInFrame = async (selector) => {
+    const c = await frame.centerOf(selector);
+    await page.clickAt(off.x + c.x, off.y + c.y);
+  };
+  await clickInFrame('#u');
+  await frame.send('Input.insertText', { text: 'alice' });
+  await clickInFrame('#p');
+  await frame.send('Input.insertText', { text: 'Test-Only-1' });
+  await clickInFrame('#go');
+  check(await promptShown(page), 'iframe 裡登入完，最外層應該跳儲存提示');
+  check((await page.shadowTexts()).includes('localhost · alice'), '要寫出是哪個網站的哪個帳號：' + JSON.stringify(await page.shadowTexts()));
+  await closePage(page);
+});
+
 test('儲存提示：框在網頁裡的別的網站問不到剛登入的帳密', async () => {
   const page = await open();
   await page.goto(ORIGIN + '/jump-login?kind=post', 500);
@@ -7094,6 +7149,10 @@ const ROUTES = {
     }[kind];
     return '<!doctype html><meta charset="utf-8"><title>jump login</title><link rel="icon" href="data:,">' + go;
   },
+  // 登入後不換頁，登入框收掉就算登入成功
+  '/frame-login': () =>
+    '<!doctype html><meta charset="utf-8"><title>frame login</title><link rel="icon" href="data:,"><div id="box"><input id="u" name="username" autocomplete="username"><input id="p" name="password" type="password" autocomplete="current-password"><button id="go" type="button">登入</button></div>' +
+    '<script>document.getElementById("go").onclick = () => setTimeout(() => { document.getElementById("box").textContent = "welcome"; }, 200);</script>',
   '/jump-api': () => ({ headers: { 'Content-Type': 'application/json' }, body: '{}' }),
   '/jump-home': () => '<!doctype html><meta charset="utf-8"><title>jump home</title><link rel="icon" href="data:,"><h1>home</h1>',
   // 各種寫法的登入頁，登入成功到 /press-home。新增一種就在 kinds 加一筆：

@@ -362,6 +362,29 @@ test('暫存的帳密：iframe 問不到，不能存，也不能設成永遠不�
   }
 });
 
+test('iframe 裡登入完，叫同一個分頁的最外層來問要不要儲存，訊息裡沒有帳密', async () => {
+  const bg = loadBackground();
+  const sent = [];
+  bg.chrome.tabs.sendMessage = async (...args) => {
+    sent.push(structuredClone(args));
+  };
+  await loggedIn(bg);
+  assert.equal(await ok(bg, { type: 'pending.ready' }, SAME_FRAME), true);
+  assert.deepEqual(sent, [[SAME_FRAME.tab.id, { type: 'askToSave' }, { frameId: 0 }]]);
+});
+
+test('剛登入的不是這個 iframe，或根本沒有剛登入的，叫不動最外層', async () => {
+  const bg = loadBackground();
+  const sent = [];
+  bg.chrome.tabs.sendMessage = async (...args) => {
+    sent.push(args);
+  };
+  assert.equal(await ok(bg, { type: 'pending.ready' }, SAME_FRAME), false, '還沒登入');
+  await loggedIn(bg);
+  assert.equal(await ok(bg, { type: 'pending.ready' }, OTHER_FRAME), false, '別的網站的 iframe');
+  assert.deepEqual(sent, []);
+});
+
 test('離開登入頁：從同一頁送出的才丟，同來源的 iframe 也可以，不同來源的 iframe 不行', async () => {
   const left = { type: 'pending.clear', page: 'https://login.example/signin' };
   for (const [msg, sender, gone] of [

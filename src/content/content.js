@@ -265,10 +265,13 @@
 
   let bannerEl = null;
   let bannerTimer = null;
+  // 橫條上是哪一組，同一組不重畫
+  let bannerFor = '';
 
   function closeBanner() {
     if (bannerEl) bannerEl.remove();
     bannerEl = null;
+    bannerFor = '';
     clearTimeout(bannerTimer);
     clearPickBox();
   }
@@ -423,7 +426,11 @@
     // 副作用：登入成功後仍停在同一頁、登入框也還留著的網站會變成不問，那種網站要用小視窗手動新增。
     const samePage = p.submitUrl && p.submitUrl === location.origin + location.pathname;
     if (samePage && detectGroups().some((g) => g.kind === 'login')) return;
+    // 重畫的話「儲存」要重新等一下才按得下去，在「修改內容」改到一半的也會不見
+    const asking = JSON.stringify([res.data.mode, p.host, p.origin, p.username, p.password]);
+    if (bannerFor === asking) return;
     showSaveBanner(res.data);
+    bannerFor = asking;
   }
 
   // ---- 帳號清單（點欄位時跳出）----
@@ -727,6 +734,8 @@
 
   function capture(g) {
     if (!g) return;
+    // 沒人碰過的 iframe（例如廣告）不會有人在裡面登入，是網頁自己用程式送的，不能換掉使用者剛登入的那組
+    if (!IS_TOP && !navigator.userActivation.hasBeenActive) return;
     const { username, password } = valuesOf(g);
     if (!password && !(g.kind === 'useronly' && username)) return;
     const key = username + '\u0000' + password;
@@ -768,7 +777,7 @@
       if (gone || moved) {
         clearInterval(watchTimer);
         if (IS_TOP) askToSave();
-        else window.top.postMessage({ __pk: 'captured' }, '*');
+        else send({ type: 'pending.ready' });
         return;
       }
       if (Date.now() - startedAt > 10000) clearInterval(watchTimer);
@@ -945,13 +954,6 @@
       },
       { capture: true, passive: true }
     );
-  }
-
-  // 同網站 iframe 裡登入後，由最上層頁面來顯示儲存提示（iframe 太小會被裁掉）
-  if (IS_TOP) {
-    window.addEventListener('message', (e) => {
-      if (e.data && e.data.__pk === 'captured') setTimeout(askToSave, 800);
-    });
   }
 
   // ---- 掃描頁面、掛事件、自動填入 ----
@@ -1550,6 +1552,12 @@
     // 加密的保護方式鎖上時背景程式會廣播。廣播沒指定 frame，每個 frame 都會收到，各清各的。
     if (msg && msg.type === 'locked') {
       forgetAfterLock();
+      sendResponse({ ok: true });
+      return false;
+    }
+    // iframe 裡登入完，由最上層頁面來顯示儲存提示（iframe 太小會被裁掉）。背景程式只送給最外層
+    if (msg && msg.type === 'askToSave') {
+      setTimeout(askToSave, 800);
       sendResponse({ ok: true });
       return false;
     }

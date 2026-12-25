@@ -26,6 +26,7 @@
     'pending.set': { from: 'any', whenLocked: true },
     'pending.get': { from: 'any', whenLocked: true },
     'pending.clear': { from: 'any', whenLocked: true },
+    'pending.ready': { from: 'any', whenLocked: true },
     // 登入頁有動作時叫醒背景程式，不給任何資料
     ping: { from: 'any', whenLocked: true },
     'entries.save': { from: 'any' },
@@ -714,6 +715,18 @@
       if (!sender.tab) return { pending: null, mode: null };
       if (!PK.callers.fromTopFrame(sender)) return { pending: null, mode: null };
       return PK.pending.pendingDecision(sender.tab.id, originFromUrl(sender.url));
+    },
+
+    // 在 iframe 裡登入完，叫最外層的網頁來問要不要儲存。只有剛登入的那個 iframe 叫得動。
+    // iframe 不能直接用 postMessage 叫最外層：網頁自己也發得出一樣的訊息，最外層分不出來
+    async 'pending.ready'(_, sender) {
+      if (!sender.tab) return false;
+      const pending = await PK.pending.getPending(sender.tab.id);
+      if (!pending || pending.origin !== originFromUrl(sender.url)) return false;
+      chrome.tabs.sendMessage(sender.tab.id, { type: 'askToSave' }, { frameId: 0 }).catch(() => {
+        // 分頁可能已經跳頁或關掉，不用理
+      });
+      return true;
     },
 
     // 登入框可能在 iframe 裡，在 iframe 裡點「忘記密碼」也要丟得掉，所以給了 page 時 iframe 也收。
