@@ -584,9 +584,9 @@
       return PK.backup.backupStatus();
     },
 
-    // content 是檔案內容，kind 是 manual / csv / selected，管理頁組好內容後叫這個存檔
-    async 'backup.download'({ content, filename, mime, kind, count }) {
-      return PK.backupFiles.downloadBackup({ content, filename, mime: mime || 'application/json', kind, count });
+    // url 是管理頁組好內容後做的 blob 網址，kind 是 manual / csv / selected
+    async 'backup.download'({ url, filename, kind, count }) {
+      return PK.backupFiles.downloadBackup({ url, filename, kind, count });
     },
 
     // 單筆刪紀錄前，管理頁先問這個，看要問「要不要一起刪檔案」還是提醒使用者自己去刪

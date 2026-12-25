@@ -118,16 +118,21 @@
   }
 
   // 下載編號也回傳，備份紀錄存起來，之後刪紀錄時才找得到檔案。
-  async function saveFile({ content, filename, mime, saveAs }) {
+  async function saveUrl({ url, filename, saveAs }) {
+    let id;
+    try {
+      id = await chrome.downloads.download({ url, filename, saveAs, conflictAction: 'uniquify' });
+    } catch (err) {
+      throw new Error(/cancel/i.test(err.message) ? t('common_cancelled') : t('bg_download_failed', err.message));
+    }
+    return { id, path: await waitForDownload(id) };
+  }
+
+  // 自動備份用這個。data URL 會被記進下載紀錄，所以只能放加密過的內容
+  async function saveFile({ content, filename, mime }) {
     const url = contentUrl(content, mime);
     try {
-      let id;
-      try {
-        id = await chrome.downloads.download({ url, filename, saveAs: !!saveAs, conflictAction: 'uniquify' });
-      } catch (err) {
-        throw new Error(/cancel/i.test(err.message) ? t('common_cancelled') : t('bg_download_failed', err.message));
-      }
-      return { id, path: await waitForDownload(id) };
+      return await saveUrl({ url, filename, saveAs: false });
     } finally {
       // blob URL 要等下載結束才能釋放，提早釋放會下載失敗
       if (url.startsWith('blob:')) URL.revokeObjectURL(url);
@@ -135,13 +140,25 @@
   }
 
   // 手動匯出（加密備份、CSV、挑選匯出）都走這裡：跳另存新檔讓使用者選位置，存完記一筆紀錄
-  async function downloadBackup({ content, filename, mime, kind, count }) {
-    const { id, path } = await saveFile({ content, filename, mime, saveAs: true });
+  async function downloadBackup({ url, filename, kind, count }) {
+    // 瀏覽器會把下載網址寫進硬碟。內容寫在網址裡（data:）的話，CSV 刪掉了，密碼還留在下載紀錄裡
+    if (!String(url).startsWith('blob:')) throw new Error(t('bg_download_failed', 'blob URL only'));
+    const { id, path } = await saveUrl({ url, filename, saveAs: true });
     await appendBackupLog({ kind, path, count, downloadId: id });
     // 挑幾筆給同事的不算完整備份
     if (kind !== 'selected') await PK.settings.setSettings({ lastBackupAt: Date.now() });
     return { path };
   }
+
+  // 1.23.1 以前匯出 CSV 用 data URL，瀏覽器的下載紀錄裡留著沒加密的密碼，檔案刪了也還在。只清紀錄，檔案不動
+  async function eraseOldCsvDownloads() {
+    const found = await chrome.downloads.search({ urlRegex: '^data:text/csv' });
+    for (const d of found) if (d.byExtensionId === chrome.runtime.id) await chrome.downloads.erase({ id: d.id });
+  }
+
+  chrome.runtime.onInstalled.addListener(() => {
+    eraseOldCsvDownloads().catch((err) => console.warn('[密碼小管家] 清不掉以前匯出 CSV 的下載紀錄', err)); // i18n-ignore：給開發者看的
+  });
 
   PK.backupFiles = { appendBackupLog, backupFileStatus, backupStamp, deleteBackupLog, downloadBackup, fileReason, getBackupLog, safeFolder, saveFile };
 })();

@@ -1032,6 +1032,35 @@ test('備份：完整備份帶規則，挑幾筆不帶，重複匯入不會多',
   check(r.statsAgain.clickRules === 0 && r.afterAgain === 1, '重複匯入不應該多 ' + JSON.stringify(r.statsAgain));
 });
 
+test('匯出 CSV：檔案內容正確，瀏覽器的下載紀錄裡沒有密碼', async () => {
+  await seedEntry('Test-Only-csv-secret');
+  const dir = path.join(WORK, 'downloads');
+  fs.rmSync(dir, { recursive: true, force: true });
+  fs.mkdirSync(dir, { recursive: true });
+  await b.cdp.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: dir });
+  // 沒有視窗的瀏覽器跳不出另存新檔，只換掉這一項，網址照管理頁給的
+  await w.eval(`(() => {
+    globalThis.__realDownload = chrome.downloads.download;
+    chrome.downloads.download = (options) => globalThis.__realDownload.call(chrome.downloads, { ...options, saveAs: false });
+    return true;
+  })()`);
+  try {
+    const page = await open('chrome-extension://' + extId + '/src/options/options.html#backup', 1200);
+    await page.click('#export');
+    const log = await until(() => w.eval(`getBackupLog().then((list) => list[0] || null)`), 6000);
+    check(log && log.kind === 'csv', '要記一筆 CSV 的備份紀錄：' + JSON.stringify(log));
+    const csv = fs.readFileSync(log.path, 'utf8');
+    check(csv.includes('"test-user@example.test","Test-Only-csv-secret"'), '檔案裡要有帳號密碼：' + csv);
+    const [record] = await w.eval(`chrome.downloads.search({ id: ${log.downloadId} })`);
+    check(record.url.startsWith('blob:') && record.finalUrl.startsWith('blob:'), '下載紀錄只能記到 blob 網址：' + record.url.slice(0, 60));
+    await closePage(page);
+  } finally {
+    await w.eval(`(chrome.downloads.download = globalThis.__realDownload, true)`);
+    await b.cdp.send('Browser.setDownloadBehavior', { behavior: 'default' });
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('自動備份指紋：沒有規則時跟舊版一樣，有規則時會變', async () => {
   const r = await w.eval(`(async () => {
     const entries = [{ id: 'a', updatedAt: 1 }];
