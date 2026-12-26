@@ -83,6 +83,51 @@ test('只寫上限或只寫下限', () => {
 
 const WITHOUT_TAGS = '!"#$%\'()*+,-./:;=?@[\\]^_`{|}~';
 
+test('常見的網站和框架實際會寫的說明、錯誤訊息', () => {
+  assert.deepEqual(wrong([
+    // Rails、Laravel、ASP.NET Identity 內建的
+    ['Password is too long (maximum is 72 characters)', { max: 72 }],
+    ['Password is too short (minimum is 8 characters)', { min: 8 }],
+    ['The password may not be greater than 20 characters.', { max: 20 }],
+    ['The password must be at least 8 characters.', { min: 8 }],
+    ['The Password must be at least 6 and at max 100 characters long.', { max: 100 }],
+    ["Your password can't be longer than 16 characters", { max: 16 }],
+    ['Password cannot be more than 20 characters', { max: 20 }],
+    ['Use 8 or more characters with a mix of letters, numbers & symbols', { min: 8 }],
+    ['zwischen 8 und 20 Zeichen', { min: 8, max: 20 }],
+    ['8 oder mehr Zeichen', { min: 8 }],
+    ['8 и более символов', { min: 8 }],
+    ['8 ตัวอักษรขึ้นไป', { min: 8 }],
+    ['16文字まで', { max: 16 }],
+    ['8文字以上32文字以下で入力してください', { min: 8, max: 32 }],
+    ['8자 이상 16자 이하', { min: 8, max: 16 }],
+    ['密碼長度須介於 8 與 20 碼之間', { min: 8, max: 20 }],
+    ['密碼長度必須介於 8 到 20 之間', { min: 8, max: 20 }],
+    ['8 至 16 個半形字元', { min: 8, max: 16 }],
+    ['6-12 alphanumeric', { min: 6, max: 12, symbols: '' }],
+    ['密碼長度不可大於 12 碼', { max: 12 }],
+    ['不得多於 12 個字元', { max: 12 }],
+    ['不要超過 12 碼', { max: 12 }],
+    ['密碼超過 12 碼', { max: 12 }],
+    ['密碼少於 8 碼', { min: 8 }],
+    ['不可小於 8 碼', { min: 8 }],
+    ['密碼須為6至12碼英數字混合，英文字母大小寫視為不同', { min: 6, max: 12, symbols: '' }],
+    ['密碼需為8-12碼，且不可為連續3碼以上相同之英數字', { min: 8, max: 12, symbols: '' }],
+    ['最少8個字元，最多15個字元', { min: 8, max: 15 }],
+    ['您的密碼已超過90天未變更，請輸入8碼以上', { min: 8 }],
+  ]), []);
+});
+
+test('「要超過幾碼」說的是下限，不能當成上限', () => {
+  assert.deepEqual(wrong([
+    ['密碼長度需大於 8 碼', { min: 8 }],
+    ['密碼長度必須超過 8 碼', { min: 8 }],
+    ['Must exceed 8 characters', { min: 8 }],
+    ['Password must be longer than 8 characters', { min: 8 }],
+    ['Password should be more than 10 characters', { min: 10 }],
+  ]), []);
+});
+
 test('可以用哪些字', () => {
   assert.deepEqual(wrong([
     ['6-12碼英數字', { min: 6, max: 12, symbols: '' }],
@@ -140,6 +185,11 @@ test('可以用哪些字', () => {
     [['8–20 characters', 'Letters and numbers', 'At least one special character'], { min: 8, max: 20 }],
     [['8-20 碼', '不可使用特殊符號'], { min: 8, max: 20, symbols: '' }],
     [['不可全為特殊符號', '需包含特殊符號'], {}],
+    // 列出來的是不收的，別的符號可以用
+    [['需包含至少一個特殊符號', '不可包含下列符號：\' " < > &'], { symbols: '!#$%()*+,-./:;=?@[\\]^_`{|}~' }],
+    [['At least one special character', 'Symbols < > & are not allowed'], { symbols: WITHOUT_TAGS }],
+    // 沒說一定要有符號的，分不出是舉例還是只有那幾個，都不放
+    ['不可使用特殊符號 !@#$%', { symbols: '' }],
   ]), []);
 });
 

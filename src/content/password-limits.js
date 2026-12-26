@@ -20,19 +20,28 @@
   const rule = (...parts) => new RegExp(parts.map((p) => `(?:${p.source})`).join(''), 'i');
 
   const NUM = /(?<!\d)(\d{1,3})(?!\d)/;
-  const UNIT = /\s*(?:個|个)?\s*(?:alphanumeric\s+)?(?:英文|英數|英数|字元|字符|字母|文字|字|碼|码|位|桁|characters?|chars?|letters?|자|zeichen|символ|знак|ตัว|อักขระ)/;
-  const TO = /\s*(?:-|~|〜|–|—|到|至|to|and|bis|до|ถึง)\s*/;
+  const UNIT =
+    /\s*(?:個|个)?\s*(?:(?:alphanumeric|半形|半角)\s*)?(?:英文|英數|英数|字元|字符|字母|文字|字|碼|码|位|桁|characters?|chars?|letters?|alphanumeric|자|zeichen|символ|знак|ตัวอักษร|ตัว|อักขระ)/;
+  const TO = /\s*(?:-|~|〜|–|—|到|至|與|与|和|及|to|and|und|bis|до|ถึง)\s*/;
   const LENGTH = /長度|长度|length|länge|длина|ความยาว/;
-  const AT_MOST = /最多|至多|最長|最长|上限|最大|超過|超过|\bmax(?:imum|imal)?|at most|no more than|up to|exceed|최대|höchstens|не более|не больше|максимум|ไม่เกิน|สูงสุด/;
-  const AT_LEAST = /至少|最少|最短|少於|少于|低於|at least|\bmin(?:imum)?|no less than|no fewer than|少なくとも|최소|mindestens|не менее|не меньше|минимум|อย่างน้อย|ขั้นต่ำ/;
-  const OR_LESS = /\s*(?:以內|以内|以下|or less|or fewer|이하|이내)/;
-  const OR_MORE = /\s*(?:以上|or more|or longer|이상)/;
+  // 「不可大於」是上限，「必須大於」是下限，差在前面有沒有否定。只寫「超過」的是錯誤訊息，也是上限
+  const AT_MOST =
+    /最多|至多|最長|最长|上限|最大|不[可得能要應应]以?(?:大於|大于|多於|多于)|(?<!(?<!不)[需須须要應应])(?:超過|超过)|\bmax(?:imum|imal)?|at most|up to|\bno (?:more|longer|greater) than|(?:\bnot|n['’]t|cannot)\b[^.\d]{0,20}(?:more|longer|greater) than|(?<!must |should )exceed|최대|höchstens|не более|не больше|максимум|ไม่เกิน|สูงสุด/;
+  const AT_LEAST =
+    /至少|最少|最短|小於|小于|少於|少于|低於|低于|(?<!不)[需須须要應应](?:大於|大于|多於|多于|超過|超过)|at least|\bmin(?:imum)?|\bno (?:less|fewer|shorter) than|(?<!(?:\bnot?|n['’]t|cannot)\b[^.\d]{0,20})(?:more|longer|greater) than|(?:must|should) exceed|少なくとも|최소|mindestens|не менее|не меньше|минимум|อย่างน้อย|ขั้นต่ำ/;
+  const OR_LESS = /\s*(?:以內|以内|以下|まで|or less|or fewer|이하|이내)/;
+  const OR_MORE = /\s*(?:以上|or more|or longer|이상|ขึ้นไป)/;
   // 中間可以夾幾個字，例如「最多可輸入 12 碼」
   const GAP = /\D{0,12}?/;
 
   const RANGE = [rule(NUM, TO, NUM, UNIT), rule(LENGTH, GAP, NUM, TO, NUM)];
   const MAX = [rule(AT_MOST, GAP, NUM, UNIT), rule(/長度上限|长度上限|最大長度|max(?:imum)? length/, GAP, NUM), rule(NUM, UNIT, OR_LESS)];
-  const MIN = [rule(AT_LEAST, GAP, NUM, UNIT), rule(/最小長度|長度下限|min(?:imum)? length/, GAP, NUM), rule(NUM, UNIT, OR_MORE), rule(NUM, /\s*(?:\+|or more)/, UNIT)];
+  const MIN = [
+    rule(AT_LEAST, GAP, NUM, UNIT),
+    rule(/最小長度|長度下限|min(?:imum)? length/, GAP, NUM),
+    rule(NUM, UNIT, OR_MORE),
+    rule(NUM, /\s*(?:\+|or more|oder mehr|(?:и|или) более)/, UNIT),
+  ];
 
   // 上限比這個短的多半是別的規則，例如「最多 3 個連續字元」
   const TOO_SHORT = 6;
@@ -84,13 +93,14 @@
       const after = text.slice(m.index + m[0].length);
       const said = [...before.matchAll(YES_OR_NO)].pop();
       const listed = after.slice(0, 80).match(SYMBOL_LIST);
-      if ((said && said[1]) || NO_AFTER.test(listed ? after.replace(listed[0], '') : after)) rules.refused = true;
+      const refused = !!(said && said[1]) || NO_AFTER.test(listed ? after.replace(listed[0], '') : after);
+      if (refused) rules.refused = true;
       else rules.wanted = true;
       if (!listed) continue;
       const chars = listed[0].replace(/,\s+/g, '').replace(/\s/g, '').replace(/^:/, '').replace(/^\(|\)$|[.,]$/g, '');
       if (new Set(chars).size < 3) continue;
       const lead = [...after.slice(0, listed.index).matchAll(YES_OR_NO)].pop();
-      if (lead && lead[1]) rules.banned += chars;
+      if (lead ? lead[1] : refused) rules.banned += chars;
       else rules.only ||= chars;
     }
     return rules;
