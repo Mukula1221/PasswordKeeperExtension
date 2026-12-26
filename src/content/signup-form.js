@@ -63,10 +63,32 @@
   // 不在 <form> 裡的登入框，按鈕可能在外面幾層
   const BUTTON_LEVELS = 3;
 
+  // 整頁的按鈕可能有幾千顆，每一顆都看的話，每按一下網頁都會卡。只看密碼欄前後各這麼多顆
+  const NEAREST = 40;
+
+  // 離密碼欄最近的元素：before 是在密碼欄前面的，after 是後面的。
+  // 用二分搜尋找密碼欄的位置，並排的元素很多時，瀏覽器比一次前後就要數一遍
+  function around(scope, selector, field) {
+    const all = scope.querySelectorAll(selector);
+    let at = 0;
+    for (let end = all.length; at < end; ) {
+      const middle = (at + end) >> 1;
+      if (field.compareDocumentPosition(all[middle]) & Node.DOCUMENT_POSITION_FOLLOWING) end = middle;
+      else at = middle + 1;
+    }
+    const slice = (from, to) => Array.prototype.slice.call(all, from, to);
+    return { before: slice(Math.max(0, at - NEAREST), at), after: slice(at, at + NEAREST) };
+  }
+
+  function nearest(scope, selector, field) {
+    const { before, after } = around(scope, selector, field);
+    return [...before, ...after];
+  }
+
   function visibleButtons(g) {
     let scope = g.container;
     for (let up = 0; scope; scope = scope.parentElement, up++) {
-      const buttons = Array.from(scope.querySelectorAll(BUTTONS)).filter(isVisible);
+      const buttons = nearest(scope, BUTTONS, g.pass).filter(isVisible);
       if (buttons.length || g.pass.form || up === BUTTON_LEVELS) return buttons;
     }
     return [];
@@ -84,10 +106,8 @@
 
   // 密碼欄上方最近的標題。同一頁一邊登入、一邊註冊時，才分得出是哪一邊的
   function headingAbove(field) {
-    const above = Array.from(document.querySelectorAll('h1, h2, h3, h4, legend, [role=heading]')).filter(
-      (h) => h.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING && isVisible(h)
-    );
-    return above.length ? elementText(above[above.length - 1]) : '';
+    const closest = around(document, 'h1, h2, h3, h4, legend, [role=heading]', field).before.reverse().find(isVisible);
+    return closest ? elementText(closest) : '';
   }
 
   function pageKindOf(g) {
@@ -100,7 +120,7 @@
   // 網站標了「這是新密碼」
   const marksNew = (field) => /(?:^|\s)new-password(?:\s|$)/i.test(field.getAttribute('autocomplete') || '');
 
-  const asksForgot = (g) => Array.from(g.container.querySelectorAll('a, ' + BUTTONS)).some((link) => wordKind(elementText(link)) === 'leave' && isVisible(link));
+  const asksForgot = (g) => nearest(g.container, 'a, ' + BUTTONS, g.pass).some((link) => wordKind(elementText(link)) === 'leave' && isVisible(link));
 
   // 這個表單是不是在設新密碼，例如註冊。只給有一個密碼欄的表單用，兩個以上的一定是。
   // 照順序看，前面看得出來就不看後面。都看不出來當成登入，跟沒有這個檔案的時候一樣

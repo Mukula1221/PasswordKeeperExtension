@@ -4865,6 +4865,8 @@ const ONE_PASSWORD = {
     signup: true, route: '/one/page', title: '建立帳號',
     body: oneForm('<button type="button">登入</button><button>下一頁</button><button>使用 Google 登入</button>', 'autocomplete="new-password"'),
   },
+  // 設密碼的那一步常常沒有別的欄位，要找的範圍是整頁
+  '整頁很多按鈕，最前面有登入': { signup: true, route: '/one/page', title: '我的商店', body: '<nav><button>登入</button>' + '<button>分類</button>'.repeat(60) + `</nav>${onePass()}<button>註冊</button>` },
   按鈕在欄位外面一層: { signup: true, route: '/one/page', title: '我的商店', body: `<div><div>${oneUser}${onePass()}</div><button>立即註冊</button></div>` },
   GitHub: { signup: false, route: '/one/login', title: 'Sign in to GitHub', body: '<h1>Sign in to GitHub</h1>' + oneForm('<button>Sign in</button>') + '<a href="#">Create an account</a>' },
   登入頁標成新密碼: { signup: false, route: '/one/page', title: '內部系統', body: oneForm('<button>登入</button>', 'autocomplete="new-password"') },

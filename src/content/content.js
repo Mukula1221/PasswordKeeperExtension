@@ -783,8 +783,10 @@
   // 跟 typed-login.js 記帳密的時間一樣長，有些網站按了之後要等驗證碼才送出
   const PRESSED_MS = 30000;
 
+  // 還沒打密碼的不用看，不會送出去。使用者每按一下網頁都會跑這裡，不能太慢
   function notePressed() {
-    Object.assign(pressed, { at: Date.now(), kinds: new WeakMap(groups.map((g) => [g.container, isNewPasswordGroup(g)])) });
+    const typed = groups.filter((g) => readPassword(g));
+    Object.assign(pressed, { at: Date.now(), kinds: new WeakMap(typed.map((g) => [g.container, isNewPasswordGroup(g)])) });
   }
 
   function wasNewPassword(g) {
