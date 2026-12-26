@@ -112,6 +112,8 @@
         siteAutoFill,
         autoSubmit: settings.autoSubmitHosts.includes(host),
       };
+      // 網頁要知道這個分頁是不是剛登入過，才分得出密碼欄要打的是登入密碼還是一次性密碼
+      if (!PK.callers.fromExtensionPage(sender)) flags.lastForm = await PK.pending.lastForm(sender.tab && sender.tab.id, host);
       if (await PK.lock.isLocked()) return { entries: [], autoFillEntry: null, ...flags, locked: true };
       const pending = sender.tab ? await PK.pending.getPending(sender.tab.id) : null;
       // insecure：網頁沒加密、帳號卻是在 https 存的。這種帳號不自動填，從清單或小視窗填要先問。
@@ -706,6 +708,8 @@
         password: data.password,
         submitUrl: data.submitUrl,
         signup: data.signup === true,
+        form: data.form,
+        afterLogin: data.afterLogin === true,
       });
       // 合併後的帳密不回給呼叫的網頁，同來源的 iframe 也不行
       return !!merged;
@@ -735,7 +739,7 @@
     // 兩段式登入的第二步沒有帳號欄，content.js 會帶 keepUsername。帳號也丟掉的話，使用者回來打對密碼，存到的就沒有帳號。
     async 'pending.clear'({ page, keepUsername }, sender) {
       if (!sender.tab) return true;
-      if (page == null) return PK.callers.fromTopFrame(sender) ? PK.pending.clearPendingIf(sender.tab.id, () => true) : false;
+      if (page == null) return PK.callers.fromTopFrame(sender) ? PK.pending.finishPendingIf(sender.tab.id, () => true) : false;
       const askerOrigin = originFromUrl(sender.url);
       const fromHere = (p) => !p.signup && p.submitUrl === page && !!askerOrigin && askerOrigin === p.origin;
       return PK.pending.clearPendingIf(sender.tab.id, fromHere, keepUsername === true);

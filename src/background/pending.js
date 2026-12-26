@@ -7,6 +7,9 @@
   // 登入送出後，「要不要儲存」的提示最多等這麼久；超過就當作使用者不想存。
   const PENDING_TTL_MS = 2 * 60 * 1000;
 
+  // 一次性密碼多半是 6 或 8 位數字，簡訊的有些只有 4 位，前後放寬一點
+  const CODE_SHAPE = /^\d{4,10}$/;
+
   // 存在 storage.session（只在記憶體，關瀏覽器就清掉），用分頁 id 當 key。
   // 登入表單送出後通常會跳頁，舊頁面的腳本已經死了，所以要靠背景程式把資料傳給新頁面。
 
@@ -14,10 +17,12 @@
     return 'pending:' + tabId;
   }
 
-  // 不排隊的讀取，只給已經在佇列工作裡的程式用。
-  // 在佇列裡面呼叫 getPending 會排到自己後面，永遠等不到。
-  async function readPending(tabId) {
-    const key = pendingKey(tabId);
+  // 剛送出的是哪個登入框，裡面沒有帳密。跟帳密分開放：帳密存好就刪，這個要留著，下一頁才分得出要打的是不是一次性密碼
+  function lastFormKey(tabId) {
+    return 'lastForm:' + tabId;
+  }
+
+  async function readFresh(key) {
     const p = (await chrome.storage.session.get(key))[key];
     if (!p) return null;
     if (Date.now() - p.at > PENDING_TTL_MS) {
@@ -26,6 +31,10 @@
     }
     return p;
   }
+
+  // 不排隊的讀取，只給已經在佇列工作裡的程式用。
+  // 在佇列裡面呼叫 getPending 會排到自己後面，永遠等不到。
+  const readPending = (tabId) => readFresh(pendingKey(tabId));
 
   // 每個分頁各排一條佇列，不然一個網頁用程式一直送，別的分頁的自動填入都要等它
   const queues = new Map();
@@ -62,22 +71,43 @@
     return queued(tabId, () => readPending(tabId));
   }
 
+  // 這個分頁剛送出的登入框（content/fields.js 的 formKey），只告訴同一個主網域的網頁。沒有登入過是空的
+  function lastForm(tabId, host) {
+    if (tabId == null || isFull(tabId)) return Promise.resolve('');
+    return queued(tabId, async () => {
+      const last = await readFresh(lastFormKey(tabId));
+      return last && baseDomain(last.host) === baseDomain(host) ? last.form : '';
+    });
+  }
+
   // 加密的保護方式鎖著時 vault 解不開，也不該把帳密放在記憶體裡。要在佇列裡、寫入前才判斷。
   async function mustNotKeep() {
     return PK.lock.isEncryptedMode((await PK.settings.getSettings()).lock.mode) && (await PK.lock.isLocked());
   }
 
   // 看和刪在同一個工作裡。分成兩步的話，新網頁剛好在中間來問，會拿到要丟掉的帳密。回傳有沒有刪，排滿時不刪。
-  // keepUsername 是只丟密碼，留著兩段式登入第一步打的帳號。時間照原本的算，不會因為離開又多放 2 分鐘。
-  function clearPendingIf(tabId, matches, keepUsername = false) {
+  function dropIf(tabId, matches, drop) {
     if (tabId == null || isFull(tabId)) return Promise.resolve(false);
     return queued(tabId, async () => {
       const p = await readPending(tabId);
       if (!p || !matches(p)) return false;
-      const { host, origin, username, submitUrl, at } = p;
-      if (keepUsername && username && !(await mustNotKeep())) await chrome.storage.session.set({ [pendingKey(tabId)]: { host, origin, username, submitUrl, at } });
-      else await chrome.storage.session.remove(pendingKey(tabId));
+      await drop(p);
       return true;
+    });
+  }
+
+  // 帳密用不到了：存好、按了「不用」，或本來就存過
+  function finishPendingIf(tabId, matches) {
+    return dropIf(tabId, matches, () => chrome.storage.session.remove(pendingKey(tabId)));
+  }
+
+  // 使用者不登入了，也就不算剛登入過。
+  // keepUsername 是只丟密碼，留著兩段式登入第一步打的帳號。時間照原本的算，不會因為離開又多放 2 分鐘。
+  function clearPendingIf(tabId, matches, keepUsername = false) {
+    return dropIf(tabId, matches, async ({ host, origin, username, submitUrl, at }) => {
+      const keep = keepUsername && username && !(await mustNotKeep());
+      if (keep) await chrome.storage.session.set({ [pendingKey(tabId)]: { host, origin, username, submitUrl, at } });
+      await chrome.storage.session.remove(keep ? lastFormKey(tabId) : [pendingKey(tabId), lastFormKey(tabId)]);
     });
   }
 
@@ -87,19 +117,27 @@
     return queued(tabId, async () => {
       if (await mustNotKeep()) return null;
       let old = await readPending(tabId);
+      // 登入完的下一頁只打了一串數字，是一次性密碼，不能當成登入密碼。前一組的密碼也全是數字時分不出來，照舊當成重打的
+      if (data.afterLogin && CODE_SHAPE.test(data.password) && !(old && /^\d+$/.test(old.password))) return old;
       // 兩段式登入（第一頁打帳號、第二頁才打密碼）要把兩頁的資料合併成一筆。
       // 換到別的網站不能合併，不然 A 站的帳號會配到 B 站的密碼。
       // 同主網域但不同主機，或同一台主機但不同來源（http、https、連接埠不同），
       // 可能是不同的服務，前一筆已經有密碼就不能帶過去，最多帶帳號。
       if (old && baseDomain(old.host) !== baseDomain(data.host)) old = null;
       else if (old && (old.host !== data.host || old.origin !== data.origin)) old = old.password ? null : { username: old.username };
+      // 只打了另一個帳號，是換帳號登入的第一步，前一個帳號的密碼不能配過來
+      else if (old && !data.password && data.username !== old.username) old = null;
       const merged = { ...(old || {}), at: Date.now() };
       // submitUrl 是按下登入時的網址（不含查詢字串），新頁面用它判斷是不是登入失敗被退回同一頁
       // signup 是註冊、改密碼的表單送出的。false 也要蓋過去，註冊之後又登入一次就算登入
-      for (const k of ['host', 'origin', 'username', 'password', 'submitUrl', 'signup']) {
+      for (const k of ['host', 'origin', 'username', 'password', 'submitUrl', 'signup', 'form']) {
         if (data[k] != null && data[k] !== '') merged[k] = data[k];
       }
-      await chrome.storage.session.set({ [pendingKey(tabId)]: merged });
+      const items = { [pendingKey(tabId)]: merged };
+      if (data.password) items[lastFormKey(tabId)] = { host: data.host, form: data.form || '', at: merged.at };
+      // 只打了帳號，還沒登入
+      else if (!merged.password) await chrome.storage.session.remove(lastFormKey(tabId));
+      await chrome.storage.session.set(items);
       // 一直停在同一頁的話不會有人來問，過期了也沒人刪，所以排好時間來清
       await chrome.alarms.create(pendingKey(tabId), { when: merged.at + PENDING_TTL_MS + 1000 });
       return merged;
@@ -109,7 +147,7 @@
   // 分頁關掉時用，排滿了也要清。網頁叫的清除用 clearPendingIf
   function clearPending(tabId) {
     if (tabId == null) return Promise.resolve();
-    return queued(tabId, () => chrome.storage.session.remove(pendingKey(tabId)));
+    return queued(tabId, () => chrome.storage.session.remove([pendingKey(tabId), lastFormKey(tabId)]));
   }
 
   // 加密的保護方式上鎖時用：把所有分頁的暫存帳密清掉，session 裡其他資料不動。
@@ -117,7 +155,7 @@
   async function clearAllPending() {
     await Promise.all([...queues.values()].map((queue) => queue.last));
     const all = await chrome.storage.session.get(null);
-    const keys = Object.keys(all).filter((k) => k.startsWith('pending:'));
+    const keys = Object.keys(all).filter((k) => /^(pending|lastForm):/.test(k));
     if (keys.length) await chrome.storage.session.remove(keys);
   }
 
@@ -132,7 +170,7 @@
     if (await PK.lock.isLocked()) return { pending: null, mode: null };
     const settings = await PK.settings.getSettings();
     if (settings.neverSave.includes(p.host)) {
-      await clearPendingIf(tabId, stillSame);
+      await finishPendingIf(tabId, stillSame);
       return { pending: null, mode: null };
     }
     const entries = await PK.vault.loadEntries();
@@ -143,7 +181,7 @@
       if (candidates.length === 1) existing = candidates[0];
     }
     if (existing && existing.password === p.password) {
-      await clearPendingIf(tabId, stillSame);
+      await finishPendingIf(tabId, stillSame);
       await PK.vault.touchEntry(existing.id);
       return { pending: null, mode: null };
     }
@@ -152,17 +190,20 @@
     if (!askerOrigin || askerOrigin !== p.origin) {
       return { pending: { host: p.host, origin: p.origin, username: p.username }, mode, existingUsername };
     }
-    const { at, signup, ...pending } = p;
+    const { at, signup, form, ...pending } = p;
+    // 登入框又出現就是登入失敗，網頁要用 form 比對。註冊的不給：註冊完常常到登入頁，欄位名稱又一樣
+    if (!signup) pending.form = form;
     return { pending, mode, existingId: existing ? existing.id : null, existingUsername };
   }
 
-  // 時間到了讀一次，過期的 readPending 會刪
+  // 時間到了讀一次，過期的 readFresh 會刪
   chrome.alarms.onAlarm.addListener((alarm) => {
     if (!alarm.name.startsWith('pending:')) return;
-    getPending(Number(alarm.name.slice('pending:'.length))).catch((err) => console.warn('[密碼小管家] 清不掉過期的暫存帳密', err)); // i18n-ignore：給開發者看的
+    const tabId = Number(alarm.name.slice('pending:'.length));
+    Promise.all([getPending(tabId), lastForm(tabId, '')]).catch((err) => console.warn('[密碼小管家] 清不掉過期的暫存帳密', err)); // i18n-ignore：給開發者看的
   });
 
-  PK.pending = { clearAllPending, clearPending, clearPendingIf, getPending, pendingDecision, setPending };
+  PK.pending = { clearAllPending, clearPending, clearPendingIf, finishPendingIf, getPending, lastForm, pendingDecision, setPending };
 
   PK.lock.finishInterruptedLock().catch((err) => console.error('[密碼小管家] 補刪金鑰失敗', err)); // i18n-ignore：給開發者看的
 })();

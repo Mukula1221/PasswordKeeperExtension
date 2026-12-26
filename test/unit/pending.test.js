@@ -394,3 +394,146 @@ test('沒有工作在排的分頁要從清單拿掉，失敗過的也一樣', as
   assert.ok(lists.size > 0, '沒看到佇列的清單，這個測試沒測到東西');
   assert.deepEqual([...lists].map((list) => list.size), [...lists].map(() => 0));
 });
+
+// ---- 1.23.3：一次性密碼欄常常也是 type="password"。下一頁要知道這個分頁剛登入過，才分得出要打的是哪一種 ----
+
+const FORM = 'username\npassword';
+const at = (host, path) => page('https://' + host + '/' + path);
+const signIn = (bg, extra, sender = at('login.example.com', 'signin')) =>
+  bg.send({ type: 'pending.set', username: 'alice', password: 'Test-Only-1', submitUrl: sender.url, form: FORM, ...extra }, sender);
+const lastForm = async (bg, sender = at('login.example.com', 'otp')) => (await bg.send({ type: 'entries.forHost' }, sender)).data.lastForm;
+const remembered = (bg) => bg.chrome.storage.session.data['pending:7'];
+const later = (bg, ms) => bg.run(`(() => { const now = Date.now; Date.now = () => now() + ${ms}; })()`);
+const leave = (bg, extra, sender = at('login.example.com', 'failed')) => bg.send({ type: 'pending.clear', page: sender.url, ...extra }, sender);
+
+test('登入之後，同一個主網域的下一頁問得到剛才送出的是哪個登入框，別的網站問不到', async () => {
+  for (const [host, want] of [['login.example.com', FORM], ['mfa.example.com', FORM], ['login.example.org', '']]) {
+    const bg = await fresh();
+    await signIn(bg);
+    assert.equal(await lastForm(bg, at(host, 'otp')), want, host);
+  }
+});
+
+test('還沒登入、只打了帳號、過期、離開登入頁、分頁關掉，都不算剛登入過', async () => {
+  for (const [what, act] of [
+    ['還沒登入', async () => {}],
+    ['只打了帳號', (bg) => signIn(bg, { password: null, form: null })],
+    ['換一個帳號登入，只打了帳號', async (bg) => (await signIn(bg), signIn(bg, { username: 'bob', password: null, form: null }))],
+    ['過期', async (bg) => (await signIn(bg), later(bg, 121 * 1000))],
+    ['按了「忘記密碼」', async (bg) => (await signIn(bg), leave(bg, {}, at('login.example.com', 'signin')))],
+    ['在兩段式登入的第二步離開', async (bg) => (await signIn(bg), leave(bg, { keepUsername: true }, at('login.example.com', 'signin')))],
+    ['分頁關掉', async (bg) => (await signIn(bg), bg.chrome.tabs.onRemoved.listeners.forEach((listener) => listener(7)))],
+  ]) {
+    const bg = await fresh();
+    await act(bg);
+    await bg.settle();
+    assert.equal(await lastForm(bg), '', what);
+  }
+});
+
+test('帳密存好、按了「不用」、本來就存過、永遠不問的網站：下一頁還是知道剛登入過，但帳密要丟掉', async () => {
+  const save = (bg) => bg.send({ type: 'entries.save', entry: { url: 'https://login.example.com', username: 'alice', password: 'Test-Only-1' } }, OPTIONS);
+  for (const [what, before, after] of [
+    ['按了「儲存」或「不用」', async () => {}, (bg) => bg.send({ type: 'pending.clear' }, at('login.example.com', 'otp'))],
+    ['本來就存過', save, async () => {}],
+    ['永遠不問', (bg) => bg.send({ type: 'neverSave.add', host: 'login.example.com' }, OPTIONS), async () => {}],
+  ]) {
+    const bg = await fresh();
+    await before(bg);
+    await signIn(bg);
+    await after(bg);
+    assert.equal((await bg.send({ type: 'pending.get' }, at('login.example.com', 'otp'))).data.pending, null, what);
+    assert.equal(await lastForm(bg), FORM, what);
+    assert.deepEqual(pendingKeys(bg), [], what);
+    assert.doesNotMatch(JSON.stringify(bg.chrome.storage.session.data), /Test-Only-1|alice/, what + '：帳密還留著');
+  }
+});
+
+test('剛登入過的記號，時間到、加密的保護方式鎖上，都要刪掉', async () => {
+  const marks = (bg) => Object.keys(bg.chrome.storage.session.data).filter((k) => k.startsWith('lastForm:'));
+  const timeUp = async (bg) => {
+    // 帳密已經存好、先刪掉了，記號要自己過期
+    await bg.send({ type: 'pending.clear' }, at('login.example.com', 'otp'));
+    await later(bg, 125 * 1000);
+    for (const listener of bg.chrome.alarms.onAlarm.listeners) listener({ name: 'pending:7' });
+  };
+  for (const act of [timeUp, (bg) => bg.run('clearAllPending()')]) {
+    const bg = await fresh();
+    await signIn(bg);
+    assert.deepEqual(marks(bg), ['lastForm:7']);
+    await act(bg);
+    await bg.settle();
+    assert.deepEqual(marks(bg), []);
+  }
+});
+
+test('只鎖畫面時，下一頁也知道剛登入過', async () => {
+  const bg = await fresh();
+  await bg.chrome.storage.local.set({ settings: { lock: { enabled: true, mode: 'screen' } } });
+  await signIn(bg);
+  await bg.chrome.storage.session.set({ locked: true });
+  const { data } = await bg.send({ type: 'entries.forHost' }, at('login.example.com', 'otp'));
+  assert.deepEqual([data.locked, data.lastForm], [true, FORM]);
+});
+
+test('小視窗用不到剛才送出的是哪個登入框，不回', async () => {
+  const bg = await fresh();
+  const { data } = await bg.send({ type: 'entries.forHost', host: 'login.example.com', url: 'https://login.example.com/' }, OPTIONS);
+  assert.equal('lastForm' in data, false);
+});
+
+test('剛登入完的下一頁只打了一串數字：是一次性密碼，不蓋掉剛才的密碼', async () => {
+  for (const [password, extra, want] of [
+    ['135790', {}, 'Test-Only-1'],
+    ['1357', {}, 'Test-Only-1'],
+    ['1357902468', {}, 'Test-Only-1'],
+    // 不像一次性密碼的，是上一頁打錯，重打的
+    ['Test-Only-2', {}, 'Test-Only-2'],
+    ['135', {}, '135'],
+    ['13579024680', {}, '13579024680'],
+    // 不是剛登入完的下一頁，例如兩段式登入的第二步重打
+    ['135790', { afterLogin: false }, '135790'],
+  ]) {
+    const bg = await fresh();
+    await signIn(bg);
+    await signIn(bg, { username: '', password, form: '\npassword', afterLogin: true, ...extra }, at('login.example.com', 'next'));
+    const { pending } = (await bg.send({ type: 'pending.get' }, at('login.example.com', 'home'))).data;
+    assert.deepEqual([pending.username, pending.password], ['alice', want], JSON.stringify([password, extra]));
+  }
+});
+
+test('一次性密碼：剛才的密碼也全是數字就分不出來，照舊換成新的。前一組已經存好、丟掉或過期的，不會變成新的一組', async () => {
+  const code = { username: '', password: '135790', form: '\npassword', afterLogin: true };
+  const digits = await fresh();
+  await signIn(digits, { password: '24680' });
+  await signIn(digits, code);
+  assert.equal((await digits.send({ type: 'pending.get' }, at('login.example.com', 'home'))).data.pending.password, '135790');
+
+  for (const [what, act] of [
+    ['丟掉', (bg) => bg.send({ type: 'pending.clear' }, at('login.example.com', 'next'))],
+    ['過期', (bg) => later(bg, 121 * 1000)],
+  ]) {
+    const bg = await fresh();
+    await signIn(bg);
+    await act(bg);
+    await signIn(bg, code);
+    assert.deepEqual((await bg.send({ type: 'pending.get' }, at('login.example.com', 'home'))).data, { pending: null, mode: null }, what);
+  }
+});
+
+test('換一個帳號登入，第一步只打了帳號：前一個帳號的密碼不能配到新的帳號', async () => {
+  for (const [username, want] of [['bob', undefined], ['alice', 'Test-Only-1']]) {
+    const bg = await fresh();
+    await signIn(bg);
+    await signIn(bg, { username, password: null, form: null }, at('login.example.com', 'step1'));
+    assert.deepEqual([remembered(bg).username, remembered(bg).password], [username, want]);
+  }
+});
+
+test('來問要不要儲存的網頁，登入的拿得到是哪個登入框，註冊的拿不到', async () => {
+  for (const [signup, want] of [[false, FORM], [true, undefined]]) {
+    const bg = await fresh();
+    await signIn(bg, { signup });
+    assert.equal((await bg.send({ type: 'pending.get' }, at('login.example.com', 'home'))).data.pending.form, want, String(signup));
+  }
+});

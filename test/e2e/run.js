@@ -5517,6 +5517,47 @@ test('自動填入：切到「簡訊登入」時，密碼不會填進驗證碼�
   await closePage(page);
 });
 
+// 等一段時間，欄位都沒有被填，點了也不會跳出小管家的清單
+async function staysUntouched(page, selector) {
+  await sleep(2500);
+  const value = await page.eval(`document.querySelector(${JSON.stringify(selector)}).value`);
+  check(value === '', '一次性密碼欄不能填東西：' + JSON.stringify(value));
+  await page.click(selector);
+  await sleep(1200);
+  check(!(await hasShadowClass(page, 'dropdown')), '點一次性密碼欄不能跳出清單：' + JSON.stringify(await page.shadowTexts()));
+}
+
+test('自動填入：登入後下一頁的一次性密碼欄（CAS），不填登入密碼，點了也不跳清單', async () => {
+  await seedEntry('right');
+  const page = await open();
+  await page.goto(ORIGIN + '/press-login?kind=cas', 500);
+  check(await until(async () => (await fieldValues(page)).p === 'right'), '登入頁要照常自動填');
+  await page.click('#go');
+  check(await until(async () => (await page.url()).includes('kind=casCode')), '登入後應該到一次性密碼那一頁');
+  await page.waitReady();
+  await staysUntouched(page, '#code');
+  await closePage(page);
+});
+
+test('自動填入：直接打開的一次性密碼頁（privacyIDEA），欄位寫著 otp，不填也不跳清單', async () => {
+  await seedEntry('right');
+  const page = await open();
+  await page.goto(ORIGIN + '/press-code?kind=otp', 500);
+  await staysUntouched(page, '#code');
+  await closePage(page);
+});
+
+test('自動填入：帳號、密碼、一次性密碼在同一頁，只填帳號和密碼，不會自己按登入', async () => {
+  await autoSubmitOn();
+  const page = await open();
+  await page.goto(ORIGIN + '/press-login?kind=withOtp', 500);
+  check(await until(async () => (await fieldValues(page)).p === 'right'), '帳號和密碼要照常自動填：' + JSON.stringify(await fieldValues(page)));
+  await sleep(1500);
+  check((await page.eval('document.getElementById("otp").value')) === '', '一次性密碼欄要空著');
+  check((await page.url()).includes('/press-login'), '一次性密碼還沒打，不能自己按登入');
+  await closePage(page);
+});
+
 test('自動填入：切成明碼的密碼欄不自動填，切回去才填', async () => {
   await seedEntry('right');
   await noAutoFill();
@@ -5708,6 +5749,32 @@ async function loginThenCode(page) {
   await page.click('#go');
   await typeCodeInPlace(page);
 }
+
+// 登入，到了要打一次性密碼的下一頁，打好再送出
+const loginThenOtp = (codePath) => async (page) => {
+  await typeThenClick('#go')(page);
+  check(await until(async () => (await page.url()).includes(codePath)), '登入後應該到一次性密碼那一頁，實際 ' + (await safeUrl(page)));
+  await page.waitReady();
+  await typeInto(page, '#code', '135790');
+  await page.click('#go');
+};
+
+// 不換頁的網站：登入框收掉，換成一次性密碼的表單
+async function loginThenSpaCode(page) {
+  await typeThenClick('#go')(page);
+  check(await until(() => page.eval('!!document.getElementById("code")')), '應該換成一次性密碼的表單');
+  // 等 content script 重新找一次登入欄位
+  await sleep(1500);
+  const filled = await page.eval('document.getElementById("code").value');
+  check(filled === '', '一次性密碼欄不能填東西：' + JSON.stringify(filled));
+  await typeInto(page, '#code', '135790');
+  await page.click('#go');
+}
+
+const aliceSaved = async () => {
+  await seedEntry(ALICE.password, '127.0.0.1', ALICE.username);
+  await noAutoFill();
+};
 
 // 一列一個案例，名稱是「儲存提示：」加 name。
 // kind 是 /press-login 的哪一種頁面，framed 的放在同網站的 iframe 裡。prepare 在開頁面之前做。
@@ -6258,7 +6325,51 @@ const PRESS_CASES = [
     },
     saved: ALICE,
   },
+  { name: '下一頁是遮起來的一次性密碼，網址跟登入頁一樣（CAS）', kind: 'cas', act: loginThenOtp('kind=casCode'), saved: ALICE },
+  { name: '帳號存過，下一頁是遮起來的一次性密碼（CAS），不問要不要更新', kind: 'cas', prepare: aliceSaved, act: loginThenOtp('kind=casCode'), stored: ALICE.password },
+  { name: '下一頁的一次性密碼欄跟密碼欄同名（GlobalProtect、F5 的 VPN）', kind: 'vpn', act: loginThenOtp('/press-code'), saved: ALICE },
+  { name: '帳號存過，下一頁的一次性密碼欄跟密碼欄同名，不問要不要更新', kind: 'vpn', prepare: aliceSaved, act: loginThenOtp('/press-code'), stored: ALICE.password },
+  { name: '帳號、密碼、一次性密碼在同一頁，都遮起來', kind: 'withOtp', act: async (page) => { await typeLogin(page); await typeInto(page, '#otp', '135790'); await page.click('#go'); }, saved: ALICE },
+  { name: '不換頁，登入框換成遮起來、叫 token 的一次性密碼欄', kind: 'codeSpa', act: loginThenSpaCode, saved: ALICE },
+  { name: '帳號存過，不換頁，登入框換成叫 token 的一次性密碼欄，不問要不要更新', kind: 'codeSpa', prepare: aliceSaved, act: loginThenSpaCode, stored: ALICE.password },
+  {
+    name: '下一頁的驗證碼遮起來，一格打一個字',
+    kind: 'boxes',
+    act: async (page) => {
+      await typeThenClick('#go')(page);
+      check(await until(async () => (await page.url()).includes('/press-code')), '登入後應該到驗證碼那一頁');
+      await page.waitReady();
+      for (const i of [1, 2, 3, 4]) await typeInto(page, '#c' + i, '7');
+      await page.click('#go');
+    },
+    saved: ALICE,
+  },
+  { name: '下一頁是寄到信箱的驗證碼，記的帳號不能變成驗證碼', kind: 'mailCode', act: loginThenOtp('/press-code'), saved: ALICE },
+  // 固定的登入金鑰也叫 token（Kubernetes Dashboard、Vault），前面沒有登入過就是登入
+  { name: '只有一個叫 token 的欄位的登入頁', kind: 'tokenOnly', act: typePasswordOnly, saved: { password: 'Test-Only-1' } },
+  // 有些網站把密碼欄標成 one-time-code，只是不想讓瀏覽器自動填
+  { name: '密碼欄標成 one-time-code 的登入頁', kind: 'fakeOneTime', act: typeThenClick('#go'), saved: ALICE },
+  {
+    name: '剛登入過一個帳號，馬上用兩段式登入換另一個，密碼欄的名稱看不出是密碼',
+    kind: 'plain',
+    act: async (page) => {
+      await typeLogin(page, 'Test-Only-first', 'first');
+      await page.click('#go');
+      check(await until(async () => new URL(await page.url()).pathname === '/press-home'), '先登入第一個帳號');
+      await page.goto(ORIGIN + '/press-login?kind=stepOne', 500);
+      await typeInto(page, '#u', ALICE.username);
+      await page.click('#go');
+      check(await until(async () => (await page.url()).includes('kind=stepTwo')), '應該到第二步');
+      await page.waitReady();
+      await typeInto(page, '#p', ALICE.password);
+      await page.click('#go');
+    },
+    saved: ALICE,
+  },
 ];
+
+// 測試頁上方留白，不然儲存提示會蓋住送出按鈕
+const SPACER = '<p style="height: 160px"></p>';
 
 async function pressCase({ kind, framed, prepare, act, ends = '/press-home', saved, stored }) {
   if (prepare) await prepare();
@@ -6483,6 +6594,47 @@ const REUSE_CASES = [
     ['', ['x.type = "' + type + '"', 'x.type = "text"'], false],
   ]),
 ];
+
+// [遮起來的欄位（type="password"）的屬性, 算不算登入密碼欄]。這裡沒有登入過，像不像要看名稱寫得清不清楚
+const CODE_NAMES = [
+  // 清楚寫著一次性密碼、驗證碼
+  ...['otp', 'OTP', 'otpCode', 'otp_code', 'user_otp', 'userOtp', 'txtOTP', 'totp', 'totpCode', 'otpPassword', 'OTPPassword', 'one_time_password', 'oneTimePassword', 'one-time-code',
+    'smsCode', 'sms_code', 'verifyCode', 'verification_code', 'vcode', 'captcha'].map((name) => ['name="' + name + '"', false]),
+  ...['一次性密碼', '請輸入動態密碼', '簡訊密碼', '驗證碼', '一次性密码', '验证码', 'ワンタイムパスワード', '認証コード', '일회용 비밀번호', '인증번호', 'One-time password', 'Enter the OTP'].map((hint) => ['placeholder="' + hint + '"', false]),
+  ['aria-label="One-time password"', false],
+  // 不想讓瀏覽器自動填的寫法，不影響
+  ['name="otp" autocomplete="new-password"', false],
+  // 一格一個字：驗證碼，或「請輸入密碼的第 3、5、7 個字」
+  ['name="password" maxlength="1"', false],
+  // 登入密碼欄。名稱裡剛好有這些字母的也是
+  ...['', 'password', 'passwd', 'pwd', 'pass', 'user_pass', 'rootPassword', 'rootpassword', 'root_password', 'rootpass', 'ROOTPASS', 'secret', 'verify_password', 'passwordVerification'].map((name) => ['name="' + name + '"', true]),
+  // 有些網站的登入密碼就叫這個，要剛登入過才算一次性密碼
+  ...['token', 'code', 'passcode', 'pin', 'accessCode', 'securityCode'].map((name) => ['name="' + name + '"', true]),
+  // 同時寫了密碼，分不出來的照舊
+  ['name="password" placeholder="一次性密碼"', true],
+  ['name="otp" placeholder="密碼"', true],
+  ['name="otp" autocomplete="current-password"', true],
+  ['placeholder="密碼或一次性密碼"', true],
+  ['placeholder="Password or OTP"', true],
+  ['name="password" autocomplete="one-time-code"', true],
+];
+
+test('自動填入：遮起來的欄位，看名稱分得出是登入密碼還是一次性密碼', async () => {
+  const page = await open();
+  await page.goto(ORIGIN + '/press-login?kind=plain', 500);
+  const wrong = await evalInContentScript(
+    page,
+    `(() => {
+      const box = document.body.appendChild(document.createElement('div'));
+      return ${JSON.stringify(CODE_NAMES)}.filter(([attrs, want]) => {
+        box.innerHTML = '<input type="password" ' + attrs + '>';
+        return PK.contentFields.isPasswordField(box.firstChild) !== want;
+      });
+    })()`
+  );
+  check(wrong.length === 0, '算錯的（後面是應該算不算登入密碼欄）：' + JSON.stringify(wrong));
+  await closePage(page);
+});
 
 // 讓網頁改過欄位之後，content script 收到通知
 const observed = 'await new Promise((r) => setTimeout(r, 0));';
@@ -7330,6 +7482,21 @@ const ROUTES = {
         script: 'p.onkeydown = (e) => { if (e.key === "Enter") setTimeout(() => { hash(); go.click(); }, 1300); }; go.onclick = () => f.submit();',
       },
       toBox: { body: form(go, '/press-box') },
+      cas: { body: form(go, '/press-login?kind=casCode') },
+      casCode: { body: SPACER + '<form method="post" action="/press-home"><input id="code" name="token" type="password" size="25" autocomplete="off"><button id="go">登入</button></form>' },
+      vpn: { body: form(go, '/press-code?kind=same') },
+      boxes: { body: form(go, '/press-code?kind=boxes') },
+      mailCode: { body: form(go, '/press-code?kind=mail') },
+      codeSpa: {
+        body: '<div id="box">' + form(go) + '</div>',
+        script:
+          'f.onsubmit = (e) => { e.preventDefault(); setTimeout(() => { box.innerHTML = \'' + SPACER + '<form method="post" action="/press-home"><input id="code" name="token" type="password"><button id="go">登入</button></form>\'; }, 300); };',
+      },
+      withOtp: { form: '<input id="otp" name="otp" type="password" autocomplete="off">' + go },
+      tokenOnly: { body: '<form method="post" action="/press-home"><input id="p" name="token" type="password"><button id="go">登入</button></form>' },
+      fakeOneTime: { body: form(go).replace('current-password', 'one-time-code') },
+      stepOne: { body: '<form method="post" action="/press-login?kind=stepTwo"><input id="u" name="username" autocomplete="username"><button id="go">下一步</button></form>' },
+      stepTwo: { body: '<form method="post" action="/press-home"><input id="p" name="secret" type="password"><button id="go">登入</button></form>' },
       // 註冊成功後原地顯示訊息，註冊表單不見了，旁邊一直有一個登入框
       signupBeside: {
         body: loginBeside + signupForm() + '<p id="ok" hidden>註冊成功</p>' + menu,
@@ -7446,6 +7613,16 @@ const ROUTES = {
   },
   '/press-api': () => ({ headers: { 'Content-Type': 'application/json' }, body: '{}' }),
   '/press-home': () => '<!doctype html><meta charset="utf-8"><title>press home</title><link rel="icon" href="data:,"><h1>home</h1>',
+  // 一次性密碼在另一個網址，欄位也遮起來。same 跟密碼欄同名，otp 是 privacyIDEA 的寫法
+  '/press-code': (url) => {
+    const fields = {
+      same: '<input id="code" name="password" type="password">',
+      otp: '<input id="code" name="otp" type="password" autocomplete="new-password">',
+      mail: '<input id="code" name="emailCode" placeholder="請輸入信箱驗證碼">',
+      boxes: [1, 2, 3, 4].map((i) => '<input id="c' + i + '" type="password" maxlength="1" size="1">').join(''),
+    }[url.searchParams.get('kind')];
+    return '<!doctype html><meta charset="utf-8"><title>press code</title><link rel="icon" href="data:,">' + SPACER + '<form method="post" action="/press-home">' + fields + '<button id="go">驗證</button></form>';
+  },
   // 登入後的網頁，裡面也有一個密碼欄
   '/press-box': () =>
     '<!doctype html><meta charset="utf-8"><title>press box</title><link rel="icon" href="data:,"><form><input name="pin" type="password"><button>解鎖</button></form><a id="more" href="/press-help">使用說明</a>',

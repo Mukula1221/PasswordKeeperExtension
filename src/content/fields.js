@@ -77,6 +77,44 @@
 
   const PASSWORD_HINT = /password|passwd|pwd|密碼|密码|パスワード|비밀번호/i;
 
+  // 一次性密碼欄常常也遮起來（type="password"），看起來跟登入密碼欄一樣，只能看名稱。
+  // 寫了這些的一定不是登入密碼。token、code、pin 不算，有些網站的登入密碼就叫這個。
+  // otp 前面不能緊接字母，不然 rootpassword 也會中
+  const SURE_CODE = /captcha|vcode|verif(y|ication)[ _-]?code|sms[ _-]?code|one[ _-]?time|(?<![a-z])[th]?otp|驗證碼|验证码|認証コード|인증번호/i;
+  const ONE_TIME_PASSWORD =
+    /(one[ _-]?time|(?<![a-z])[th]?otp)[ _-]?(password|passwd|pwd)|(一次性|動態|簡訊)密碼|(一次性|动态|短信)密码|ワンタイムパスワード|일회용 ?비밀번호/gi;
+
+  // 'sure' 是清楚寫著一次性密碼、驗證碼。'maybe' 是有點像，要看是不是剛登入完的下一步，見 isCodeStep()。都不是就回傳空字串
+  function codeKind(el) {
+    // 一格只能打一個字的是驗證碼，或「請輸入密碼的第 3、5、7 個字」
+    if (el.maxLength === 1) return 'sure';
+    // autocomplete 只看 current-password。標 new-password、one-time-code 的，常常只是不想讓瀏覽器自動填
+    const auto = el.getAttribute('autocomplete') === 'current-password' ? 'current-password' : '';
+    const names = [el.name, el.id, el.placeholder, el.getAttribute('aria-label'), auto].join(' ').replace(/([a-z])([A-Z])/g, '$1 $2');
+    // 「一次性密碼」裡也有「密碼」兩個字，先拿掉再看有沒有寫密碼
+    const rest = names.replace(ONE_TIME_PASSWORD, ' ');
+    if (PASSWORD_HINT.test(rest)) return '';
+    if (rest !== names || SURE_CODE.test(rest)) return 'sure';
+    return looksLikeCode(attrText(el)) ? 'maybe' : '';
+  }
+
+  // 剛登入完的下一步，名稱像一次性密碼的欄位。沒遮起來的也會記，例如「請輸入信箱驗證碼」會被當成帳號欄
+  const codeSteps = new WeakSet();
+
+  function markCodeStep(g) {
+    const el = g.pass || g.user;
+    codeSteps.add(el);
+    // 不當密碼欄記著，按了網站的「顯示密碼」才不會又認成密碼欄
+    passwordInputs.delete(el);
+  }
+
+  // 不是登入密碼，也不是帳號，要打的是一次性密碼。沒遮起來的，要剛登入完才算
+  function isCodeField(el) {
+    if (el.type !== 'password' && !codeSteps.has(el)) return false;
+    const kind = codeKind(el);
+    return kind === 'sure' || (kind === 'maybe' && codeSteps.has(el));
+  }
+
   // 這次換掉的屬性，有沒有一個符合 matches(現在的值, 先前的值)。
   // 不看整串名稱，因為沒換的屬性會誤導：換成帳號欄時 name 可能還留著 password，密碼欄的 id 也可能是 login-password。
   function someChanged(name, names, matches) {
@@ -136,7 +174,7 @@
 
   function isPasswordField(el) {
     if (!(el instanceof HTMLInputElement)) return false;
-    if (el.type === 'password') return true;
+    if (el.type === 'password') return !isCodeField(el);
     const seen = passwordInputs.get(el);
     return !!seen && seen.shown === true && el.type === 'text' && seen.names.includes(nameKey(el));
   }
@@ -205,7 +243,7 @@
     if (passFields.length === 0) {
       for (const el of usableInputs(document)) {
         if (!isTextInput(el) || !isUsable(el)) continue;
-        if (SKIP_HINT.test(attrText(el))) continue;
+        if (SKIP_HINT.test(attrText(el)) || isCodeField(el)) continue;
         const strong = el.getAttribute('autocomplete') === 'username';
         if (!strong && !looksLikeUsername(el)) continue;
         const container = el.form || el.closest('form') || el.parentElement || document.body;
@@ -217,6 +255,23 @@
       }
     }
     return groups;
+  }
+
+  // 登入框是哪一個：帳號欄和密碼欄的名稱，沒有帳號欄的開頭是換行。用來認出下一頁是不是同一個登入框。
+  // 有 name 就不看 id，有些網站每次開都換 id。名稱是網頁給的，太長的要截斷
+  function formKey(g) {
+    return [g.user, g.pass].map((el) => (el ? (el.name || el.id || '?').slice(0, 200) : '')).join('\n');
+  }
+
+  // 這個登入框是不是登入的下一步，要打的是一次性密碼。last 是這個分頁剛送出的登入框（formKey），沒有登入過是空的。
+  // 跟剛送出的是同一個的話，是密碼打錯要重打。strong 是網站明確標成帳號欄的
+  function isCodeStep(g, last) {
+    return !!last && !(g.user && g.pass) && !g.strong && formKey(g) !== last && codeKind(g.pass || g.user) !== '';
+  }
+
+  // 登入框裡有沒有還沒打的一次性密碼欄
+  function hasEmptyCode(g) {
+    return usableInputs(g.container).some((el) => isCodeField(el) && isUsable(el) && !el.value);
   }
 
   const nativeValueSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
@@ -256,5 +311,5 @@
     return cleared;
   }
 
-  PK.contentFields = { attrText, canFill, clearFilledPasswords, detectGroups, isPasswordField, isTextInput, isUsable, isVisible, notePassword, seenByUser, setValue, typeChanged, usableInputs };
+  PK.contentFields = { attrText, canFill, clearFilledPasswords, detectGroups, formKey, hasEmptyCode, isCodeField, isCodeStep, isPasswordField, isTextInput, isUsable, isVisible, markCodeStep, notePassword, seenByUser, setValue, typeChanged, usableInputs };
 })();
