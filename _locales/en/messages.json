@@ -2811,7 +2811,7 @@
     "description": "Item in the list under a new-password field."
   },
   "cs_dropdown_generate_hint": {
-    "message": "Fills the new and confirm password fields. Options are in the toolbar popup.",
+    "message": "Fills in the new password. Options are in the toolbar popup.",
     "description": "Second line under \"Generate a strong password\". Options means the password generator options."
   },
   "cs_dropdown_generate_short": {
