@@ -2811,7 +2811,7 @@
     "description": "Item in the list under a new-password field."
   },
   "cs_dropdown_generate_hint": {
-    "message": "填入新密碼佮確認欄，選項佇工具列小視窗",
+    "message": "填入新密碼欄，選項佇工具列小視窗",
     "description": "Second line under \"Generate a strong password\". Options means the password generator options."
   },
   "cs_dropdown_generate_short": {

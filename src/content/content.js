@@ -6,7 +6,7 @@
 // 4. 點帳號或密碼欄時跳出帳號清單讓使用者選（可以用鍵盤操作）
 // 5. 設新密碼的表單裡提供「產生強密碼」
 // 6. 讓使用者選一顆按鈕，之後開到那一頁就自動點（自動點選）
-// 所有畫面都畫在 shadow DOM 裡，網頁本身的 CSS 和 JS 碰不到（見 ui.js）。找欄位在 fields.js，自動點選找按鈕在 click-target.js，分辨按的是不是登入在 login-press.js，記住使用者打的帳密在 typed-login.js，看網站對新密碼的限制在 password-limits.js。
+// 所有畫面都畫在 shadow DOM 裡，網頁本身的 CSS 和 JS 碰不到（見 ui.js）。找欄位在 fields.js，自動點選找按鈕在 click-target.js，分辨按的是不是登入在 login-press.js，記住使用者打的帳密在 typed-login.js，看網站對新密碼的限制在 password-limits.js，分辨註冊頁和登入頁在 signup-form.js。
 (() => {
   const PK = (globalThis.PK ??= {});
   // 同一個環境載入第二次時不要重複掛事件
@@ -20,6 +20,7 @@
   const { AUTO_SUBMIT_WORDS, pressKind, submitCounts } = PK.loginPress;
   const { forget: forgetPressed, forgetField, remember, valuesFor } = PK.typedLogin;
   const { fieldLimits, limitsFor, shorter } = PK.passwordLimits;
+  const { marksNew, setsNewPassword, submitKind } = PK.signupForm;
 
   const HOST = location.hostname.toLowerCase();
   const ORIGIN = location.origin;
@@ -468,14 +469,22 @@
     for (const node of [document.documentElement, document.body, PK.contentUi.host()]) if (node) dropdownWatch.observe(node, options);
   }
 
-  // 有兩個以上密碼欄、或網站標了 autocomplete="new-password" 的，就是在設新密碼，清單裡要給「產生強密碼」
+  // 註冊、改密碼的表單，清單裡要給「產生強密碼」，送出後跳到登入頁也要問要不要儲存
   function isNewPasswordGroup(g) {
-    return g.kind === 'signup' || g.passList.some((p) => p.getAttribute('autocomplete') === 'new-password');
+    return g.kind === 'signup' || (!!g.pass && (hasGenerated(g) || setsNewPassword(g)));
+  }
+
+  // 填過小管家產生的密碼的欄位
+  const generatedFields = new WeakSet();
+
+  // 產生的密碼還在欄位裡，沒有被改掉。沒有人記得住，所以就算頁面看起來像登入頁，也當成在設新密碼
+  function hasGenerated(g) {
+    return g.passList.some((p) => generatedFields.has(p) && p.value !== '' && canFill(p, false));
   }
 
   // 「新密碼」和「確認密碼」欄。改密碼表單的「目前密碼」欄不算，產生的密碼不能填進去
   function newPasswordFields(group) {
-    const marked = group.passList.filter((p) => p.getAttribute('autocomplete') === 'new-password');
+    const marked = group.passList.filter(marksNew);
     if (marked.length) return marked;
     // 沒標 autocomplete 的話：三欄以上是「目前、新、確認」，取最後兩欄；兩欄以下全填
     return group.passList.length >= 3 ? group.passList.slice(-2) : group.passList;
@@ -483,7 +492,10 @@
 
   function fillGenerated(group, password) {
     const fields = newPasswordFields(group);
-    for (const p of fields) fillField(p, password);
+    for (const p of fields) {
+      fillField(p, password);
+      generatedFields.add(p);
+    }
     return fields.length > 0;
   }
 
@@ -621,7 +633,7 @@
     return plain ? TEXT.dropdownLimitPlain : TEXT.dropdownGenerateHint;
   }
 
-  function showGenerateList(anchor, group) {
+  function showGenerateList(anchor, group, accounts) {
     const limits = limitsFor(newPasswordFields(group), group.container);
     const length = shorter(limits).max;
     const choices = [{ className: 'gen', label: TEXT.dropdownGenerate, hint: limitsHint(limits), onPick: () => generateInto(group) }];
@@ -629,25 +641,19 @@
     if (limits.max !== length || limits.symbols !== '') {
       choices.push({ className: 'gen', label: TEXT.dropdownGenerateShort, hint: formatText(TEXT.dropdownGenerateShortHint, length), onPick: () => generateInto(group, { short: true }) });
     }
-    showList(anchor, TEXT.extName, choices);
+    showList(anchor, TEXT.extName, [...choices, ...accounts]);
   }
 
-  function showDropdown(anchor, group, entries) {
-    if (isNewPasswordGroup(group)) {
-      showGenerateList(anchor, group);
-      return;
-    }
-    if (!entries.length) return;
-    showList(
-      anchor,
-      TEXT.dropdownChooseAccount,
-      entries.slice(0, 8).map((entry) => ({
-        label: entry.username || TEXT.dropdownNoUsername,
-        // 用 Array.from 拆字，emoji 這種兩個字元的字才不會被切一半
-        initial: Array.from(entry.username || entry.host || '?')[0],
-        onPick: () => pickEntry(anchor, group, entry),
-      }))
-    );
+  function showDropdown(anchor, group, entries, newPassword) {
+    const accounts = entries.slice(0, 8).map((entry) => ({
+      label: entry.username || TEXT.dropdownNoUsername,
+      // 用 Array.from 拆字，emoji 這種兩個字元的字才不會被切一半
+      initial: Array.from(entry.username || entry.host || '?')[0],
+      onPick: () => pickEntry(anchor, group, entry),
+    }));
+    // 只有一個密碼欄的可能把登入頁認成註冊頁，所以存過的帳號也列出來
+    if (newPassword) showGenerateList(anchor, group, group.kind === 'signup' ? [] : accounts);
+    else if (accounts.length) showList(anchor, TEXT.dropdownChooseAccount, accounts);
   }
 
   // ---- 帳號欄位右邊的小鎖頭：游標在欄位裡、這個網站有存帳號時出現 ----
@@ -702,7 +708,7 @@
     }
     if (!newPassword && !entries.length) return;
     showFieldIcon(field);
-    showDropdown(field, group, entries);
+    showDropdown(field, group, entries, newPassword);
   }
 
   document.addEventListener(
@@ -771,6 +777,22 @@
     return field ? field.form : null;
   }
 
+  // 按下去那一刻，各個登入框是不是在設新密碼。
+  // 很多網站一按，按鈕就變成「處理中」，等到要記帳密的時候已經看不出是註冊
+  const pressed = { at: 0, kinds: new WeakMap() };
+  // 跟 typed-login.js 記帳密的時間一樣長，有些網站按了之後要等驗證碼才送出
+  const PRESSED_MS = 30000;
+
+  function notePressed() {
+    Object.assign(pressed, { at: Date.now(), kinds: new WeakMap(groups.map((g) => [g.container, isNewPasswordGroup(g)])) });
+  }
+
+  function wasNewPassword(g) {
+    if (hasGenerated(g)) return true;
+    const justPressed = Date.now() - pressed.at < PRESSED_MS;
+    return justPressed && pressed.kinds.has(g.container) ? pressed.kinds.get(g.container) : isNewPasswordGroup(g);
+  }
+
   function capture(g) {
     if (!g) return;
     // 沒人碰過的 iframe（例如廣告）不會有人在裡面登入，是網頁自己用程式送的，不能換掉使用者剛登入的那組
@@ -779,8 +801,7 @@
     if (!password && !(g.kind === 'useronly' && username)) return;
     const key = username + '\u0000' + password;
     if (lastSent.key === key && Date.now() - lastSent.at < RESEND_GAP_MS) return;
-    // 註冊、改密碼的表單，只有一個密碼欄、網站標了 new-password 的也算
-    const signup = isNewPasswordGroup(g);
+    const signup = wasNewPassword(g);
     const sent = { key, at: Date.now(), signup };
     lastSent = sent;
     // 接下來可能原地換成打一次性密碼的畫面，要重新問背景程式才知道剛登入過
@@ -853,7 +874,7 @@
       const g = groupContaining(e.target) || groups.find((x) => x.pass && !x.pass.form && valuesOf(x).password);
       if (!g) return;
       // 「忘記密碼」「取消」也可能是送出按鈕，那不是登入
-      if (e.submitter && !submitCounts(e.submitter, isNewPasswordGroup(g))) return;
+      if (e.submitter && !submitCounts(e.submitter, wasNewPassword(g))) return;
       // 真人剛點的「重設」「忘記密碼」這類按鈕，點的時候沒記，送出才算登入，這時才記。
       // 不然會交出更早按「產生密碼」記的值。網頁自己用程式按的不記，那時密碼欄可能已經被網頁換掉
       if (e.submitter && e.submitter.contains(skippedPress)) rememberPressed(e.submitter);
@@ -868,6 +889,8 @@
     (e) => {
       skippedPress = null;
       if (!groups.length || !(e.target instanceof Element)) return;
+      // 網頁自己點的不記，那時按鈕的字可能已經換掉了
+      if (e.isTrusted) notePressed();
       const press = pressKind(e.target, loginFormOf);
       if (e.isTrusted && (!press || press.kind === 'leave')) skippedPress = e.target;
       if (!press) return;
@@ -1104,7 +1127,8 @@
       }
       // 設定裡勾了「這個網站自動填完就按登入」才按。一頁只按一次、只在最上層頁面、頁面上只有一個登入表單、而且值真的填進去了。
       // 同一頁還要打一次性密碼的，打好了由使用者自己按。
-      if (autoSubmit && IS_TOP && !autoSubmitted && groups.length === 1 && !hasEmptyCode(g)) {
+      // 按鈕寫註冊的不按，按下去等於替使用者同意條款。
+      if (autoSubmit && IS_TOP && !autoSubmitted && groups.length === 1 && !hasEmptyCode(g) && submitKind(g) !== 'signup') {
         autoSubmitted = true;
         setTimeout(async () => {
           // 頁面重新載入後 autoSubmitted 會歸零，密碼錯被退回來又會再按一次，所以要問背景程式

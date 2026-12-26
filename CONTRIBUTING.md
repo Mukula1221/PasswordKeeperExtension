@@ -59,6 +59,7 @@ test/                測試頁、單元測試和 e2e 測試
 | `src/content/login-press.js` | 判斷使用者按的是登入、離開，還是跟登入無關。 |
 | `src/content/typed-login.js` | 記住使用者按登入那一刻打的帳號和密碼，最多 30 秒，網頁接著把密碼換成加密字串也不會存錯。 |
 | `src/content/password-limits.js` | 看網站對新密碼的長度和字元限制，從密碼欄的設定、旁邊的說明和錯誤訊息讀。網頁上的「產生強密碼」照它產生。 |
+| `src/content/signup-form.js` | 只有一個密碼欄的表單，分辨是註冊還是登入。 |
 | `src/popup/` | 工具列圖示點開的小視窗，含搜尋、產生密碼、備份提醒和解鎖。 |
 | `src/unlock/` | 從小視窗按「用 Windows Hello 解鎖」開出來的獨立解鎖視窗。 |
 | `src/options/options.html`、`options.js` | 管理頁，含備份和設定。 |
@@ -229,7 +230,7 @@ Firefox 可以逐站收回擴充功能的網站權限，Chrome 也能改成「�
 4. 管理頁左側欄的語言選單（`src/options/options.html` 的 `langMenu`）加一個 `data-lang` 的選項，`src/options/options.js` 的 `renderLanguagePicker` 加上那個語言的名稱。每一份翻譯檔都加 `lang_name_<語言代碼>`，內容一律寫那個語言自己的寫法，例如 `Français`。
 5. 字型跟繁中不合的語言（例如日文、韓文、泰文），`src/shared/ui.css` 和 `src/content/ui.js` 的 `FONTS` 加上那個語言的字型。
 6. `test/e2e/run.js` 的多國語系案例（`I18N_CASES`）加上那個語言。
-7. `src/content/login-press.js` 加上那個語言的「登入」「忘記密碼」「取消」「顯示密碼」這些字，不然那個語言的網站，分不出使用者按的是登入還是離開。`src/content/password-limits.js` 也要加上那個語言說明密碼限制的字，例如「最多」「字元」「特殊符號」。
+7. `src/content/login-press.js` 加上那個語言的「登入」「忘記密碼」「取消」「顯示密碼」這些字，不然那個語言的網站，分不出使用者按的是登入還是離開。`src/content/password-limits.js` 也要加上那個語言說明密碼限制的字，例如「最多」「字元」「特殊符號」。`src/content/signup-form.js` 要加上「註冊」「建立帳號」「登入」「新密碼」。
 
 ## 檢查和測試
 

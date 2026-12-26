@@ -4792,6 +4792,40 @@ test('產生密碼：沒寫限制的照使用者的選項，選「產生短一�
   await closePage(page);
 });
 
+// 點密碼欄，回傳清單上的字。有存過帳號，清單一定會出現，才看得出有沒有「產生強密碼」
+async function onePasswordList(name) {
+  const page = await open(ORIGIN + ONE_PASSWORD[name].route + '?name=' + encodeURIComponent(name), 700);
+  await page.click('#p');
+  check(await listShown(page), name + '：清單要列出存過的帳號');
+  const list = (await page.shadowTexts()).join('|');
+  if (/露天|標成新密碼/.test(name)) await page.screenshot(path.join(SHOTS, 'one-password-' + (ONE_PASSWORD[name].signup ? 'signup' : 'login') + '.png'));
+  await closePage(page);
+  return list;
+}
+
+for (const signup of [true, false]) {
+  test('產生密碼：只有一個密碼欄的' + (signup ? '註冊頁，清單有「產生強密碼」，也有存過的帳號' : '登入頁，清單只有存過的帳號'), async () => {
+    await seedEntry('right');
+    await noAutoFill();
+    const wrong = [];
+    for (const name of Object.keys(ONE_PASSWORD).filter((n) => ONE_PASSWORD[n].signup === signup)) {
+      if ((await onePasswordList(name)).includes('產生強密碼') !== signup) wrong.push(name);
+    }
+    check(!wrong.length, '認錯的：' + wrong.join('、'));
+  });
+}
+
+test('自動填完按登入：認出是註冊頁就不按，按下去等於替使用者同意條款', async () => {
+  await seedEntry('right');
+  await w.eval(`handlers['autoSubmit.set']({ host: '127.0.0.1', enabled: true })`);
+  const page = await open(ORIGIN + ONE_PASSWORD.Docker.route + '?name=Docker', 500);
+  check(await until(() => page.eval(`document.getElementById('p').value === 'right'`)), '自動填入照舊');
+  // 這裡要的就是盯著，看小管家有沒有自己按
+  await sleep(2000);
+  check((await page.eval('window.__sent')) === 0, '不能自己按註冊');
+  await closePage(page);
+});
+
 test('小視窗的「填入頁面」：密碼比密碼欄的上限長就不填，說明最多幾碼', async () => {
   const page = await open(ORIGIN + '/limits?mode=maxlength', 800);
   const fill = (password) => w.eval(`(async () => {
@@ -4805,6 +4839,42 @@ test('小視窗的「填入頁面」：密碼比密碼欄的上限長就不填�
   check((await page.eval(`document.getElementById('p2').value`)) === 'Test-Only12!', '確認欄也要填');
   await closePage(page);
 });
+
+// 只有一個密碼欄的表單。前面幾個照 2026-12-27 看過的真網站寫。網址也是線索，route 是放在哪個路徑
+const oneUser = '<input id="u" name="email" type="email">';
+const onePass = (attrs = '') => `<input id="p" name="password" type="password" ${attrs}>`;
+const oneForm = (button, attrs) => `<form>${oneUser}${onePass(attrs)}${button}</form>`;
+const ONE_PASSWORD = {
+  露天: {
+    signup: true, route: '/one/page', title: '註冊會員 | 市集',
+    body: '<h2>註冊</h2><div><input id="u" name="userphone" placeholder="請輸入您的手機號碼"><input id="p" name="userpass1" type="password" placeholder="請輸入 6 ~ 15 字元的英數組合密碼"><button>註冊並同意</button></div>',
+  },
+  Docker: {
+    signup: true, route: '/one/signup', title: 'Signup | Docker',
+    body: `<h1>Create your account</h1><form><label>Email <input name="email" type="email"></label><label>Username <input id="u" name="username"></label><label>Password ${onePass()}</label><button type="button">Show password</button><button>Sign up</button></form>`,
+  },
+  Zoho: { signup: true, route: '/one/page', title: 'Start free', body: `<form id="signupform">${oneUser}${onePass()}<button>Sign Up for Free</button><button type="button">Google</button></form><a href="#">Sign in</a>` },
+  Todoist: {
+    signup: true, route: '/one/signup', title: '註冊一個免費的帳戶',
+    body: '<h1>註冊</h1>' + oneForm('<button>使用電子郵箱帳號註冊</button>', 'autocomplete="current-password"') + '<p>已經註冊了？<a href="#">登入</a></p>',
+  },
+  彈出視窗: { signup: true, route: '/one/page', title: '我的商店', body: `<a href="#">登入</a><div role="dialog"><h2>建立帳號</h2>${oneForm('<button>建立帳號</button>')}</div>` },
+  按鈕寫繼續: { signup: true, route: '/one/signup', title: '我的商店', body: oneForm('<button>繼續</button>') },
+  密碼欄寫建立密碼: { signup: true, route: '/one/page', title: '我的商店', body: `<form>${oneUser}<label>建立密碼 ${onePass()}</label><button>下一步</button></form>` },
+  '標了新密碼，旁邊有「登入」分頁': {
+    signup: true, route: '/one/page', title: '建立帳號',
+    body: oneForm('<button type="button">登入</button><button>下一頁</button><button>使用 Google 登入</button>', 'autocomplete="new-password"'),
+  },
+  按鈕在欄位外面一層: { signup: true, route: '/one/page', title: '我的商店', body: `<div><div>${oneUser}${onePass()}</div><button>立即註冊</button></div>` },
+  GitHub: { signup: false, route: '/one/login', title: 'Sign in to GitHub', body: '<h1>Sign in to GitHub</h1>' + oneForm('<button>Sign in</button>') + '<a href="#">Create an account</a>' },
+  登入頁標成新密碼: { signup: false, route: '/one/page', title: '內部系統', body: oneForm('<button>登入</button>', 'autocomplete="new-password"') },
+  '登入是連結，旁邊有註冊按鈕': { signup: false, route: '/one/login', title: '會員登入', body: oneForm('<a href="#">登入</a> <button>註冊</button>') },
+  登入和註冊兩顆按鈕: { signup: false, route: '/one/page', title: '會員專區', body: oneForm('<button>登入</button><button>註冊</button>') },
+  有忘記密碼: { signup: false, route: '/one/page', title: '註冊會員專區', body: oneForm('<button>確定</button><a href="#">忘記密碼？</a>') },
+  會議密碼: { signup: false, route: '/one/page', title: '加入會議', body: '<h1>加入會議</h1><form><input id="u" name="name"><input id="p" name="passcode" type="password"><button>加入</button></form>' },
+  再確認一次密碼: { signup: false, route: '/one/page', title: '帳號設定', body: `<h1>確認密碼</h1><form>${onePass()}<button>確認</button></form>` },
+  按鈕看不出來: { signup: false, route: '/one/page', title: '內部系統', body: oneForm('<button>送出</button>') },
+};
 
 // 健檢的標籤在帳號清單上方，點了清單只列有那個問題的帳號；問題寫在右邊詳細資料的最上面
 const healthChips = (page) => page.eval(`Array.from(document.querySelectorAll('#healthChips .chip-btn')).map((x) => x.textContent)`);
@@ -6621,6 +6691,58 @@ const PRESS_CASES = [
   },
   { name: '下一頁是寄到信箱的驗證碼，記的帳號不能變成驗證碼', kind: 'mailCode', act: loginThenOtp('/press-code'), saved: ALICE },
   { name: '註冊完到登入頁，欄位名稱都一樣，照樣問', kind: 'signupToLogin', act: async (page) => { await typeInto(page, '#u', ALICE.username); await typeNewPassword(page); }, ends: '/press-fail', saved: ALICE },
+  { name: '只有一個密碼欄的註冊，註冊完到登入頁，欄位名稱都一樣，照樣問', kind: 'signupOne', act: typeThenClick('#go'), ends: '/press-fail', saved: ALICE },
+  { name: '只有一個密碼欄的註冊，按 Enter，註冊完到登入頁，照樣問', kind: 'signupOne', act: typeThenEnter, ends: '/press-fail', saved: ALICE },
+  { name: '只有一個密碼欄的註冊，一按按鈕就變成「處理中」，註冊完到登入頁，照樣問', kind: 'signupOneBusy', act: typeThenClick('#go'), ends: '/press-fail', saved: ALICE },
+  {
+    name: '看不出是註冊的頁面，用小視窗填了產生的密碼，送出後到登入頁，照樣問',
+    kind: 'unclear',
+    act: async (page) => {
+      await typeInto(page, '#u', ALICE.username);
+      await w.eval(`chrome.tabs.query({ url: ${JSON.stringify(ORIGIN + '/press-login*')} }).then(([tab]) => fillPage(tab, { generatedPassword: 'Test-Only-gen-1' }))`);
+      await page.click('#go');
+    },
+    ends: '/press-fail',
+    saved: { username: ALICE.username, password: 'Test-Only-gen-1' },
+  },
+  {
+    name: '看不出是註冊的頁面，沒有送出按鈕，用小視窗填了產生的密碼，按 Enter，註冊完到登入頁，照樣問',
+    kind: 'unclearNoButton',
+    act: async (page) => {
+      await typeInto(page, '#u', ALICE.username);
+      await w.eval(`chrome.tabs.query({ url: ${JSON.stringify(ORIGIN + '/press-login*')} }).then(([tab]) => fillPage(tab, { generatedPassword: 'Test-Only-gen-1' }))`);
+      await page.press('Enter', 'Enter', 13, '\r');
+    },
+    ends: '/press-fail',
+    saved: { username: ALICE.username, password: 'Test-Only-gen-1' },
+  },
+  {
+    name: '看不出是註冊的頁面，填了產生的密碼又自己改掉，送出後到登入頁，當成登入失敗',
+    kind: 'unclear',
+    act: async (page) => {
+      await typeInto(page, '#u', ALICE.username);
+      await w.eval(`chrome.tabs.query({ url: ${JSON.stringify(ORIGIN + '/press-login*')} }).then(([tab]) => fillPage(tab, { generatedPassword: 'Test-Only-gen-1' }))`);
+      await retypeInto(page, '#p', ALICE.password);
+      await page.click('#go');
+      check(await until(async () => new URL(await page.url()).pathname === '/press-fail'), '應該到登入頁');
+      await page.waitReady();
+      check(!(await anyPromptShown(page, 3000 / WAIT_FACTOR)), '不能問要不要儲存');
+      await page.click('#forgot');
+    },
+    ends: '/press-forgot',
+  },
+  {
+    name: '登入頁把密碼欄標成新密碼，密碼打錯不能問',
+    kind: 'markedLogin',
+    act: async (page) => {
+      await typeThenClick('#go')(page);
+      check(await until(async () => new URL(await page.url()).pathname === '/press-fail'), '密碼錯應該到失敗頁');
+      await page.waitReady();
+      check(!(await anyPromptShown(page, 3000 / WAIT_FACTOR)), '登入失敗不能問要不要儲存');
+      await page.click('#forgot');
+    },
+    ends: '/press-forgot',
+  },
   // 固定的登入金鑰也叫 token（Kubernetes Dashboard、Vault），前面沒有登入過就是登入
   { name: '只有一個叫 token 的欄位的登入頁', kind: 'tokenOnly', act: typePasswordOnly, saved: { password: 'Test-Only-1' } },
   // 有些網站把密碼欄標成 one-time-code，只是不想讓瀏覽器自動填
@@ -7653,6 +7775,7 @@ const ROUTES = {
         back.onclick = () => show(1);
         show(1);`,
     });
+    const oneSignup = '<h1>建立帳號</h1><form id="f" method="post" action="/press-fail"><input id="u" name="username"><input id="p" name="password" type="password"><button id="go">註冊</button></form>';
     // 很多 Vue、React 的網站，登入框的欄位沒有 name、id。passAttrs 是密碼欄多寫的屬性，tab 是切換成別的用途的字
     const bareForm = (passAttrs = '', tab = '') =>
       '<form id="f">' + (tab && '<p id="tab" style="cursor:pointer">' + tab + '</p>') + '<input class="name" placeholder="帳號"><input class="pass" type="password"' + passAttrs + '>' + goByScript + '</form>';
@@ -7788,6 +7911,13 @@ const ROUTES = {
           'f.onsubmit = (e) => { e.preventDefault(); setTimeout(() => { box.innerHTML = \'' + SPACER + '<form method="post" action="/press-home"><input id="code" name="token" type="password"><button id="go">登入</button></form>\'; }, 300); };',
       },
       signupToLogin: { body: '<form method="post" action="/press-fail"><input id="u" name="username"><input id="p" name="password" type="password"><input id="p2" name="confirm" type="password"><button id="go">註冊</button></form>' },
+      signupOne: { body: oneSignup },
+      // React 這類網站，按下去按鈕的字馬上就換掉，過一下才換頁
+      signupOneBusy: { body: oneSignup, script: 'go.onclick = () => { go.textContent = "處理中…"; }; f.onsubmit = (e) => { e.preventDefault(); api().then(() => { location.href = "/press-fail"; }); };' },
+      unclear: { body: oneSignup.replace('<h1>建立帳號</h1>', '').replace('註冊', '→') },
+      // 沒有送出按鈕，也只有一個一般的文字欄時，按 Enter 瀏覽器才會送出
+      unclearNoButton: { body: '<form id="f" method="post" action="/press-fail"><input id="u" name="username"><input id="p" name="password" type="password"></form>', script: 'u.onkeydown = (e) => { if (e.key === "Enter") f.requestSubmit(); };' },
+      markedLogin: { body: form(go, '/press-fail').replace('current-password', 'new-password') },
       withOtp: { form: '<input id="otp" name="otp" type="password" autocomplete="off">' + go },
       tokenOnly: { body: '<form method="post" action="/press-home"><input id="p" name="token" type="password"><button id="go">登入</button></form>' },
       fakeOneTime: { body: form(go).replace('current-password', 'one-time-code') },
@@ -8037,7 +8167,16 @@ ${url.searchParams.has('shift') ? '<div class="item" onclick="hit(this)">A0</div
   '/lock-signup': () => `<!doctype html><meta charset="utf-8"><title>lock signup</title>
 <form><input id="p1" name="password" type="password" autocomplete="new-password"><input id="p2" name="confirm" type="password" autocomplete="new-password"><button>註冊</button></form>`,
   '/limits': (url) => limitPage(url.searchParams),
+  '/one/signup': onePasswordPage,
+  '/one/login': onePasswordPage,
+  '/one/page': onePasswordPage,
 };
+
+function onePasswordPage(url) {
+  const { title, body } = ONE_PASSWORD[url.searchParams.get('name')];
+  return `<!doctype html><meta charset="utf-8"><title>${title}</title><link rel="icon" href="data:,">${body}
+<script>window.__sent = 0; document.addEventListener('submit', (e) => { e.preventDefault(); window.__sent++; }); document.addEventListener('click', (e) => { if (e.target.matches('a')) e.preventDefault(); });</script>`;
+}
 
 // 註冊頁，網站把密碼的限制寫在不同的地方。attrs 是兩個密碼欄的屬性，before、after 是新密碼欄前後的網頁
 const LIMIT_MODES = {
