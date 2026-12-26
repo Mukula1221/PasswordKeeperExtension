@@ -53,7 +53,7 @@ test/                測試頁、單元測試和 e2e 測試
 | `src/background/crypto.js` | 加解密的工具函式。 |
 | `src/content/content.js` | 注入到每個網頁的腳本，負責跳儲存提示、自動填入、帳號清單和自動點選。 |
 | `src/content/ui.js` | 網頁上的畫面都畫在一個 closed shadow DOM 裡，這個檔負責建它和建元素的小工具。 |
-| `src/content/fields.js` | 找網頁上的登入欄位和填值。 |
+| `src/content/fields.js` | 找網頁上的登入欄位和填值，也負責分出遮起來的一次性密碼欄。 |
 | `src/content/click-target.js` | 自動點選時，找到使用者選的那顆按鈕並按下去。 |
 | `src/content/page-click.js` | 跑在網頁自己環境的小腳本，替自動點選按最後那一下，`javascript:` 連結才點得動。 |
 | `src/content/login-press.js` | 判斷使用者按的是登入、離開，還是跟登入無關。 |
@@ -190,7 +190,7 @@ Firefox 可以逐站收回擴充功能的網站權限，Chrome 也能改成「�
 - `from: 'any'` 是 `content.js` 也能叫，`from: 'extension'` 只收擴充功能自己的頁面。`content.js` 用不到的訊息一律寫 `'extension'`。
 - 鎖住時也要能叫的訊息加 `whenLocked: true`，沒寫就要先解鎖。
 - `content.js` 送來的網站一律用 `callerHost()` 從瀏覽器給的 `sender.url` 算，不信訊息裡帶的 `host`。存帳號、設成永遠不問只能是 `contentSaveSites()` 列的網站。
-- 暫存的帳密只交給最上層的網頁（`pending.get`）。iframe 拿不到，不同來源的網頁拿不到密碼，按「儲存」時 `entries.save` 用背景程式記著的那組。iframe 只能交出剛打的帳密（`pending.set`）、丟掉從自己那一頁送出的那組（`pending.clear` 帶 `page`），和登入完請最上層來問（`pending.ready`）。
+- 暫存的帳密只交給最上層的網頁（`pending.get`）。iframe 拿不到，不同來源的網頁拿不到密碼，按「儲存」時 `entries.save` 用背景程式記著的那組。iframe 只能交出剛打的帳密（`pending.set`）、丟掉從自己那一頁或同一個登入框送出的那組（`pending.clear` 帶 `page` 和 `forms`），和登入完請最上層來問（`pending.ready`）。
 - 帳密不主動送進網頁。小視窗和快捷鍵的「填入」只送一次性代號，網頁用 `fill.claim` 來領，背景程式核對 `sender.url` 才給（`pages.js`）。
 - iframe 要通知最上層的網頁，請背景程式轉，不要用 `postMessage`：網頁自己也發得出一樣的訊息，收的那邊分不出來。
 - `test/unit/` 會比對 `MESSAGE_RULES` 和實際的訊息是不是一對一，也會比對 `from: 'any'` 的訊息和 `content.js` 送得出去的訊息是不是同一批。
@@ -287,7 +287,7 @@ node test/e2e/run.js
    2. 整套 Edge 的 e2e。
    3. 打包並建立標題是 `v1.14.0` 的 Release，附上 `password-keeper-1.14.0.zip`、`password-keeper-1.14.0-chromium-store.zip`、`password-keeper-1.14.0-firefox.zip` 和各自的 `.sha256`。Release 頁面上 GitHub 自己加的「Source code (zip)」是原始碼，不能直接載入，要下載的是 `password-keeper-版本號.zip`。
 
-   整個大約要等 30 分鐘以上。GitHub 的機器要跑多久還沒量過，量到之後再改這裡。
+   整個大約要等 20 分鐘，幾乎都是 e2e 的時間（2026-12-26 量的）。
 
    測試沒過時，先到那一次的摘要頁看哪個案例沒過，偶發的按「Re-run failed jobs」重跑。真的要改程式時，刪掉標籤、修好、再推一次。刪標籤的指令（以 `v1.22.3` 為例）：
 

@@ -1,7 +1,7 @@
 name: E2E
 
 # 把擴充功能裝進真的 Edge、Chrome 跑完整流程，Firefox 另外跑主要流程。
-# 2026-12-04 在開發用的電腦上量的時間：Edge 或 Chrome 整套大約 15 到 20 分鐘，Firefox 大約 2 分鐘。GitHub 的機器還沒跑過，上線後以實際時間為準。
+# 2026-12-26 在 GitHub 上量的時間：Edge 或 Chrome 整套大約 19 分鐘，Firefox 大約 3 分鐘。
 # 推 v1.2.3 這種標籤發版時，release.yml 會自動呼叫這個檔，只跑 Edge，沒過就不建 Release。
 # 手動要跑時到 Actions 頁面按「Run workflow」，Edge、Chrome、Firefox 都會跑。
 on:
