@@ -1541,7 +1541,7 @@
     "message": "輸入備份密碼"
   },
   "opt_pw_import_hint": {
-    "message": "輸入當初匯出這個檔案時設定的密碼。"
+    "message": "輸入當初匯出這個檔案時設定的密碼。檔案裡有設定的話，這台的設定會換成檔案裡的。"
   },
   "opt_block_log": {
     "message": "備份紀錄",

@@ -1541,7 +1541,7 @@
     "message": "Sicherungspasswort eingeben"
   },
   "opt_pw_import_hint": {
-    "message": "Geben Sie das Passwort ein, das Sie beim Exportieren dieser Datei festgelegt haben."
+    "message": "Geben Sie das Passwort ein, das Sie beim Exportieren dieser Datei festgelegt haben. Enthält die Datei Einstellungen, ersetzen sie die Einstellungen auf diesem Computer."
   },
   "opt_block_log": {
     "message": "Sicherungsverlauf",

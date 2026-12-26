@@ -1176,6 +1176,8 @@ async function importOnPage(page, file) {
   const { nodeId } = await page.send('DOM.querySelector', { nodeId: root.nodeId, selector: '#bakFile' });
   await page.send('DOM.setFileInputFiles', { nodeId, files: [file] });
   check(await until(() => page.eval(`document.getElementById('pwDialog').open`)), '選了檔案要問備份密碼');
+  check((await page.eval(`document.getElementById('pwHint').textContent`)).includes('這台的設定會換成檔案裡的'), '按確定之前要看得到設定會被換掉');
+  await page.screenshot(path.join(SHOTS, 'import-password.png'));
   await typeInto(page, '#pw1', 'password-123');
   await page.click('#pwOk');
 }

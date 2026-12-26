@@ -1541,7 +1541,7 @@
     "message": "Enter the backup password"
   },
   "opt_pw_import_hint": {
-    "message": "Enter the password you set when you exported this file."
+    "message": "Enter the password you set when you exported this file. If the file includes settings, they replace the ones on this computer."
   },
   "opt_block_log": {
     "message": "Backup history",
