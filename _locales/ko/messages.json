@@ -106,7 +106,7 @@
     "message": "최근 생성한 비밀번호"
   },
   "pop_gen_history_tip": {
-    "message": "웹 페이지의 '강력한 비밀번호 생성'과 여기서 '복사'하거나 '페이지에 입력'한 비밀번호가 최대 20개까지 남습니다.\n사이트에 저장되지 않았을 때 여기서 다시 가져올 수 있습니다.\n백업 파일에는 들어가지 않습니다.",
+    "message": "웹 페이지의 '강력한 비밀번호 생성'과 여기서 '복사'하거나 '페이지에 입력'한 비밀번호가 최대 20개까지 남습니다.\n사이트에 저장되지 않았을 때 여기서 다시 가져올 수 있습니다.",
     "description": "Help text of a '?'. Each line is shown on its own line."
   },
   "pop_gen_history_clear": {
@@ -597,6 +597,10 @@
   },
   "opt_detail_dates": {
     "message": "마지막 사용 $1 · 만든 날 $2"
+  },
+  "opt_detail_dates_unused": {
+    "message": "사용한 적 없음 · 만든 날 $1",
+    "description": "Shown instead of opt_detail_dates when the account has never been used. $1 is a date."
   },
   "opt_detail_empty": {
     "message": "왼쪽에서 계정을 선택하면 자세한 정보가 표시됩니다"
@@ -1153,7 +1157,7 @@
     "message": "정해진 시간에 암호화된 백업을 저장합니다. 바뀐 것이 없으면 저장하지 않습니다"
   },
   "opt_ab_help_tip": {
-    "message": "매일 또는 매주 지정한 시간에 하나씩 저장합니다. 비밀번호를 변경하지 않았으면 저장하지 않습니다.\n시간을 놓치면 다음에 브라우저를 열 때 백업합니다."
+    "message": "매일 또는 매주 지정한 시간에 하나씩 저장합니다. 비밀번호와 설정이 바뀌지 않았으면 저장하지 않습니다.\n시간을 놓치면 다음에 브라우저를 열 때 백업합니다."
   },
   "opt_ab_step_password": {
     "message": "백업 비밀번호"
@@ -1256,7 +1260,7 @@
     "description": "Result of the last auto backup check. See opt_ab_last_check_result."
   },
   "opt_ab_result_unchanged": {
-    "message": "비밀번호가 바뀌지 않아 저장하지 않음",
+    "message": "바뀐 것이 없어 저장하지 않음",
     "description": "See opt_ab_last_check_result."
   },
   "opt_ab_result_empty": {
@@ -1410,6 +1414,10 @@
     "message": ", 자동 클릭 규칙 $1개 추가",
     "description": "Optional part of opt_import_result."
   },
+  "opt_import_settings": {
+    "message": ", 설정도 복원",
+    "description": "Optional part of opt_import_result. Shown when a full backup is imported."
+  },
   "opt_import_result": {
     "message": "$1: 추가 $2개, 업데이트 $3개, 건너뜀 $4개",
     "description": "$1 = what was imported (opt_import_what_*), $2-$4 = counts, $5 = opt_import_reasons or empty, $6 = opt_import_rules or empty."
@@ -1417,6 +1425,10 @@
   "opt_import_result_end": {
     "message": ".",
     "description": "Ends the import result sentence, after the optional skip reasons and auto-click rule count."
+  },
+  "opt_import_clip_off": {
+    "message": " '$1' 항목은 '설정' 탭에서 다시 선택하세요.",
+    "description": "Added after opt_import_result when clipboard permission is missing. $1 is opt_clip_label."
   },
   "opt_import_no_data": {
     "message": "이 파일에는 데이터가 없습니다"
@@ -1529,7 +1541,7 @@
     "message": "백업 비밀번호 입력"
   },
   "opt_pw_import_hint": {
-    "message": "이 파일을 내보낼 때 설정한 비밀번호를 입력하세요."
+    "message": "이 파일을 내보낼 때 설정한 비밀번호를 입력하세요. 파일에 설정이 들어 있으면 이 컴퓨터의 설정이 파일의 내용으로 바뀝니다."
   },
   "opt_block_log": {
     "message": "백업 기록",
@@ -1849,7 +1861,7 @@
     "message": "팝업 오른쪽 위의 '잠금'을 눌러 언제든지 직접 잠글 수 있습니다."
   },
   "opt_settings_page_sub": {
-    "message": "앱 잠금, 자동 입력, 자동 클릭을 여기서 설정합니다. 바꾸면 바로 적용됩니다."
+    "message": "앱 잠금, 자동 입력, 자동 클릭을 여기서 설정합니다."
   },
   "opt_jump_label": {
     "message": "바로 가기"
@@ -2211,7 +2223,7 @@
     "message": "비밀번호를 바꾼 계정은 '비밀번호' 탭 오른쪽 상세 정보에서 '이전 비밀번호'를 펼쳐 볼 수 있습니다. 삭제한 계정은 먼저 휴지통으로 이동하며 기본적으로 30일 동안 보관됩니다."
   },
   "opt_help_8": {
-    "message": "'설정' 탭의 '앱 잠금'을 켜면 이 컴퓨터의 시스템 인증(Windows Hello, Touch ID)을 거쳐야 확장 프로그램 전체를 사용할 수 있습니다. 한동안 사용하지 않거나, 브라우저를 다시 시작하거나, 팝업에서 '잠금'을 누르면 잠깁니다."
+    "message": "'설정' 탭의 '앱 잠금'에서 사용자 지정 비밀번호 또는 시스템 인증(Windows Hello, Touch ID)으로 암호화할 수 있습니다. 켜면 잠금을 해제해야 확장 프로그램을 사용할 수 있습니다. 한동안 사용하지 않거나, 브라우저를 다시 시작하거나, 팝업에서 '잠금'을 누르면 잠깁니다."
   },
   "opt_help_9": {
     "message": "정기적으로 백업하거나 자동 백업을 켜 두세요. 확장 프로그램을 삭제하거나, 인터넷 사용 기록을 삭제하거나, 폴더를 옮기면 비밀번호가 사라집니다."

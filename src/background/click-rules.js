@@ -84,28 +84,48 @@
     return PK.settings.updateSettings(change);
   }
 
-  // 備份檔裡的規則：同網站、同網址、同按鈕的略過，其他新增。回傳新增幾條。
+  // 備份檔裡看得懂的規則，還沒有編號
+  function readRules(rows) {
+    const rules = [];
+    for (const row of rows) {
+      try {
+        const data = normalizeClickRule(row);
+        rules.push({ enabled: row.enabled !== false, createdAt: row.createdAt || Date.now(), ...data });
+      } catch (err) {
+        // 壞掉的規則略過就好，不要讓整份備份匯不進來
+        console.warn('[密碼小管家] 略過備份檔裡壞掉的自動點選規則', err); // i18n-ignore：給開發者看的
+      }
+    }
+    return rules;
+  }
+
+  // 1.23 以前的備份檔裡的規則：同網站、同網址、同按鈕的略過，其他新增。回傳新增幾條。
   async function importClickRules(rows) {
     let added = 0;
     await PK.settings.updateSettings((settings) => {
       const rules = settings.clickRules.slice();
       added = 0;
-      for (const row of rows) {
-        let data;
-        try {
-          data = normalizeClickRule(row);
-        } catch (err) {
-          // 壞掉的規則略過就好，不要讓整份備份匯不進來
-          console.warn('[密碼小管家] 略過備份檔裡壞掉的自動點選規則', err); // i18n-ignore：給開發者看的
-          continue;
-        }
-        if (rules.some((r) => sameClickRule(r, data))) continue;
-        rules.push({ id: crypto.randomUUID(), enabled: row.enabled !== false, createdAt: row.createdAt || Date.now(), ...data });
+      for (const rule of readRules(rows)) {
+        if (rules.some((r) => sameClickRule(r, rule))) continue;
+        rules.push({ id: crypto.randomUUID(), ...rule });
         added++;
       }
       return added ? { clickRules: rules } : null;
     });
     return added;
+  }
+
+  // 從完整備份還原：同一條規則的內容換成檔案裡的，順序照檔案，這台多出來的排後面
+  function mergeClickRules(mine, rows) {
+    const rules = [];
+    let added = 0;
+    for (const rule of readRules(rows)) {
+      if (rules.some((r) => sameClickRule(r, rule))) continue;
+      const old = mine.find((r) => sameClickRule(r, rule));
+      if (!old) added++;
+      rules.push({ ...rule, id: old ? old.id : crypto.randomUUID(), createdAt: old ? old.createdAt : rule.createdAt });
+    }
+    return { added, rules: [...rules, ...mine.filter((r) => !rules.some((x) => sameClickRule(x, r)))] };
   }
 
   // 防連點：同一個分頁裡，同一條規則隔夠久才能再點，也不自動點剛按過登出的網站。
@@ -147,5 +167,5 @@
     });
   }
 
-  PK.clickRules = { CLICK_RULE_HOST, cleanRuleText, clearClickGuard, importClickRules, normalizeClickRule, normalizeRulePath, patchClickRule, requireClickSeconds, sameClickRule, tabClickGuard, updateClickGuard, updateClickRules };
+  PK.clickRules = { CLICK_RULE_HOST, cleanRuleText, clearClickGuard, importClickRules, mergeClickRules, normalizeClickRule, normalizeRulePath, patchClickRule, requireClickSeconds, sameClickRule, tabClickGuard, updateClickGuard, updateClickRules };
 })();

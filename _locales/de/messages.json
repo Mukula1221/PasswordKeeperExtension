@@ -106,7 +106,7 @@
     "message": "Zuletzt erzeugt"
   },
   "pop_gen_history_tip": {
-    "message": "Passwörter aus „Starkes Passwort generieren“ auf Webseiten und hier kopierte oder in die Seite eingefügte Passwörter bleiben hier, höchstens 20.\nWenn eine Website ein neues Passwort nicht gespeichert hat, finden Sie es hier wieder.\nSie sind nicht in Sicherungsdateien enthalten.",
+    "message": "Passwörter aus „Starkes Passwort generieren“ auf Webseiten und hier kopierte oder in die Seite eingefügte Passwörter bleiben hier, höchstens 20.\nWenn eine Website ein neues Passwort nicht gespeichert hat, finden Sie es hier wieder.",
     "description": "Help text of a '?'. Each line is shown on its own line."
   },
   "pop_gen_history_clear": {
@@ -597,6 +597,10 @@
   },
   "opt_detail_dates": {
     "message": "Zuletzt verwendet $1 · Erstellt $2"
+  },
+  "opt_detail_dates_unused": {
+    "message": "Noch nie verwendet · Erstellt $1",
+    "description": "Shown instead of opt_detail_dates when the account has never been used. $1 is a date."
   },
   "opt_detail_empty": {
     "message": "Wählen Sie links ein Konto, um die Details zu sehen"
@@ -1153,7 +1157,7 @@
     "message": "Speichert regelmäßig eine verschlüsselte Sicherung, nur wenn sich etwas geändert hat"
   },
   "opt_ab_help_tip": {
-    "message": "Speichert täglich oder wöchentlich zur festgelegten Zeit eine Kopie, aber nur, wenn sich Passwörter geändert haben.\nWird der Zeitpunkt verpasst, wird die Sicherung beim nächsten Öffnen des Browsers nachgeholt."
+    "message": "Speichert täglich oder wöchentlich zur festgelegten Zeit eine Kopie, aber nur, wenn sich Passwörter oder Einstellungen geändert haben.\nWird der Zeitpunkt verpasst, wird die Sicherung beim nächsten Öffnen des Browsers nachgeholt."
   },
   "opt_ab_step_password": {
     "message": "Sicherungspasswort"
@@ -1256,7 +1260,7 @@
     "description": "Result of the last auto backup check. See opt_ab_last_check_result."
   },
   "opt_ab_result_unchanged": {
-    "message": "Passwörter unverändert, daher nichts gespeichert",
+    "message": "Keine Änderungen, daher nichts gespeichert",
     "description": "See opt_ab_last_check_result."
   },
   "opt_ab_result_empty": {
@@ -1410,6 +1414,10 @@
     "message": ", $1 Auto-Klick-Regeln hinzugefügt",
     "description": "Optional part of opt_import_result."
   },
+  "opt_import_settings": {
+    "message": ", Einstellungen wiederhergestellt",
+    "description": "Optional part of opt_import_result. Shown when a full backup is imported."
+  },
   "opt_import_result": {
     "message": "$1: $2 hinzugefügt, $3 aktualisiert, $4 übersprungen",
     "description": "$1 = what was imported (opt_import_what_*), $2-$4 = counts, $5 = opt_import_reasons or empty, $6 = opt_import_rules or empty."
@@ -1417,6 +1425,10 @@
   "opt_import_result_end": {
     "message": ".",
     "description": "Ends the import result sentence, after the optional skip reasons and auto-click rule count."
+  },
+  "opt_import_clip_off": {
+    "message": " Wählen Sie „$1“ im Tab „Einstellungen“ erneut aus.",
+    "description": "Added after opt_import_result when clipboard permission is missing. $1 is opt_clip_label."
   },
   "opt_import_no_data": {
     "message": "Diese Datei enthält keine Daten"
@@ -1529,7 +1541,7 @@
     "message": "Sicherungspasswort eingeben"
   },
   "opt_pw_import_hint": {
-    "message": "Geben Sie das Passwort ein, das Sie beim Exportieren dieser Datei festgelegt haben."
+    "message": "Geben Sie das Passwort ein, das Sie beim Exportieren dieser Datei festgelegt haben. Enthält die Datei Einstellungen, ersetzen sie die Einstellungen auf diesem Computer."
   },
   "opt_block_log": {
     "message": "Sicherungsverlauf",
@@ -1849,7 +1861,7 @@
     "message": "Mit „Sperren“ oben rechts im Pop-up können Sie jederzeit manuell sperren."
   },
   "opt_settings_page_sub": {
-    "message": "Hier stellen Sie App-Sperre, Autofill und Auto-Klick ein. Änderungen gelten sofort."
+    "message": "Hier stellen Sie App-Sperre, Autofill und Auto-Klick ein."
   },
   "opt_jump_label": {
     "message": "Springen zu"
@@ -2211,7 +2223,7 @@
     "message": "Bei Konten mit geändertem Passwort klappen Sie rechts in den Details im Tab „Passwörter“ die „Früheren Passwörter“ auf. Gelöschte Konten kommen zuerst in den Papierkorb und bleiben dort standardmäßig 30 Tage."
   },
   "opt_help_8": {
-    "message": "Ist „App-Sperre“ im Tab „Einstellungen“ aktiviert, müssen Sie die Systemauthentifizierung dieses Computers (Windows Hello, Touch ID) bestehen, bevor Sie die Erweiterung verwenden können. Sie wird gesperrt, wenn Sie inaktiv sind, der Browser neu startet oder Sie im Pop-up auf „Sperren“ klicken."
+    "message": "Mit „App-Sperre“ im Tab „Einstellungen“ verschlüsseln Sie mit einem eigenen Passwort oder mit der Systemauthentifizierung (Windows Hello, Touch ID). Danach müssen Sie die Erweiterung entsperren, bevor Sie sie verwenden können. Sie wird gesperrt, wenn Sie inaktiv sind, der Browser neu startet oder Sie im Pop-up auf „Sperren“ klicken."
   },
   "opt_help_9": {
     "message": "Sichern Sie regelmäßig oder aktivieren Sie die automatische Sicherung. Wenn Sie die Erweiterung entfernen, Browserdaten löschen oder den Ordner verschieben, gehen Ihre Passwörter verloren."

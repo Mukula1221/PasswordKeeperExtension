@@ -106,7 +106,7 @@
     "message": "Recently generated"
   },
   "pop_gen_history_tip": {
-    "message": "Passwords from \"Generate a strong password\" on web pages, and ones you copy or fill on the page from here, are kept here. Up to 20.\nIf a site didn't save your new password, you can get it back here.\nThey aren't included in backup files.",
+    "message": "Passwords from \"Generate a strong password\" on web pages, and ones you copy or fill on the page from here, are kept here. Up to 20.\nIf a site didn't save your new password, you can get it back here.",
     "description": "Help text of a '?'. Each line is shown on its own line."
   },
   "pop_gen_history_clear": {
@@ -597,6 +597,10 @@
   },
   "opt_detail_dates": {
     "message": "Last used $1 · Created $2"
+  },
+  "opt_detail_dates_unused": {
+    "message": "Never used · Created $1",
+    "description": "Shown instead of opt_detail_dates when the account has never been used. $1 is a date."
   },
   "opt_detail_empty": {
     "message": "Pick an account on the left to see its details"
@@ -1153,7 +1157,7 @@
     "message": "Saves an encrypted backup on a schedule, only if something changed"
   },
   "opt_ab_help_tip": {
-    "message": "Saves a copy every day or week at the set time, but only if passwords have changed.\nIf the time is missed, the backup runs the next time you open the browser."
+    "message": "Saves a copy every day or week at the set time, but only if passwords or settings have changed.\nIf the time is missed, the backup runs the next time you open the browser."
   },
   "opt_ab_step_password": {
     "message": "Backup password"
@@ -1256,7 +1260,7 @@
     "description": "Result of the last auto backup check. See opt_ab_last_check_result."
   },
   "opt_ab_result_unchanged": {
-    "message": "Passwords haven't changed, so nothing was saved",
+    "message": "Nothing has changed, so nothing was saved",
     "description": "See opt_ab_last_check_result."
   },
   "opt_ab_result_empty": {
@@ -1410,6 +1414,10 @@
     "message": ", $1 auto-click rules added",
     "description": "Optional part of opt_import_result."
   },
+  "opt_import_settings": {
+    "message": ", settings restored",
+    "description": "Optional part of opt_import_result. Shown when a full backup is imported."
+  },
   "opt_import_result": {
     "message": "$1: $2 added, $3 updated, $4 skipped",
     "description": "$1 = what was imported (opt_import_what_*), $2-$4 = counts, $5 = opt_import_reasons or empty, $6 = opt_import_rules or empty."
@@ -1417,6 +1425,10 @@
   "opt_import_result_end": {
     "message": ".",
     "description": "Ends the import result sentence, after the optional skip reasons and auto-click rule count."
+  },
+  "opt_import_clip_off": {
+    "message": " Choose \"$1\" again on the \"Settings\" tab.",
+    "description": "Added after opt_import_result when clipboard permission is missing. $1 is opt_clip_label."
   },
   "opt_import_no_data": {
     "message": "This file has no data"
@@ -1529,7 +1541,7 @@
     "message": "Enter the backup password"
   },
   "opt_pw_import_hint": {
-    "message": "Enter the password you set when you exported this file."
+    "message": "Enter the password you set when you exported this file. If the file includes settings, they replace the ones on this computer."
   },
   "opt_block_log": {
     "message": "Backup history",
@@ -1849,7 +1861,7 @@
     "message": "You can lock it manually anytime with \"Lock\" at the top right of the popup."
   },
   "opt_settings_page_sub": {
-    "message": "App lock, autofill, and auto-click are set here. Changes take effect right away."
+    "message": "App lock, autofill, and auto-click are set here."
   },
   "opt_jump_label": {
     "message": "Jump to"
@@ -2211,7 +2223,7 @@
     "message": "For accounts whose password has changed, expand \"Previous passwords\" in the details on the right of the Passwords tab. Deleted accounts go to the Trash first and stay there for 30 days by default."
   },
   "opt_help_8": {
-    "message": "When \"App lock\" on the \"Settings\" tab is on, you need to pass this computer's system verification (Windows Hello, Touch ID) before using any part of the extension. It locks when you're idle, when the browser restarts, or when you click \"Lock\" in the popup."
+    "message": "\"App lock\" on the \"Settings\" tab lets you encrypt with a custom password or with system verification (Windows Hello, Touch ID). Once it's on, you need to unlock the extension before using it. It locks when you're idle, when the browser restarts, or when you click \"Lock\" in the popup."
   },
   "opt_help_9": {
     "message": "Back up regularly, or turn on auto backup. Your passwords are lost if you remove the extension, clear browsing data, or move its folder."

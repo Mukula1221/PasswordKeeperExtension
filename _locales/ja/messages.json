@@ -106,7 +106,7 @@
     "message": "最近生成したもの"
   },
   "pop_gen_history_tip": {
-    "message": "Web ページの「強力なパスワードを生成」と、ここで「コピー」「ページに入力」したパスワードが残ります。最大 20 件です。\nサイトに保存されなかったときは、ここから取り出せます。\nバックアップには含まれません。",
+    "message": "Web ページの「強力なパスワードを生成」と、ここで「コピー」「ページに入力」したパスワードが残ります。最大 20 件です。\nサイトに保存されなかったときは、ここから取り出せます。",
     "description": "Help text of a '?'. Each line is shown on its own line."
   },
   "pop_gen_history_clear": {
@@ -597,6 +597,10 @@
   },
   "opt_detail_dates": {
     "message": "最終使用 $1 · 作成 $2"
+  },
+  "opt_detail_dates_unused": {
+    "message": "未使用 · 作成 $1",
+    "description": "Shown instead of opt_detail_dates when the account has never been used. $1 is a date."
   },
   "opt_detail_empty": {
     "message": "左のアカウントを選ぶと詳細が表示されます"
@@ -1153,7 +1157,7 @@
     "message": "暗号化バックアップを定期的に保存します。変更がなければ保存しません"
   },
   "opt_ab_help_tip": {
-    "message": "毎日または毎週、指定した時刻に 1 つ保存します。パスワードに変更がなければ保存しません。\n時刻を過ぎていた場合は、次にブラウザーを開いたときに実行します。"
+    "message": "毎日または毎週、指定した時刻に 1 つ保存します。パスワードと設定に変更がなければ保存しません。\n時刻を過ぎていた場合は、次にブラウザーを開いたときに実行します。"
   },
   "opt_ab_step_password": {
     "message": "バックアップ用パスワード"
@@ -1256,7 +1260,7 @@
     "description": "Result of the last auto backup check. See opt_ab_last_check_result."
   },
   "opt_ab_result_unchanged": {
-    "message": "パスワードに変更がないため保存しませんでした",
+    "message": "変更がないため保存しませんでした",
     "description": "See opt_ab_last_check_result."
   },
   "opt_ab_result_empty": {
@@ -1410,6 +1414,10 @@
     "message": "、自動クリックのルールを $1 件追加",
     "description": "Optional part of opt_import_result."
   },
+  "opt_import_settings": {
+    "message": "、設定も復元",
+    "description": "Optional part of opt_import_result. Shown when a full backup is imported."
+  },
   "opt_import_result": {
     "message": "$1：追加 $2、更新 $3、スキップ $4",
     "description": "$1 = what was imported (opt_import_what_*), $2-$4 = counts, $5 = opt_import_reasons or empty, $6 = opt_import_rules or empty."
@@ -1417,6 +1425,10 @@
   "opt_import_result_end": {
     "message": "。",
     "description": "Ends the import result sentence, after the optional skip reasons and auto-click rule count."
+  },
+  "opt_import_clip_off": {
+    "message": "「$1」は「設定」タブでもう一度選んでください。",
+    "description": "Added after opt_import_result when clipboard permission is missing. $1 is opt_clip_label."
   },
   "opt_import_no_data": {
     "message": "このファイルにはデータがありません"
@@ -1529,7 +1541,7 @@
     "message": "バックアップ用パスワードを入力"
   },
   "opt_pw_import_hint": {
-    "message": "このファイルをエクスポートしたときに設定したパスワードを入力してください。"
+    "message": "このファイルをエクスポートしたときに設定したパスワードを入力してください。ファイルに設定が含まれている場合、このパソコンの設定はファイルの内容に置き換わります。"
   },
   "opt_block_log": {
     "message": "バックアップ履歴",
@@ -1849,7 +1861,7 @@
     "message": "ポップアップ右上の「ロック」でいつでも手動でロックできます。"
   },
   "opt_settings_page_sub": {
-    "message": "アプリロック、自動入力、自動クリックの設定です。変更はすぐに反映されます。"
+    "message": "アプリロック、自動入力、自動クリックの設定です。"
   },
   "opt_jump_label": {
     "message": "移動先"
@@ -2211,7 +2223,7 @@
     "message": "パスワードを変更したアカウントは、「パスワード」タブ右側の詳細で「以前のパスワード」を展開できます。削除したアカウントはまずごみ箱に移り、既定では 30 日間保管されます。"
   },
   "opt_help_8": {
-    "message": "「設定」タブの「アプリロック」を有効にすると、このパソコンのシステム認証（Windows Hello、Touch ID）を通さないと拡張機能全体が使えなくなります。操作しない状態が続いたとき、ブラウザーを再起動したとき、ポップアップで「ロック」を押したときにロックされます。"
+    "message": "「設定」タブの「アプリロック」では、カスタムパスワードまたはシステム認証（Windows Hello、Touch ID）での暗号化を選べます。設定すると、ロックを解除するまで拡張機能は使えません。操作しない状態が続いたとき、ブラウザーを再起動したとき、ポップアップで「ロック」を押したときにロックされます。"
   },
   "opt_help_9": {
     "message": "定期的にバックアップするか、自動バックアップを有効にしてください。拡張機能の削除、閲覧データの消去、フォルダーの移動をすると、パスワードは失われます。"

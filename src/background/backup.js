@@ -19,30 +19,27 @@
   // 檔案可能是別人給的，疊代次數寫得太大會一直算不完。這個上限大約算 10 秒
   const ITERATIONS_MAX = 10000000;
 
-  function backupBody(entries, settings, partial) {
-    return {
-      entries,
-      neverSave: partial ? [] : settings.neverSave,
-      generator: partial ? undefined : settings.generator,
-      clickRules: partial ? undefined : settings.clickRules,
-      exportedAt: Date.now(),
-    };
+  // extras 是帳號以外的東西，見 backup-extras.js。挑幾筆給同事的不帶
+  function backupBody(entries, extras) {
+    return { entries, neverSave: [], ...extras, exportedAt: Date.now() };
   }
 
   // ids 有給就是「挑幾筆匯出給同事」：只放勾選的那幾筆，設定不帶
   async function exportBackup(password, ids) {
     if (String(password || '').length < 8) throw new Error(t('bg_backup_password_too_short'));
-    let entries = await PK.vault.loadEntries();
-    const settings = await PK.settings.getSettings();
-    const partial = Array.isArray(ids);
-    if (partial) {
+    const vault = await PK.vault.loadVault();
+    let { entries } = vault;
+    let extras = {};
+    if (Array.isArray(ids)) {
       const wanted = new Set(ids);
       entries = entries.filter((e) => wanted.has(e.id));
       if (!entries.length) throw new Error(t('bg_none_selected'));
+    } else {
+      extras = await PK.backupExtras.collectExtras(vault, await PK.settings.getSettings());
     }
     const salt = crypto.getRandomValues(new Uint8Array(16));
     const key = await deriveKey(password, salt, BACKUP_ITERATIONS);
-    const body = backupBody(entries, settings, partial);
+    const body = backupBody(entries, extras);
     const payload = await encrypt(key, JSON.stringify(body));
     const file = {
       format: BACKUP_FORMAT,
@@ -55,12 +52,12 @@
   }
 
   // 自動備份用公鑰加密，不需要備份密碼。私鑰用備份密碼加密過，每個檔案都放一份，換電腦也能還原。
-  async function exportAutoBackup(backupKey, entries, settings) {
+  async function exportAutoBackup(backupKey, entries, extras) {
     const file = {
       format: BACKUP_FORMAT,
       version: 2,
       wrappedKey: backupKey.wrappedKey,
-      payload: await sealToPublicKey(backupKey.publicKey, JSON.stringify(backupBody(entries, settings, false))),
+      payload: await sealToPublicKey(backupKey.publicKey, JSON.stringify(backupBody(entries, extras))),
     };
     return { content: JSON.stringify(file, null, 2), count: entries.length };
   }
@@ -102,13 +99,21 @@
       // AES-GCM 密碼不對會直接解不開，分不出是密碼錯還是檔案壞
       throw new Error(t('bg_wrong_password_or_damaged'));
     }
+    const stats = hasSettings(body) ? await PK.backupExtras.restoreAll(body) : await importWithoutSettings(body);
+    PK.badge.refreshActiveBadges();
+    return stats;
+  }
+
+  const hasSettings = ({ settings }) => !!settings && typeof settings === 'object' && !Array.isArray(settings);
+
+  // 1.23 以前做的檔案，和挑幾筆給同事的檔案
+  async function importWithoutSettings(body) {
     const stats = await PK.entries.importEntries(Array.isArray(body.entries) ? body.entries : []);
     const neverSave = Array.isArray(body.neverSave) ? body.neverSave.filter((host) => typeof host === 'string') : [];
     if (neverSave.length) {
       await PK.settings.updateSettings((settings) => ({ neverSave: Array.from(new Set([...settings.neverSave, ...neverSave])) }));
     }
     stats.clickRules = await PK.clickRules.importClickRules(Array.isArray(body.clickRules) ? body.clickRules : []);
-    PK.badge.refreshActiveBadges();
     return stats;
   }
 

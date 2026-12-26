@@ -2,7 +2,7 @@
 // 收各畫面送來的訊息：檢查是誰送的、鎖住時能不能做，再交給對應的處理函式。
 (() => {
   const PK = (globalThis.PK ??= {});
-  const { browserLocale, chosenLocale, i18nLocales, t } = PK.i18n;
+  const { browserLocale, chosenLocale, t } = PK.i18n;
   const { baseDomain, hostFromUrl, insecureFill, originFromUrl, rulePathMatches } = PK.domain;
 
   // 每種訊息誰可以叫、鎖住時能不能叫。沒列在這裡的訊息一律拒絕，新增訊息時要加一行，test/unit 會檢查。
@@ -627,20 +627,14 @@
 
     // 鎖住時也能換：語言只是怎麼顯示，看不懂驗證畫面的人也要能換回看得懂的語言
     async 'language.set'({ language }) {
-      if (language === 'auto') await chrome.storage.local.remove('uiLanguage');
-      else if (i18nLocales().includes(language)) await chrome.storage.local.set({ uiLanguage: language });
-      else throw new Error(t('bg_language_invalid'));
-      // storage 的變更通知會晚一點才到，這裡先換好，管理頁重新整理後的第一個訊息就會是新語言
-      await PK.locale.reloadLocale();
+      await PK.display.setLanguage(language);
       return { language };
     },
 
     // 管理頁左側欄的色系選單。system 是跟著系統，存的時候拿掉 uiTheme。
-    // 鎖住時也能換，理由跟語言一樣。值要跟 theme.js 的 THEMES 一樣。
+    // 鎖住時也能換，理由跟語言一樣。
     async 'theme.set'({ theme }) {
-      if (theme === 'system') await chrome.storage.local.remove('uiTheme');
-      else if (['white', 'dark', 'teal', 'midnight', 'rose', 'amber', 'violet', 'wisteria'].includes(theme)) await chrome.storage.local.set({ uiTheme: theme });
-      else throw new Error(t('bg_theme_invalid'));
+      await PK.display.setTheme(theme);
       return { theme };
     },
 
@@ -754,15 +748,10 @@
   function allowedSettingsPatch(patch) {
     const reject = (key) => new Error(t('bg_setting_not_allowed', key));
     if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw reject('patch');
-    const rules = {
-      autoFill: (v) => typeof v === 'boolean',
-      backupReminderDays: (v) => Number.isInteger(v) && v >= 0 && v <= 365,
-      clipboardClearSeconds: (v) => v === 0 || PK.clipboard.CLIPBOARD_CHOICES.includes(v),
-      healthIgnoreHttp: (v) => Array.isArray(v) && v.every((x) => typeof x === 'string'),
-    };
+    const allowed = ['autoFill', 'backupReminderDays', 'clipboardClearSeconds', 'healthIgnoreHttp'];
     const clean = {};
     for (const [key, value] of Object.entries(patch)) {
-      if (!Object.hasOwn(rules, key) || !rules[key](value)) throw reject(key);
+      if (!allowed.includes(key) || !PK.settings.SETTING_CHECKS[key](value)) throw reject(key);
       clean[key] = key === 'healthIgnoreHttp' ? [...new Set(value)] : value;
     }
     return clean;
