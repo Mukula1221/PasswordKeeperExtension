@@ -850,6 +850,22 @@
   "opt_health_weak_classes": {
     "message": "Weak: uses only one type of character"
   },
+  "opt_health_weak_common": {
+    "message": "Weak: a password many people use",
+    "description": "The password is in the built-in list of common passwords."
+  },
+  "opt_health_weak_personal": {
+    "message": "Weak: the username or site name with little else",
+    "description": "For example, the username edison with the password edison0101."
+  },
+  "opt_health_weak_pattern": {
+    "message": "Weak: mostly sequences, repeats, or a date",
+    "description": "Sequences include neighboring keys on the keyboard, for example Qwer1234."
+  },
+  "opt_health_weak_word": {
+    "message": "Weak: a common word plus digits or symbols",
+    "description": "For example, Taiwan2024 or P@ssw0rd99."
+  },
   "opt_health_old": {
     "message": "Not changed in a long time: last changed $1",
     "description": "$1 = date and time."
@@ -2522,6 +2538,14 @@
   },
   "opt_about_credit_hibp": {
     "message": "Data for the breach check, from Have I Been Pwned"
+  },
+  "opt_about_credit_common": {
+    "message": "Common password lists",
+    "description": "Heading of the credits for the four password lists below it."
+  },
+  "opt_about_credit_common_desc": {
+    "message": "For the password health check. $2 passwords, compiled on $1 from these four:",
+    "description": "$1 = the date the list was built, like 2026-12-27. $2 = number of passwords."
   },
   "opt_versions_title": {
     "message": "Version history"

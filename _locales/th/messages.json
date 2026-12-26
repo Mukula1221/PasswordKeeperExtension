@@ -850,6 +850,22 @@
   "opt_health_weak_classes": {
     "message": "ไม่รัดกุม: ใช้อักขระเพียงประเภทเดียว"
   },
+  "opt_health_weak_common": {
+    "message": "ไม่รัดกุม: เป็นรหัสผ่านที่คนใช้กันมาก",
+    "description": "The password is in the built-in list of common passwords."
+  },
+  "opt_health_weak_personal": {
+    "message": "ไม่รัดกุม: ชื่อผู้ใช้หรือชื่อเว็บไซต์ที่เติมเพียงไม่กี่ตัว",
+    "description": "For example, the username edison with the password edison0101."
+  },
+  "opt_health_weak_pattern": {
+    "message": "ไม่รัดกุม: ส่วนใหญ่เป็นตัวที่เรียงกัน ตัวซ้ำ หรือวันที่",
+    "description": "Sequences include neighboring keys on the keyboard, for example Qwer1234."
+  },
+  "opt_health_weak_word": {
+    "message": "ไม่รัดกุม: คำทั่วไปที่เติมตัวเลขหรือสัญลักษณ์",
+    "description": "For example, Taiwan2024 or P@ssw0rd99."
+  },
   "opt_health_old": {
     "message": "ไม่ได้เปลี่ยนนานแล้ว: เปลี่ยนล่าสุดเมื่อ $1",
     "description": "$1 = date and time."
@@ -2522,6 +2538,14 @@
   },
   "opt_about_credit_hibp": {
     "message": "ข้อมูลสำหรับตรวจการรั่วไหล จาก Have I Been Pwned"
+  },
+  "opt_about_credit_common": {
+    "message": "รายการรหัสผ่านที่คนใช้กันมาก",
+    "description": "Heading of the credits for the four password lists below it."
+  },
+  "opt_about_credit_common_desc": {
+    "message": "สำหรับตรวจสอบรหัสผ่าน รวบรวมเมื่อ $1 ทั้งหมด $2 รายการ จากสี่รายการนี้",
+    "description": "$1 = the date the list was built, like 2026-12-27. $2 = number of passwords."
   },
   "opt_versions_title": {
     "message": "ประวัติเวอร์ชัน"

@@ -850,6 +850,22 @@
   "opt_health_weak_classes": {
     "message": "Schwach: nur eine Zeichenart verwendet"
   },
+  "opt_health_weak_common": {
+    "message": "Schwach: ein häufig verwendetes Passwort",
+    "description": "The password is in the built-in list of common passwords."
+  },
+  "opt_health_weak_personal": {
+    "message": "Schwach: Benutzername oder Website-Name mit wenig Zusatz",
+    "description": "For example, the username edison with the password edison0101."
+  },
+  "opt_health_weak_pattern": {
+    "message": "Schwach: überwiegend Folgen, Wiederholungen oder ein Datum",
+    "description": "Sequences include neighboring keys on the keyboard, for example Qwer1234."
+  },
+  "opt_health_weak_word": {
+    "message": "Schwach: gängiges Wort mit Ziffern oder Sonderzeichen",
+    "description": "For example, Taiwan2024 or P@ssw0rd99."
+  },
   "opt_health_old": {
     "message": "Lange nicht geändert: zuletzt geändert am $1",
     "description": "$1 = date and time."
@@ -2522,6 +2538,14 @@
   },
   "opt_about_credit_hibp": {
     "message": "Daten für die Leak-Prüfung, von Have I Been Pwned"
+  },
+  "opt_about_credit_common": {
+    "message": "Listen häufiger Passwörter",
+    "description": "Heading of the credits for the four password lists below it."
+  },
+  "opt_about_credit_common_desc": {
+    "message": "Für den Passwortcheck. $2 Passwörter, zusammengestellt am $1 aus diesen vier:",
+    "description": "$1 = the date the list was built, like 2026-12-27. $2 = number of passwords."
   },
   "opt_versions_title": {
     "message": "Versionsverlauf"

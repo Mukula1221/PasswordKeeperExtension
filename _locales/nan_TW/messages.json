@@ -850,6 +850,22 @@
   "opt_health_weak_classes": {
     "message": "傷弱：干焦用一種字元"
   },
+  "opt_health_weak_common": {
+    "message": "傷弱：真濟人用的密碼",
+    "description": "The password is in the built-in list of common passwords."
+  },
+  "opt_health_weak_personal": {
+    "message": "傷弱：帳號抑是網站名稱，干焦加幾个字",
+    "description": "For example, the username edison with the password edison0101."
+  },
+  "opt_health_weak_pattern": {
+    "message": "傷弱：差不多攏是連紲、重複的字抑是日期",
+    "description": "Sequences include neighboring keys on the keyboard, for example Qwer1234."
+  },
+  "opt_health_weak_word": {
+    "message": "傷弱：捷用的單字，干焦加數字抑是符號",
+    "description": "For example, Taiwan2024 or P@ssw0rd99."
+  },
   "opt_health_old": {
     "message": "傷久無改：頂擺改密碼是 $1",
     "description": "$1 = date and time."
@@ -2522,6 +2538,14 @@
   },
   "opt_about_credit_hibp": {
     "message": "外洩檢查用的資料，對 Have I Been Pwned 來"
+  },
+  "opt_about_credit_common": {
+    "message": "真濟人用的密碼清單",
+    "description": "Heading of the credits for the four password lists below it."
+  },
+  "opt_about_credit_common_desc": {
+    "message": "密碼健檢用，$1 整理，攏總 $2 筆，對下跤四份來",
+    "description": "$1 = the date the list was built, like 2026-12-27. $2 = number of passwords."
   },
   "opt_versions_title": {
     "message": "版本功能的歷程"

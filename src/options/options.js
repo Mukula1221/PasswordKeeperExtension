@@ -513,13 +513,16 @@
 
   // ---- 密碼健檢 ----
 
-  function charClasses(p) {
-    let n = 0;
-    if (/[a-z]/.test(p)) n++;
-    if (/[A-Z]/.test(p)) n++;
-    if (/[0-9]/.test(p)) n++;
-    if (/[^A-Za-z0-9]/.test(p)) n++;
-    return n;
+  // reason 是 weak-passwords.js 的 weakReason() 回傳的
+  function weakText(e, reason) {
+    return {
+      short: () => tn('opt_health_weak_short', e.password.length),
+      classes: () => t('opt_health_weak_classes'),
+      common: () => t('opt_health_weak_common'),
+      personal: () => t('opt_health_weak_personal'),
+      pattern: () => t('opt_health_weak_pattern'),
+      word: () => t('opt_health_weak_word'),
+    }[reason]();
   }
 
   // 外洩檢查的結果：帳號 id → 在外洩名單出現過幾次。只放在這一頁，不存，關掉管理頁就沒了
@@ -548,7 +551,7 @@
       byPassword.get(e.password).push(e);
     }
     const reused = [...byPassword.values()].filter((g) => g.length >= 2);
-    const weak = entries.filter((e) => e.password.length < 8 || charClasses(e.password) < 2);
+    const weak = entries.map((e) => [e, PK.weakPasswords.weakReason(e)]).filter(([, reason]) => reason);
     const yearAgo = Date.now() - 365 * 24 * 60 * 60 * 1000;
     const old = entries.filter((e) => (e.passwordChangedAt || e.createdAt || 0) < yearAgo);
     // 還在用 http 的網址。公司內部設備很多只有 http，按過「忽略」的不列
@@ -574,7 +577,7 @@
       [...new Set(group.filter((x) => x !== e).map((x) => accountLabel(x)))].join(t('opt_health_part_sep'));
     for (const e of breached) add(e, 'breached', tn('opt_health_breached', breachCounts.get(e.id)));
     for (const g of reused) for (const e of g) add(e, 'reused', t('opt_health_reused_with', others(g, e)));
-    for (const e of weak) add(e, 'weak', e.password.length < 8 ? tn('opt_health_weak_short', e.password.length) : t('opt_health_weak_classes'));
+    for (const [e, reason] of weak) add(e, 'weak', weakText(e, reason));
     for (const e of old) add(e, 'old', t('opt_health_old', fmtDate(e.passwordChangedAt || e.createdAt)));
     for (const e of http) add(e, 'http', t('opt_health_http'), linkButton(t('opt_health_http_ignore'), () => setHttpIgnored([...ignored, e.id])));
     for (const g of dups) for (const e of g) add(e, 'dup', t('opt_health_dup_with', others(g, e)));
@@ -3113,14 +3116,17 @@
   function renderAboutCredits() {
     const box = $('aboutCredits');
     if (box.childElementCount) return;
+    const { date, count, sources } = PK.commonPasswords;
     const credits = [
       [t('opt_about_mit'), REPO_URL + '/blob/main/LICENSE', 'Copyright (c) 2026 PasswordKeeperExtension contributors'],
       ['EFF Large Wordlist', 'https://www.eff.org/dice', t('opt_about_credit_eff')],
       ['Pwned Passwords', 'https://haveibeenpwned.com/Passwords', t('opt_about_credit_hibp')],
+      [t('opt_about_credit_common'), '', t('opt_about_credit_common_desc', date, count.toLocaleString(formatLang()))],
+      ...sources.map((s) => [s.name, s.url, s.license]),
     ];
     for (const [name, url, desc] of credits) {
       const line = el('div', 'credit');
-      line.appendChild(outLink(el('a', null, name), url));
+      line.appendChild(url ? outLink(el('a', null, name), url) : el('b', null, name));
       line.appendChild(el('span', 'muted', desc));
       box.appendChild(line);
     }

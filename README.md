@@ -90,7 +90,8 @@ Edge、Chrome 的正式版每天會到 GitHub 檢查一次有沒有新版。Fire
 - **複製後清剪貼簿**：管理頁「設定」分頁的「填入」區塊，可以選複製密碼後 30 秒、1 分鐘或 2 分鐘清掉剪貼簿，工具鎖上時也會清。只在剪貼簿裡還是那組密碼時才清。第一次選時瀏覽器會問要不要給剪貼簿的權限。
 - **舊密碼**：改過密碼的帳號，管理頁右邊的詳細資料會有「舊密碼」可以展開，最多留 5 個。網站那邊其實沒改成功的時候，可以從這裡拿回舊的。
 - **回收桶**：刪掉的帳號先進回收桶，「密碼」分頁勾選多筆一起刪、「刪除全部密碼」也一樣。預設放 30 天，期間可以復原，之後自動清掉。天數在回收桶分頁改，範圍 1～365 天。可以勾選多筆一起還原或永久刪除。
-- **密碼健檢**：管理頁列出「好幾個網站共用同一組密碼」「太短或只有一種字元」「超過一年沒改」「還在用 HTTP 的網址」「網站只差 www、帳號密碼都一樣的重複項目」，清單上方的標籤寫有幾筆，點一個標籤，清單只列有那個問題的帳號，再點一次取消。每個帳號的問題寫在右邊詳細資料的最上面。公司內部只有 HTTP 的設備可以按「忽略」，不再列出。
+- **密碼健檢**：管理頁列出「好幾個網站共用同一組密碼」「太弱」「超過一年沒改」「還在用 HTTP 的網址」「網站只差 www、帳號密碼都一樣的重複項目」，清單上方的標籤寫有幾筆，點一個標籤，清單只列有那個問題的帳號，再點一次取消。每個帳號的問題寫在右邊詳細資料的最上面。公司內部只有 HTTP 的設備可以按「忽略」，不再列出。
+- **哪些密碼算太弱**：太短、只有一種字元、很多人用的密碼（例如 `a1b2c3d4`）、常見的單字只加了數字（`Taiwan2024`）、幾乎都是連續或重複的字（`Qwer1234`），還有帳號或網站名稱只多加幾個字的。常見密碼的清單裝在擴充功能裡，比對時不會連網。
 - **外洩檢查**：管理頁健檢那一行的「檢查有沒有外洩」，會查存著的密碼有沒有出現在 Have I Been Pwned 的外洩名單，列出出現過幾次。只送每組密碼雜湊值的前 5 碼，對方猜不出是哪組密碼。結果不會存，關掉管理頁要重新檢查。Firefox 版第一次按時會跳 Firefox 的同意視窗。
 - **挑幾筆給同事**：管理頁表格勾選要給的帳號，按「匯出勾選的（加密）」，設一組密碼。同事到「備份」分頁按加密備份的「匯入」收，密碼另外告訴對方。檔案會帶備註和舊密碼，不帶你的設定。
 - **登入捷徑**：小視窗最上面的搜尋框打網站或帳號的一部分，列出所有符合的帳號。按「開啟」或 Enter 會開新分頁到那個網站，頁面載好就自動填這一組。
@@ -170,3 +171,10 @@ Edge、Chrome 的正式版每天會到 GitHub 檢查一次有沒有新版。Fire
 [MIT](LICENSE)
 
 好記的密碼用的單字表是 Electronic Frontier Foundation 的 [EFF Large Wordlist](https://www.eff.org/files/2016/07/18/eff_large_wordlist.txt)，授權是 [CC BY 4.0](https://www.eff.org/copyright)。拿掉了每行前面的骰子號碼，也拿掉了 4 個本身帶連字號的字：drop-down、felt-tip、t-shirt、yo-yo。這 4 個字留著的話，用「-」分隔時一個字看起來會像兩個字。
+
+密碼健檢用的常見密碼清單整理自這四份，只留健檢用得到的部分：
+
+- [NCSC](https://github.com/danielmiessler/SecLists/blob/master/Passwords/Common-Credentials/100k-most-used-passwords-NCSC.txt)：Contains public sector information licensed under the [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/).
+- [SecLists](https://github.com/danielmiessler/SecLists) (xato-net)：MIT, Copyright (c) 2018 Daniel Miessler
+- [Pwdb](https://github.com/ignis-sec/Pwdb-Public)：MIT, Copyright (c) 2020 Ata Hakçıl
+- [Chinese-Common-Password-List](https://github.com/NihaoKangkang/Chinese-Common-Password-List)：MIT, Copyright (c) 2024 Kyi Wong

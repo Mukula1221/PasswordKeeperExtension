@@ -62,6 +62,8 @@ test/                測試頁、單元測試和 e2e 測試
 | `src/popup/` | 工具列圖示點開的小視窗，含搜尋、產生密碼、備份提醒和解鎖。 |
 | `src/unlock/` | 從小視窗按「用 Windows Hello 解鎖」開出來的獨立解鎖視窗。 |
 | `src/options/options.html`、`options.js` | 管理頁，含備份和設定。 |
+| `src/options/weak-passwords.js` | 健檢判斷密碼是不是太弱的規則。 |
+| `src/options/common-passwords.js` | 健檢用的常見密碼清單，由 `tools/common-passwords.js` 產生，不要手改。 |
 | `src/options/changelog.js` | 每一版改了什麼，三種語言都寫。管理頁「版本」分頁照它畫，`CHANGELOG.md` 也從它產生。 |
 | `src/shared/platform.js` | 各瀏覽器、作業系統不一樣的地方都集中在這裡，所有畫面和背景程式最先載入它。 |
 | `src/shared/i18n.js` | 所有畫面共用，照瀏覽器的介面語言拿文字。 |
@@ -79,6 +81,7 @@ test/                測試頁、單元測試和 e2e 測試
 | `tools/build.js` | 打包 zip。GitHub 版放 `dist/`，商店版放 `dist/store/`，見「各瀏覽器的版本」。 |
 | `tools/changelog.js` | 從 `src/options/changelog.js` 重新產生 `CHANGELOG.md`。 |
 | `tools/release-notes.js` | 產生 GitHub Release 頁面上的說明。 |
+| `tools/common-passwords.js` | 下載四份常見密碼清單，整理成 `src/options/common-passwords.js`，見「更新常見密碼清單」。 |
 | `tools/make-icons.js` | 產生圖示，只有改圖示時才需要。 |
 | `test/` | 開發時用的測試頁，正式版不會帶。 |
 | `test/e2e/` | 把擴充功能裝進真的瀏覽器跑完整流程的測試。 |
@@ -305,6 +308,21 @@ node test/e2e/run.js
 想在本機先看打包結果，執行 `node tools/build.js`，檔案會在 `dist/`。同一版每次打包出來的 zip 都一模一樣。
 
 推上分支或開 PR 時，CI 也會打包一份，放在那次執行頁面最下面的「Artifacts」，名稱就是 zip 的檔名，下載下來就是可以解壓縮載入的檔案。這份只給測試用，90 天後會被 GitHub 刪掉，正式版一律從 Releases 下載。
+
+## 更新常見密碼清單
+
+健檢用的常見密碼清單在 `src/options/common-passwords.js`，來源是四份公開的清單。
+
+1. 重新下載並改寫清單。只會印筆數，不會印出密碼：
+
+   ```bash
+   node tools/common-passwords.js
+   ```
+
+2. 看 `git diff` 有沒有怪東西，例如少了一大批常見的單字，或多了一整批看不懂的字。來源是別人維護的，被亂改過就不要用。
+3. 執行單元測試，過了再開 PR。
+
+- 改了 `src/options/weak-passwords.js` 的規則也要重跑一次，清單只放規則抓不到的密碼。
 
 ## 檢查新版
 

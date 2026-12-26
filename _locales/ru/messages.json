@@ -1008,6 +1008,22 @@
   "opt_health_weak_classes": {
     "message": "Слабый: используется только один тип символов"
   },
+  "opt_health_weak_common": {
+    "message": "Слабый: распространённый пароль",
+    "description": "The password is in the built-in list of common passwords."
+  },
+  "opt_health_weak_personal": {
+    "message": "Слабый: имя пользователя или название сайта с небольшим дополнением",
+    "description": "For example, the username edison with the password edison0101."
+  },
+  "opt_health_weak_pattern": {
+    "message": "Слабый: почти целиком из последовательностей, повторов или даты",
+    "description": "Sequences include neighboring keys on the keyboard, for example Qwer1234."
+  },
+  "opt_health_weak_word": {
+    "message": "Слабый: распространённое слово с цифрами или символами",
+    "description": "For example, Taiwan2024 or P@ssw0rd99."
+  },
   "opt_health_old": {
     "message": "Давно не менялся: последнее изменение $1",
     "description": "$1 = date and time."
@@ -2914,6 +2930,14 @@
   },
   "opt_about_credit_hibp": {
     "message": "Данные для проверки утечек от Have I Been Pwned"
+  },
+  "opt_about_credit_common": {
+    "message": "Списки распространённых паролей",
+    "description": "Heading of the credits for the four password lists below it."
+  },
+  "opt_about_credit_common_desc": {
+    "message": "Для проверки паролей. $2 паролей, собрано $1 из этих четырёх:",
+    "description": "$1 = the date the list was built, like 2026-12-27. $2 = number of passwords."
   },
   "opt_versions_title": {
     "message": "История версий"

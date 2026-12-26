@@ -4853,6 +4853,35 @@ test('健檢：列出還在用 HTTP 的網址和只差 www 的重複項目，點
   await closePage(page);
 });
 
+test('健檢：很多人用的密碼、單字加數字、連續的字、帳號加幾個字都算太弱，每筆寫出原因', async () => {
+  const weak = [
+    ['common.example', 'someone', 'a1b2c3d4', '太弱：很多人用的密碼'],
+    ['name.example', 'edison', 'edison0101', '太弱：帳號或網站名稱，只多加幾個字'],
+    ['pattern.example', 'someone', 'Zx!123456', '太弱：幾乎都是連續、重複的字或日期'],
+    ['short.example', 'someone', 'Ab1!', '太弱：只有 4 個字'],
+    ['word.example', 'someone', 'Taiwan2024', '太弱：常見的單字，只加了數字或符號'],
+  ];
+  await w.eval(`(async () => {
+    const save = (host, username, password) => handlers['entries.save']({ entry: { url: 'https://' + host, username, password } }, ${fromOptions});
+    for (const [host, username, password] of ${JSON.stringify(weak)}) await save(host, username, password);
+    await save('strong.example', 'someone', 'Kx8#mQ2zTb7');
+    return true;
+  })()`);
+  const page = await open('chrome-extension://' + extId + '/src/options/options.html#passwords', 1500);
+  check((await healthChips(page)).includes('太弱 5 筆'), '5 筆太弱，夠強的不算：' + JSON.stringify(await healthChips(page)));
+  await clickChip(page, '太弱');
+  await sleep(200);
+  check(sameList(await listedHosts(page), weak.map(([host]) => host)), '只列太弱的：' + JSON.stringify(await listedHosts(page)));
+  for (const [i, [host, , , reason]] of weak.entries()) {
+    await page.eval(`document.querySelectorAll('#rows .entry-open')[${i}].click()`);
+    await sleep(200);
+    const issues = await detailIssues(page);
+    check(issues.includes(reason), host + ' 要寫「' + reason + '」：' + JSON.stringify(issues));
+  }
+  await page.screenshot(path.join(SHOTS, 'options-weak.png'));
+  await closePage(page);
+});
+
 test('外洩檢查：打開管理頁不連，按了才連，只送雜湊值前 5 碼，結果列在健檢裡', async () => {
   await seedEntry('right');
   await w.eval(`useBreachApi(${JSON.stringify(ORIGIN + '/fake-hibp?p=')})`);
@@ -5165,6 +5194,7 @@ test('關於：版本、資料在哪、連結都對得上，權限照實際的�
     facts: Array.from(document.querySelectorAll('#aboutFacts .tile')).map((x) => x.innerText.replace(/\\s+/g, ' ')),
     links: Array.from(document.querySelectorAll('#aboutSource, #aboutIssues, #aboutLinks a')).map((a) => [a.href, a.target, a.rel]),
     perms: Array.from(document.querySelectorAll('#aboutPerms .perm-row')).map((r) => [r.querySelector('code').textContent, r.lastElementChild.textContent]),
+    credits: Array.from(document.querySelectorAll('#aboutCredits .credit')).map((x) => x.innerText.replace(/\\s+/g, ' ')),
   }))()`);
   const version = await w.eval('chrome.runtime.getManifest().version');
   check(view.badges.includes('v' + version), '要寫目前版本：' + JSON.stringify(view.badges));
@@ -5175,7 +5205,14 @@ test('關於：版本、資料在哪、連結都對得上，權限照實際的�
   const storage = view.perms.find(([code]) => code === 'storage');
   check(storage && storage[1] === '一直有', '必要的權限要寫一直有：' + JSON.stringify(view.perms));
   check(view.perms.every(([, state]) => ['一直有', '已允許', '沒用到'].includes(state)), '每個權限都要有狀態：' + JSON.stringify(view.perms));
+  const lists = view.credits.findIndex((text) => /^常見密碼清單 密碼健檢用，\d{4}-\d\d-\d\d 整理，共 [\d,]{7,} 筆/.test(text));
+  check(lists >= 0, '要寫常見密碼清單的日期和筆數：' + JSON.stringify(view.credits));
+  const sources = view.credits.slice(lists + 1).map((text) => text.split(' ')[0]);
+  check(sameList(sources, ['NCSC', 'SecLists', 'Pwdb', 'Chinese-Common-Password-List']), '要列四份清單的來源：' + JSON.stringify(view.credits));
   await page.screenshot(path.join(SHOTS, 'about.png'));
+  await page.eval(`document.getElementById('aboutCredits').scrollIntoView()`);
+  await sleep(200);
+  await page.screenshot(path.join(SHOTS, 'about-credits.png'));
   await page.eval(`Array.from(document.querySelectorAll('#aboutFacts button')).find((b) => b.textContent.startsWith('改保護方式')).click()`);
   await sleep(500);
   check(await page.eval(`location.hash === '#settings' && document.getElementById('lockBlock').open`), '改保護方式要到設定分頁、打開工具鎖定');
