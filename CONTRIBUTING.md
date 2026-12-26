@@ -59,7 +59,8 @@ test/                測試頁、單元測試和 e2e 測試
 | `src/content/login-press.js` | 判斷使用者按的是登入、離開，還是跟登入無關。 |
 | `src/content/typed-login.js` | 記住使用者按登入那一刻打的帳號和密碼，最多 30 秒，網頁接著把密碼換成加密字串也不會存錯。 |
 | `src/content/password-limits.js` | 看網站對新密碼的長度和字元限制，從密碼欄的設定、旁邊的說明和錯誤訊息讀。網頁上的「產生強密碼」照它產生。 |
-| `src/content/signup-form.js` | 只有一個密碼欄的表單，分辨是註冊還是登入。 |
+| `src/content/signup-form.js` | 只有一個密碼欄的表單，分辨是註冊還是登入。自動登入要按哪一顆按鈕也在這裡挑。 |
+| `src/content/extra-field.js` | 登入時選了下拉選單才出現的欄位，例如安全提問的答案。看出是哪一欄，下次照樣選好、填好。 |
 | `src/popup/` | 工具列圖示點開的小視窗，含搜尋、產生密碼、備份提醒和解鎖。 |
 | `src/unlock/` | 從小視窗按「用 Windows Hello 解鎖」開出來的獨立解鎖視窗。 |
 | `src/options/options.html`、`options.js` | 管理頁，含備份和設定。 |
