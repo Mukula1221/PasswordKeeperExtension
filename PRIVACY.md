@@ -6,7 +6,7 @@
 
 ## 存哪些資料、存在哪裡
 
-- 你按「儲存」或自己新增的帳號、密碼、網站、備註，以及擴充功能的設定和備份紀錄。
+- 你按「儲存」或自己新增的帳號、密碼、網站、備註，以及擴充功能的設定和備份紀錄。登入時要選下拉選單、填答案的網站（例如安全提問），也會存你選的項目和答案。
 - 這些資料只存在這台電腦的瀏覽器裡，不會上傳到任何伺服器，開發者也拿不到。
 - 移除擴充功能時，瀏覽器會一起刪掉這些資料。你自己匯出、或自動備份存到「下載」資料夾的備份檔不會被刪。
 
@@ -47,7 +47,7 @@ Password Keeper is a browser extension that saves and fills in your usernames an
 
 ## What is stored and where
 
-- The usernames, passwords, sites, and notes you choose to save or add yourself, plus the extension's settings and backup log.
+- The usernames, passwords, sites, and notes you choose to save or add yourself, plus the extension's settings and backup log. If a site makes you pick from a menu and fill in an answer when you sign in, such as a security question, your choice and answer are saved too.
 - This data stays in the browser on this computer. It is never uploaded to any server, and the developer has no access to it.
 - When you remove the extension, the browser deletes this data. Backup files you exported, or that auto backup saved to your Downloads folder, are not deleted.
 
@@ -88,7 +88,7 @@ Open an issue on the [GitHub project](https://github.com/Mukula1221/PasswordKeep
 
 ## 保存するデータと保存場所
 
-- 保存を選んだ、または自分で追加したユーザー名、パスワード、サイト、メモ。拡張機能の設定とバックアップの記録。
+- 保存を選んだ、または自分で追加したユーザー名、パスワード、サイト、メモ。拡張機能の設定とバックアップの記録。ログイン時にメニューを選んで回答を入力するサイト（秘密の質問など）では、選んだ項目と回答も保存します。
 - これらのデータはこのパソコンのブラウザーにだけ保存されます。どのサーバーにもアップロードされず、開発者もアクセスできません。
 - 拡張機能を削除すると、ブラウザーがこれらのデータも削除します。自分でエクスポートしたバックアップや、自動バックアップで「ダウンロード」フォルダーに保存されたファイルは削除されません。
 

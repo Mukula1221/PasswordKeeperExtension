@@ -292,6 +292,12 @@
     if (el.type === 'password' || passwordInputs.has(el)) filledPasswords.add(el);
   }
 
+  // 不是密碼欄、但一樣要保密的，例如安全提問的答案。鎖上時跟密碼一起清掉
+  function fillSecret(el, value) {
+    setValue(el, value);
+    filledPasswords.add(el);
+  }
+
   // force=false 時不覆蓋使用者自己打的字，只填空的或我們之前自動填的
   function canFill(el, force) {
     return force || !el.value || filledValue.get(el) === el.value;
@@ -311,5 +317,5 @@
     return cleared;
   }
 
-  PK.contentFields = { attrText, canFill, clearFilledPasswords, detectGroups, formKey, hasEmptyCode, isCodeField, isCodeStep, isPasswordField, isTextInput, isUsable, isVisible, markCodeStep, notePassword, seenByUser, setValue, typeChanged, usableInputs };
+  PK.contentFields = { attrText, canFill, clearFilledPasswords, detectGroups, fillSecret, formKey, hasEmptyCode, isCodeField, isCodeStep, isPasswordField, isTextInput, isUsable, isVisible, looksLikeCode, markCodeStep, notePassword, seenByUser, setValue, typeChanged, usableInputs };
 })();

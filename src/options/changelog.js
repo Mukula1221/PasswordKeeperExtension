@@ -9,6 +9,47 @@
   const PK = (globalThis.PK ??= {});
   PK.changelog = [
     {
+      version: '1.27.0',
+      date: '2026-12-27',
+      items: {
+        zh_TW: [
+          '登入時要選下拉選單、選了才出現答案欄的網站，例如論壇的安全提問，選的項目和答案會跟帳號一起存，下次一起填好。',
+          '已經存過的帳號，下次自己選好、填好答案登入，會問你要不要記住。記住的答案在管理頁的帳號詳細資料，可以看、複製或移除。',
+          '開了「自動填完按登入」的網站，先打帳號、下一頁才打密碼的，現在會自動按「下一步」。1.26.0 只會填好帳號，不會按。',
+          '「自動填完按登入」改成先按寫「登入」的那顆。「註冊」「忘記密碼」「取消」「使用 Google 登入」排在前面時，不會再按錯。',
+        ],
+        en: [
+          'Some sites make you pick from a menu when you sign in, and only then show a field for the answer, such as a forum\'s security question. Your choice and answer are now saved with the account and filled in next time.',
+          'For an account you already saved, pick the option and type the answer yourself the next time you sign in, and you\'re asked whether to remember it. You can view, copy, or remove it in the account details on the manager page.',
+          'On sites with "Sign in after autofill" turned on that ask for the username first and the password on the next page, "Next" is clicked for you again. In 1.26.0, the username was filled in but nothing was clicked.',
+          '"Sign in after autofill" now looks for the button that says "Sign in" first. It no longer clicks "Sign up", "Forgot password", "Cancel", or "Sign in with Google" by mistake when one of them comes before it.',
+        ],
+        ja: [
+          '掲示板の秘密の質問のように、ログイン時にメニューを選ぶと回答欄が表示されるサイトで、選んだ項目と回答をアカウントと一緒に保存し、次回まとめて入力するようになりました。',
+          '保存済みのアカウントは、次に自分で項目を選び回答を入力してログインすると、記憶するか確認します。記憶した回答は、管理ページのアカウントの詳細で表示、コピー、削除ができます。',
+          '「自動入力後にログイン」をオンにしたサイトで、先にユーザー名、次のページでパスワードを入力する場合も、「次へ」を自動でクリックするようになりました。1.26.0 ではユーザー名を入力するだけで、クリックしませんでした。',
+          '「自動入力後にログイン」は、「ログイン」と書かれたボタンを先に探すようになりました。「登録」「パスワードを忘れた場合」「キャンセル」「Google でログイン」が前に並んでいても、間違えてクリックしません。',
+        ],
+      },
+      notes: {
+        zh_TW: [
+          '選單要是瀏覽器內建的那種，選了之後剛好多出一欄才會存。網站自己畫的選單還不支援。',
+          '下拉選單的答案會放進加密備份，匯出的 CSV 裡沒有。',
+          '自動按登入看的是按鈕上的字，還是可能按錯。按錯的網站，用小視窗的「選要自動點的按鈕」自己選一次，之後就照你選的按。',
+        ],
+        en: [
+          'This works with the browser\'s built-in menus, when picking an option shows exactly one new field. Menus drawn by the site itself aren\'t supported yet.',
+          'Menu answers are included in encrypted backups, but not in exported CSV files.',
+          'Automatic sign-in goes by the text on the buttons, so it can still click the wrong one. If it does, use "Pick a button to auto-click" in the popup once, and your choice is used from then on.',
+        ],
+        ja: [
+          'ブラウザー標準のメニューで、項目を選ぶと入力欄がちょうど 1 つ増える場合に保存します。サイトが独自に作ったメニューにはまだ対応していません。',
+          'メニューの回答は暗号化バックアップに含まれますが、エクスポートした CSV には含まれません。',
+          '自動ログインはボタンの文字で判断するため、間違ったボタンをクリックすることがあります。その場合は、ポップアップの「自動クリックするボタンを選ぶ」で一度選ぶと、次からそのボタンをクリックします。',
+        ],
+      },
+    },
+    {
       version: '1.26.0',
       date: '2026-12-27',
       items: {

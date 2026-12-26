@@ -1,5 +1,5 @@
 'use strict';
-// 交給網頁（content.js）的帳號資料。只留填入要用的五個欄位，備註和舊密碼不離開背景程式。
+// 交給網頁（content.js）的帳號資料。只留填入要用的欄位，備註和舊密碼不離開背景程式。
 (() => {
   const PK = (globalThis.PK ??= {});
 
@@ -10,6 +10,8 @@
       username: entry.username,
       password: entry.password,
       insecure: entry.insecure === true,
+      // 登入時要選的下拉選單和答案，大部分帳號沒有
+      ...(entry.extra ? { extra: entry.extra } : {}),
     };
   }
 

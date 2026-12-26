@@ -1,5 +1,5 @@
 'use strict';
-// 只有一個密碼欄的表單，看是註冊還是登入。只看網頁上的字，不碰帳密，不跟背景程式溝通。
+// 只有一個密碼欄的表單，看是註冊還是登入。自動登入要按哪一顆按鈕也在這裡挑。只看網頁上的字，不碰帳密，不跟背景程式溝通。
 (() => {
   const PK = (globalThis.PK ??= {});
   const { isVisible } = PK.contentFields;
@@ -86,10 +86,12 @@
   }
 
   function visibleButtons(g) {
+    // 兩段式登入的第一頁只有帳號欄
+    const field = g.pass || g.user;
     let scope = g.container;
     for (let up = 0; scope; scope = scope.parentElement, up++) {
-      const buttons = nearest(scope, BUTTONS, g.pass).filter(isVisible);
-      if (buttons.length || g.pass.form || up === BUTTON_LEVELS) return buttons;
+      const buttons = nearest(scope, BUTTONS, field).filter(isVisible);
+      if (buttons.length || field.form || up === BUTTON_LEVELS) return buttons;
     }
     return [];
   }
@@ -102,6 +104,14 @@
     const kinds = (submits.length ? submits : buttons).map((b) => buttonKind(elementText(b), location.hostname));
     if (kinds.includes('signup')) return kinds.includes('login') ? 'both' : 'signup';
     return kinds.includes('login') ? 'login' : '';
+  }
+
+  // 自動登入要按哪一顆：先找寫登入的，沒有就按第一顆。註冊、忘記密碼、取消都不按，只剩這些時回傳 undefined。
+  // 看文字一定會有認錯的，不要為了個別網站再加條件。認錯的網站，使用者可以用「自動點選」自己選按鈕
+  function loginButton(buttons) {
+    const kindOf = (b) => buttonKind(elementText(b), location.hostname);
+    const usable = buttons.filter((b) => kindOf(b) !== 'signup' && !['leave', 'ignore'].includes(wordKind(elementText(b))));
+    return usable.find((b) => kindOf(b) === 'login') || usable[0];
   }
 
   // 密碼欄上方最近的標題。同一頁一邊登入、一邊註冊時，才分得出是哪一邊的
@@ -138,5 +148,5 @@
     return page === 'signup' || [name, id, placeholder, g.pass.getAttribute('aria-label'), ...Array.from(labels || [], (l) => l.innerText)].some(saysNewPassword);
   }
 
-  PK.signupForm = { buttonKind, marksNew, pageKind, saysNewPassword, setsNewPassword, submitKind };
+  PK.signupForm = { buttonKind, loginButton, marksNew, pageKind, saysNewPassword, setsNewPassword, submitKind };
 })();

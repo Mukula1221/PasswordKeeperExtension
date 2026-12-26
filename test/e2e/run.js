@@ -242,6 +242,240 @@ test('網頁拿到的帳號沒有舊密碼和備註', async () => {
   check(Object.keys(got.entries[0]).sort().join() === 'host,id,insecure,password,username', '網頁拿到的帳號只有五個欄位：' + JSON.stringify(Object.keys(got.entries[0])));
 });
 
+// 只打帳號的第一頁沒有密碼欄。press 是應該按的那顆，空字串是都不能按、也不能送出
+const PRESS_USER = '<input id="u" name="email" type="email" autocomplete="username">';
+const PRESS_BOTH = PRESS_USER + '<input id="p" name="password" type="password">';
+const PRESS_FIRST_STEP = {
+  下一步: { press: '下一步', body: PRESS_USER + '<button>下一步</button>' },
+  登入: { press: '登入', body: PRESS_USER + '<button>登入</button>' },
+  註冊在登入前面: { press: '登入', body: PRESS_USER + '<button>註冊</button><button>登入</button>' },
+  只有註冊: { press: '', body: PRESS_USER + '<button>註冊</button>' },
+};
+const PRESS_BUTTONS = {
+  註冊在前面: { press: '登入', body: PRESS_BOTH + '<button>註冊</button><button>登入</button>' },
+  忘記密碼在前面: { press: '登入', body: PRESS_BOTH + '<button>忘記密碼</button><button>登入</button>' },
+  無法登入在前面: { press: '登入', body: PRESS_BOTH + '<button>無法登入？</button><button>登入</button>' },
+  取消在前面: { press: '登入', body: PRESS_BOTH + '<button>取消</button><button>登入</button>' },
+  '用 Google 登入在前面': { press: '登入', body: PRESS_BOTH + '<button>使用 Google 登入</button><button>登入</button>' },
+  '用 Google 登入在前面，都不是送出按鈕': { press: '登入', body: PRESS_BOTH + '<button type="button">使用 Google 登入</button><button type="button">登入</button>' },
+  '忘記密碼在前面，沒有寫登入的': { press: '送出', body: PRESS_BOTH + '<button>忘記密碼</button><button>送出</button>' },
+  '忘記密碼是送出按鈕，登入不是': { press: '登入', body: PRESS_BOTH + '<button>忘記密碼</button><button type="button">登入</button>' },
+  登入和註冊同一顆: { press: '登入/註冊', body: PRESS_BOTH + '<button>登入/註冊</button>' },
+  只有忘記密碼: { press: '', body: PRESS_BOTH + '<button>忘記密碼</button>' },
+};
+
+function pressPage(url) {
+  const { body } = { ...PRESS_FIRST_STEP, ...PRESS_BUTTONS }[url.searchParams.get('name')];
+  return `<!doctype html><meta charset="utf-8"><title>會員專區</title><link rel="icon" href="data:,"><form>${body}</form>
+<script>window.__pressed = []; window.__sent = 0; document.addEventListener('submit', (e) => { e.preventDefault(); window.__sent++; }); document.addEventListener('click', (e) => window.__pressed.push(e.target.textContent));</script>`;
+}
+
+// 每一種用不同的網站，不然按過一次之後要等間隔時間才會再按
+async function wrongPresses(table) {
+  const wrong = [];
+  for (const [i, [name, { press }]] of Object.entries(table).entries()) {
+    const host = 'press-' + i + '.localhost';
+    await seedEntry('right', host);
+    await w.eval(`handlers['autoSubmit.set']({ host: '${host}', enabled: true })`);
+    const page = await open('http://' + host + ':' + PORT + '/press?name=' + encodeURIComponent(name), 0);
+    check(await until(() => page.eval(`document.getElementById('u').value !== ''`)), name + '：帳號要自動填好');
+    // 不能按的要盯著看一段時間，填好之後 0.4 秒才會按
+    if (press) await until(() => page.eval('window.__pressed.length > 0'), 1000);
+    else await sleep(1500);
+    const { pressed, sent } = await page.eval('({ pressed: window.__pressed, sent: window.__sent })');
+    if (pressed.join() !== press || (!press && sent)) wrong.push(name + '（按了「' + pressed.join('、') + '」，送出 ' + sent + ' 次）');
+    await closePage(page);
+  }
+  return wrong;
+}
+
+test('自動按登入：只打帳號的第一頁也會按', async () => {
+  const wrong = await wrongPresses(PRESS_FIRST_STEP);
+  check(!wrong.length, '按錯的：' + wrong.join('、'));
+});
+
+test('自動按登入：有好幾顆按鈕時，按寫登入的那顆', async () => {
+  const wrong = await wrongPresses(PRESS_BUTTONS);
+  check(!wrong.length, '按錯的：' + wrong.join('、'));
+});
+
+// ---- 選了下拉選單才出現的欄位 ----
+
+// 照 Discuz! 論壇的登入頁：選了安全提問，答案欄才出現。
+// late 是選了之後過一下才把答案欄加進網頁。none 是選了也不會多出欄位。code 是多出來的是驗證碼。
+// captcha 是打完帳號才出現圖形驗證碼，那一欄不是選單帶出來的
+function questionPage(url) {
+  const mode = url.searchParams.get('mode');
+  const field = mode === 'code' ? 'otp_code' : 'answer';
+  const input = `<input name="${field}" id="a_${Math.random().toString(36).slice(2)}" autocomplete="off">`;
+  return `<!doctype html><meta charset="utf-8"><title>論壇</title><link rel="icon" href="data:,">
+<form action="/question/home"><p>帳號 <input name="username" id="u"></p><p>密碼 <input name="password" id="p" type="password"></p>
+<p><select name="questionid" id="q"><option value="0">安全提問（未設定請忽略）</option><option value="1">母親的名字</option><option value="2">父親出生的城市</option></select></p>
+<p id="row" style="display: none">${mode === 'late' || mode === 'none' ? '' : input}</p><p id="extra"></p><button>登入</button></form>
+<script>
+const q = document.getElementById('q'), row = document.getElementById('row');
+q.addEventListener('change', () => {
+  row.style.display = q.value > 0 ? '' : 'none';
+  if (${mode === 'late'} && !row.firstChild) setTimeout(() => { row.innerHTML = ${JSON.stringify(input)}; }, 1200);
+});
+if (${mode === 'captcha'}) document.getElementById('u').addEventListener('change', () => { document.getElementById('extra').innerHTML = '圖形 <input name="pic" id="pic">'; }, { once: true });
+</script>`;
+}
+
+const QUESTION = { select: 'questionid', value: '1', label: '母親的名字', field: 'answer', answer: 'Test-Only-answer' };
+const seedQuestion = () => seedEntry('right').then(() => w.eval(`modifyEntries((entries) => { entries[0].extra = ${JSON.stringify(QUESTION)}; return true; })`));
+const savedQuestion = () => w.eval('loadEntries().then((e) => (e[0] && e[0].extra) || null)');
+const answerValue = (page) => page.eval(`(document.querySelector('#row input') || {}).value || ''`);
+
+// 用鍵盤選第一個問題，跟真人一樣
+async function chooseQuestion(page) {
+  await page.eval(`document.getElementById('q').focus()`);
+  // 離開帳號、密碼欄 0.15 秒後帳號清單才收掉，清單還開著時方向鍵是給清單用的
+  await sleep(300);
+  await page.press('ArrowDown', 'ArrowDown', 40);
+  check((await page.eval(`document.getElementById('q').value`)) === '1', '選單要選到第一個問題');
+}
+
+async function loginWithQuestion(mode, { answer = QUESTION.answer } = {}) {
+  const page = await open(ORIGIN + '/question?mode=' + mode, 800);
+  // 存過的帳號已經自動填好，不用再打
+  if (!(await page.eval(`document.getElementById('p').value`))) {
+    await typeInto(page, '#u', 'test-user@example.test');
+    await typeInto(page, '#p', 'right');
+  }
+  if (mode === 'captcha') {
+    check(await until(() => page.eval(`!!document.getElementById('pic')`)), '打完帳號要出現圖形驗證碼');
+    await typeInto(page, '#pic', 'AB12');
+  }
+  await chooseQuestion(page);
+  if (mode !== 'none') {
+    check(await until(() => page.eval(`!!document.querySelector('#row input')`)), '選了要出現答案欄');
+    await typeInto(page, '#row input', answer);
+  }
+  await page.click('button');
+  check(await until(async () => (await safeUrl(page)).includes('/question/home')), '要登入到首頁');
+  return page;
+}
+
+for (const mode of ['', 'late', 'captcha']) {
+  test('下拉選單：選了才出現的答案，跟帳號一起存' + (mode ? '（' + mode + '）' : ''), async () => {
+    const page = await loginWithQuestion(mode);
+    check(await until(async () => (await page.shadowTexts()).includes('要儲存這組密碼和選單的答案嗎？')), '提示要說會存答案：' + JSON.stringify(await page.shadowTexts()));
+    await sleep(700);
+    await page.clickShadow('儲存');
+    const extra = await until(savedQuestion, 4000);
+    check(JSON.stringify(extra) === JSON.stringify(QUESTION), '存的選單和答案：' + JSON.stringify(extra));
+    await closePage(page);
+  });
+}
+
+for (const mode of ['none', 'code']) {
+  test('下拉選單：' + (mode === 'none' ? '選了沒有多出欄位' : '多出來的是驗證碼') + '，不存', async () => {
+    const page = await loginWithQuestion(mode);
+    check(await promptShown(page), '照常問要不要儲存密碼');
+    await sleep(700);
+    await page.clickShadow('儲存');
+    check(await until(() => w.eval('loadEntries().then((e) => e.length === 1)'), 4000), '密碼要存好');
+    check((await savedQuestion()) === null, '不能存選單和答案：' + JSON.stringify(await savedQuestion()));
+    await closePage(page);
+  });
+}
+
+test('下拉選單：早就存過的帳號，第一次填答案登入時問要不要記住，記住之後不再問', async () => {
+  await seedEntry('right');
+  let page = await loginWithQuestion('');
+  check(await until(async () => (await page.shadowTexts()).includes('要記住這個帳號的選單答案嗎？')), '要問記不記答案：' + JSON.stringify(await page.shadowTexts()));
+  await sleep(700);
+  await page.clickShadow('更新');
+  const extra = await until(savedQuestion, 4000);
+  check(JSON.stringify(extra) === JSON.stringify(QUESTION), '存的選單和答案：' + JSON.stringify(extra));
+  await closePage(page);
+  page = await open(ORIGIN + '/question', 800);
+  check(await until(async () => (await answerValue(page)) === QUESTION.answer), '再打開要自動填好');
+  await page.click('button');
+  check(await until(async () => (await safeUrl(page)).includes('/question/home')), '要登入到首頁');
+  check(!(await anyPromptShown(page, 1000)), '一樣的不能再問');
+  await closePage(page);
+});
+
+for (const mode of ['', 'late']) {
+  test('下拉選單：自動選好、填好答案，自動按登入等答案填好才按' + (mode ? '（' + mode + '）' : ''), async () => {
+    await seedQuestion();
+    await w.eval(`handlers['autoSubmit.set']({ host: '127.0.0.1', enabled: true })`);
+    hits.length = 0;
+    const page = await open(ORIGIN + '/question?mode=' + mode, 300);
+    const sent = await until(() => hits.find((h) => h.includes('/question/home')), 5000);
+    check(sent, '要自動登入');
+    const params = new URL(sent, ORIGIN).searchParams;
+    check(params.get('questionid') === '1' && params.get('answer') === QUESTION.answer, '送出時選單和答案要填好：' + sent);
+    await closePage(page);
+  });
+}
+
+test('下拉選單：使用者自己選了別的，自動填入不改掉；網頁上沒有那個選項就不填，也不自動按登入', async () => {
+  await seedQuestion();
+  const page = await open(ORIGIN + '/question', 800);
+  check(await until(async () => (await answerValue(page)) === QUESTION.answer), '先自動填好');
+  await page.eval(`document.getElementById('q').focus()`);
+  await page.press('ArrowDown', 'ArrowDown', 40);
+  await sleep(1200);
+  check((await page.eval(`document.getElementById('q').value`)) === '2', '使用者選的不能被改回去');
+  await closePage(page);
+  await w.eval(`modifyEntries((entries) => { entries[0].extra.value = '99'; return true; })`);
+  await w.eval(`handlers['autoSubmit.set']({ host: '127.0.0.1', enabled: true })`);
+  hits.length = 0;
+  const other = await open(ORIGIN + '/question', 800);
+  check(await until(() => other.eval(`document.getElementById('p').value === 'right'`)), '帳密照常填');
+  await sleep(1500);
+  check(!hitCount('/question/home'), '答案沒填好，不能自動按登入');
+  check((await answerValue(other)) === '', '沒有那個選項，答案不能填');
+  await closePage(other);
+});
+
+test('下拉選單：從清單改選沒有答案的帳號，前一個帳號的選項和答案要拿掉', async () => {
+  await seedEntry('other', '127.0.0.1', 'second@example.test');
+  await sleep(20);
+  await seedEntry('right');
+  await w.eval(`modifyEntries((entries) => { entries.find((e) => e.password === 'right').extra = ${JSON.stringify(QUESTION)}; return true; })`);
+  const page = await open(ORIGIN + '/question', 800);
+  check(await until(async () => (await answerValue(page)) === QUESTION.answer), '先自動填好有答案的帳號');
+  await page.click('#p');
+  check(await until(async () => (await page.shadowTexts()).includes('second@example.test')), '清單要有另一個帳號');
+  // 清單剛出現的半秒內不收點擊
+  await sleep(700);
+  await page.clickShadow('second@example.test', 'DIV');
+  check(await until(() => page.eval(`document.getElementById('p').value === 'other'`)), '要換成另一個帳號的密碼');
+  check(await until(() => page.eval(`document.getElementById('q').value === '0'`), 1000), '選單要回到原本的選項');
+  check((await answerValue(page)) === '', '前一個帳號的答案不能留著');
+  await closePage(page);
+});
+
+test('下拉選單：加密的保護方式鎖上時，網頁上的答案也清掉', async () => {
+  await seedQuestion();
+  const page = await open(ORIGIN + '/question', 800);
+  check(await until(async () => (await answerValue(page)) === QUESTION.answer), '先自動填好');
+  await setBackupPassword();
+  check((await setMode({ mode: 'password', setup: { password: MASTER } })) === 'ok', '換成自訂密碼加密');
+  await w.eval('setLocked(true)');
+  check(await until(async () => (await answerValue(page)) === ''), '鎖上後答案要清掉');
+  await closePage(page);
+});
+
+test('下拉選單：管理頁看得到選了什麼，答案先遮起來，可以移除', async () => {
+  await seedQuestion();
+  const page = await open('chrome-extension://' + extId + '/src/options/options.html#passwords', 1200);
+  await page.eval(`document.querySelector('#rows .entry-open').click()`);
+  const pane = () => page.eval(`document.getElementById('detailPane').innerText`);
+  const text = await until(async () => ((await pane()).includes('母親的名字') ? pane() : ''));
+  check(text && !text.includes(QUESTION.answer), '要有選單選的，答案要遮起來：' + text);
+  await page.screenshot(path.join(SHOTS, 'extra-field-detail.png'));
+  await page.eval(`Array.from(document.querySelectorAll('#detailPane button')).find((x) => x.textContent === '移除').click()`);
+  check(await until(async () => (await savedQuestion()) === null, 4000), '按移除要拿掉');
+  check(await until(async () => !(await pane()).includes('母親的名字')), '畫面上也要拿掉');
+  check((await w.eval('loadEntries().then((e) => e[0].password)')) === 'right', '密碼不能動到');
+  await closePage(page);
+});
+
 test('自動按登入：猜不到表單外的 div 按鈕，不會送出', async () => {
   await seedEntry('right');
   await w.eval(`handlers['autoSubmit.set']({ host: '127.0.0.1', enabled: true })`);
@@ -8172,6 +8406,9 @@ ${url.searchParams.has('shift') ? '<div class="item" onclick="hit(this)">A0</div
   '/one/signup': onePasswordPage,
   '/one/login': onePasswordPage,
   '/one/page': onePasswordPage,
+  '/press': pressPage,
+  '/question': questionPage,
+  '/question/home': () => '<!doctype html><meta charset="utf-8"><title>論壇</title><link rel="icon" href="data:,"><h1>首頁</h1>',
 };
 
 function onePasswordPage(url) {

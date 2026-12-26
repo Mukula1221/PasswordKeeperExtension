@@ -2704,6 +2704,18 @@
   "opt_field_note": {
     "message": "메모"
   },
+  "opt_field_menu": {
+    "message": "메뉴 선택",
+    "description": "Label in the account details: the option the user picked in a drop-down menu when signing in (for example a security question)."
+  },
+  "opt_field_menu_answer": {
+    "message": "메뉴의 답",
+    "description": "Label in the account details: what the user typed in the field that appeared after picking the option. Shown masked."
+  },
+  "opt_confirm_remove_menu": {
+    "message": "저장된 메뉴 선택과 답을 제거할까요? 사용자 이름과 비밀번호는 그대로 남습니다.",
+    "description": "Confirmation before removing the saved drop-down choice and its answer from an account. The account itself stays."
+  },
   "opt_url_empty": {
     "message": "사이트 URL은 비워 둘 수 없습니다"
   },
@@ -2733,6 +2745,14 @@
   "cs_banner_update_title": {
     "message": "이 계정의 비밀번호를 업데이트할까요?",
     "description": "Title of the same card when the site already has this account saved with a different password."
+  },
+  "cs_banner_save_extra_title": {
+    "message": "이 비밀번호와 메뉴의 답을 저장할까요?",
+    "description": "Title of the card that asks to save a new account, when the sign-in form also needed a drop-down choice and an answer (for example a security question). Both are saved with the password."
+  },
+  "cs_banner_extra_title": {
+    "message": "이 계정의 메뉴 답을 기억할까요?",
+    "description": "Title of the same card when the password is already saved, but the drop-down choice and its answer are new or different."
   },
   "cs_banner_username": {
     "message": "사용자 이름"
@@ -2778,6 +2798,10 @@
   },
   "cs_password_saved": {
     "message": "비밀번호를 저장했습니다"
+  },
+  "cs_extra_saved": {
+    "message": "메뉴의 답을 저장했습니다",
+    "description": "Toast after saving only the drop-down choice and its answer."
   },
   "cs_generate_failed": {
     "message": "비밀번호를 생성하지 못했습니다: $1",

@@ -6,7 +6,7 @@
 // 4. 點帳號或密碼欄時跳出帳號清單讓使用者選（可以用鍵盤操作）
 // 5. 設新密碼的表單裡提供「產生強密碼」
 // 6. 讓使用者選一顆按鈕，之後開到那一頁就自動點（自動點選）
-// 所有畫面都畫在 shadow DOM 裡，網頁本身的 CSS 和 JS 碰不到（見 ui.js）。找欄位在 fields.js，自動點選找按鈕在 click-target.js，分辨按的是不是登入在 login-press.js，記住使用者打的帳密在 typed-login.js，看網站對新密碼的限制在 password-limits.js，分辨註冊頁和登入頁在 signup-form.js。
+// 所有畫面都畫在 shadow DOM 裡，網頁本身的 CSS 和 JS 碰不到（見 ui.js）。找欄位在 fields.js，自動點選找按鈕在 click-target.js，分辨按的是不是登入在 login-press.js，記住使用者打的帳密在 typed-login.js，看網站對新密碼的限制在 password-limits.js，分辨註冊頁和登入頁在 signup-form.js，選了下拉選單才出現的欄位在 extra-field.js。
 (() => {
   const PK = (globalThis.PK ??= {});
   // 同一個環境載入第二次時不要重複掛事件
@@ -20,7 +20,8 @@
   const { AUTO_SUBMIT_WORDS, pressKind, submitCounts } = PK.loginPress;
   const { forget: forgetPressed, forgetField, remember, valuesFor } = PK.typedLogin;
   const { fieldLimits, limitsFor, shorter } = PK.passwordLimits;
-  const { marksNew, setsNewPassword, submitKind } = PK.signupForm;
+  const { loginButton, marksNew, setsNewPassword, submitKind } = PK.signupForm;
+  const { extraFilled, fillExtra, forgetExtra, isFillingExtra, readExtra, undoExtra } = PK.extraField;
 
   const HOST = location.hostname.toLowerCase();
   const ORIGIN = location.origin;
@@ -46,6 +47,8 @@
 
       bannerSaveTitle: t('cs_banner_save_title'),
       bannerUpdateTitle: t('cs_banner_update_title'),
+      bannerSaveExtraTitle: t('cs_banner_save_extra_title'),
+      bannerExtraTitle: t('cs_banner_extra_title'),
       bannerUsername: t('cs_banner_username'),
       bannerPassword: t('cs_banner_password'),
       bannerShow: t('cs_banner_show'),
@@ -59,6 +62,7 @@
       saveFailed: t('cs_save_failed', '$1'),
       passwordUpdated: t('cs_password_updated'),
       passwordSaved: t('cs_password_saved'),
+      extraSaved: t('cs_extra_saved'),
 
       generateFailed: t('cs_generate_failed', '$1'),
       generateNoField: t('cs_generate_no_field'),
@@ -225,6 +229,11 @@
       fillField(group.pass, entry.password);
       did = true;
     }
+    if (group.pass && group.pass.value === entry.password) {
+      const before = lockCount;
+      if (entry.extra) fillExtra(group.container, entry.extra, { force, allowed: () => before === lockCount }).catch((err) => console.warn(TAG, err));
+      else undoExtra(group.container);
+    }
     if (did && entry.id) send({ type: 'entries.touch', id: entry.id });
     return did;
   }
@@ -285,10 +294,11 @@
   }
 
   // 畫面上方正中間的細長橫條。帳號、密碼欄位收在「修改內容」裡，大部分人直接按「儲存」。
-  function showSaveBanner({ pending, mode, existingId, existingUsername }) {
+  function showSaveBanner({ pending, mode, existingId, existingUsername, withExtra, onlyExtra }) {
     const root = ui();
     closeBanner();
-    const title = mode === 'update' ? TEXT.bannerUpdateTitle : TEXT.bannerSaveTitle;
+    const saveTitle = withExtra ? TEXT.bannerSaveExtraTitle : TEXT.bannerSaveTitle;
+    const title = onlyExtra ? TEXT.bannerExtraTitle : mode === 'update' ? TEXT.bannerUpdateTitle : saveTitle;
     // 改密碼表單沒有帳號欄時，pending.username 是空的，就顯示背景程式對到的那個帳號
     const shownUser = pending.username || existingUsername || '';
     const whoText = shownUser ? pending.host + ' · ' + shownUser : pending.host;
@@ -414,7 +424,8 @@
       await send({ type: 'pending.clear' });
       cache = null;
       closeBanner();
-      toast(res.data.action === 'updated' ? TEXT.passwordUpdated : TEXT.passwordSaved);
+      const updated = onlyExtra ? TEXT.extraSaved : TEXT.passwordUpdated;
+      toast(res.data.action === 'updated' ? updated : TEXT.passwordSaved);
     });
 
     root.appendChild(box);
@@ -438,7 +449,7 @@
     const failed = (g) => g.kind === 'login' && !isCodeStep(g, p.form) && (samePage || (loaded && formKey(g) === p.form && seenByUser(g.pass)));
     if (detectGroups().some(failed)) return;
     // 重畫的話「儲存」要重新等一下才按得下去，在「修改內容」改到一半的也會不見
-    const asking = JSON.stringify([res.data.mode, p.host, p.origin, p.username, p.password]);
+    const asking = JSON.stringify([res.data.mode, p.host, p.origin, p.username, p.password, res.data.withExtra]);
     if (bannerFor === asking) return;
     showSaveBanner(res.data);
     bannerFor = asking;
@@ -822,6 +833,7 @@
       signup,
       form: password ? formKey(g) : null,
       afterLogin: !g.user && afterLogin.has(g.pass),
+      extra: password && !signup ? readExtra(g.container) : null,
     }).then((res) => {
       if (!res.ok) {
         console.warn(TAG, res.error);
@@ -1133,6 +1145,8 @@
       if (autoSubmit && IS_TOP && !autoSubmitted && groups.length === 1 && !hasEmptyCode(g) && submitKind(g) !== 'signup') {
         autoSubmitted = true;
         setTimeout(async () => {
+          // 選單和答案沒填好就按，只會多錯一次
+          if (!(await extraFilled(g.container))) return;
           // 頁面重新載入後 autoSubmitted 會歸零，密碼錯被退回來又會再按一次，所以要問背景程式
           if (await claimClick('autoSubmit:' + HOST + ':' + g.kind)) submitGroup(g);
         }, 400);
@@ -1140,22 +1154,24 @@
     }
   }
 
-  // 幫使用者按登入：先找表單的送出按鈕，沒有就找文字像「登入」的按鈕，再沒有就直接送出表單
+  // 幫使用者按登入：先從表單的送出按鈕挑，沒有就從文字像「登入」的按鈕挑，一顆送出按鈕都沒有才直接送出表單
   function submitGroup(g) {
     rememberPressed();
     const buttons = Array.from(
       g.container.querySelectorAll('button, input[type=submit], input[type=button], input[type=image], [role=button]')
     ).filter(isUsable);
-    let btn = buttons.find(
+    const submits = buttons.filter(
       (b) => b.matches('button[type=submit], input[type=submit], input[type=image]') || (b.tagName === 'BUTTON' && !b.getAttribute('type'))
     );
-    if (!btn) {
-      btn = buttons.find((b) => AUTO_SUBMIT_WORDS.test((b.value || '') + ' ' + (b.textContent || '') + ' ' + (b.getAttribute('aria-label') || '')));
-    }
+    const btn =
+      loginButton(submits) ||
+      loginButton(buttons.filter((b) => AUTO_SUBMIT_WORDS.test((b.value || '') + ' ' + (b.textContent || '') + ' ' + (b.getAttribute('aria-label') || ''))));
     if (btn) {
       btn.click();
       return true;
     }
+    // 送出按鈕只有註冊、忘記密碼這些，直接送出表單等於按了它們，留給使用者自己按
+    if (submits.length) return false;
     const form = (g.pass || g.user) && (g.pass || g.user).form;
     if (form) {
       if (typeof form.requestSubmit === 'function') form.requestSubmit();
@@ -1307,7 +1323,7 @@
       }
       if (!clickSettled(item, now)) return;
       if (item.group) {
-        if (!groupStillFilled(item.group)) return;
+        if (!groupStillFilled(item.group) || isFillingExtra(item.group.container)) return;
         if (hasEmptyField(item.group)) {
           toast(TEXT.clickEmptyField);
           giveUpClick(item);
@@ -1588,6 +1604,7 @@
     closeBanner();
     forgetPressed();
     forgetSent();
+    forgetExtra();
     clearFilledPasswords();
     // 背景程式的記憶體可能還留著解密過的資料，閒置夠久瀏覽器才會把背景程式關掉，不能一直叫醒
     stopKeepAwake();
