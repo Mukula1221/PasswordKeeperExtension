@@ -86,7 +86,7 @@ test/                測試頁、單元測試和 e2e 測試
 | `test/` | 開發時用的測試頁，正式版不會帶。 |
 | `test/e2e/` | 把擴充功能裝進真的瀏覽器跑完整流程的測試。 |
 | `test/unit/` | 不開瀏覽器的單元測試，把背景程式載進 Node 測訊息規則、檔案怎麼組織和計算用的函式。 |
-| `.github/workflows/` | GitHub Actions：推上去或開 PR 時檢查和打包、推 `v` 開頭的標籤時先檢查、再跑整套 Edge 的 e2e，都過了才建立 Release。也可以手動跑 e2e（Edge、Chrome、Firefox 三種都跑）。 |
+| `.github/workflows/` | GitHub Actions：推上去或開 PR 時檢查和打包、推 `v` 開頭的標籤時先檢查、再跑整套 Edge 的 e2e，都過了才建立 Release。也可以手動跑 e2e（Edge、Chrome、Firefox 三種都跑）。每個月檢查一次常見密碼清單的來源，有更新就開 issue。 |
 
 `src/` 裡的頁面用相對路徑載入別的檔案，例如 `../shared/ui.css`、`../../icons/icon32.png`。背景程式的 `importScripts` 也是從 `background.js` 所在的資料夾算。只有 `chrome.runtime.getURL` 要寫從最外層算的完整路徑，例如 `src/options/options.html`。
 
@@ -311,7 +311,7 @@ node test/e2e/run.js
 
 ## 更新常見密碼清單
 
-健檢用的常見密碼清單在 `src/options/common-passwords.js`，來源是四份公開的清單。
+健檢用的常見密碼清單在 `src/options/common-passwords.js`，來源是四份公開的清單。GitHub Actions 每個月 1 日跟來源比對，有差別就開一個標題是「常見密碼清單的來源有更新」的 issue，不會自己改程式。
 
 1. 重新下載並改寫清單。只會印筆數，不會印出密碼：
 
@@ -323,6 +323,8 @@ node test/e2e/run.js
 3. 執行單元測試，過了再開 PR。
 
 - 改了 `src/options/weak-passwords.js` 的規則也要重跑一次，清單只放規則抓不到的密碼。
+- 公開的專案 60 天沒有動靜，[GitHub 會停掉排程](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)，要到 Actions 頁面的「常見密碼清單」重新啟用。
+- 來源的網址失效時，這個 workflow 會失敗，GitHub 會寄信通知。
 
 ## 檢查新版
 
