@@ -106,7 +106,7 @@
     "message": "最近產生的"
   },
   "pop_gen_history_tip": {
-    "message": "網頁上的「產生強密碼」，和這裡按「複製」「填入頁面」的密碼會留在這裡，最多 20 組。\n網站沒存成功時，可以從這裡拿回來。\n不會放進備份檔。",
+    "message": "網頁上的「產生強密碼」，和這裡按「複製」「填入頁面」的密碼會留在這裡，最多 20 組。\n網站沒存成功時，可以從這裡拿回來。",
     "description": "Help text of a '?'. Each line is shown on its own line."
   },
   "pop_gen_history_clear": {
@@ -1150,10 +1150,10 @@
     "description": "'3. Save to' must match opt_ab_step_folder."
   },
   "opt_ab_help": {
-    "message": "定時存一份加密備份，沒改過密碼就不存"
+    "message": "定時存一份加密備份，沒有變動就不存"
   },
   "opt_ab_help_tip": {
-    "message": "每天或每週在指定時間存一份，沒改過密碼就不存。\n錯過時間會在下次開瀏覽器時補做。"
+    "message": "每天或每週在指定時間存一份，密碼和設定都沒改過就不存。\n錯過時間會在下次開瀏覽器時補做。"
   },
   "opt_ab_step_password": {
     "message": "備份密碼"
@@ -1256,7 +1256,7 @@
     "description": "Result of the last auto backup check. See opt_ab_last_check_result."
   },
   "opt_ab_result_unchanged": {
-    "message": "密碼沒改過，沒有存檔",
+    "message": "沒有變動，沒有存檔",
     "description": "See opt_ab_last_check_result."
   },
   "opt_ab_result_empty": {
@@ -1410,6 +1410,10 @@
     "message": "，自動點選新增 $1 條",
     "description": "Optional part of opt_import_result."
   },
+  "opt_import_settings": {
+    "message": "，設定也一起還原",
+    "description": "Optional part of opt_import_result. Shown when a full backup is imported."
+  },
   "opt_import_result": {
     "message": "$1：新增 $2、更新 $3、略過 $4",
     "description": "$1 = what was imported (opt_import_what_*), $2-$4 = counts, $5 = opt_import_reasons or empty, $6 = opt_import_rules or empty."
@@ -1417,6 +1421,10 @@
   "opt_import_result_end": {
     "message": "。",
     "description": "Ends the import result sentence, after the optional skip reasons and auto-click rule count."
+  },
+  "opt_import_clip_off": {
+    "message": "「$1」要到「設定」分頁重新選一次。",
+    "description": "Added after opt_import_result when clipboard permission is missing. $1 is opt_clip_label."
   },
   "opt_import_no_data": {
     "message": "這個檔案裡沒有資料"

@@ -7,7 +7,7 @@
   const PK = (globalThis.PK ??= {});
   if (PK.theme) return;
 
-  // 要跟 messages.js 的 theme.set 收的值一樣（再加上 system）
+  // 要跟 background/display.js 的 THEMES 一樣
   const THEMES = ['white', 'dark', 'teal', 'midnight', 'rose', 'amber', 'violet', 'wisteria'];
 
   const darkQuery = () => (typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : null);

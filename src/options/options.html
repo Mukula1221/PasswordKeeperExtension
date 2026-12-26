@@ -709,7 +709,7 @@
           </details>
 
           <details class="card section" open>
-            <summary><span class="sec-title" data-i18n="opt_block_auto_backup">自動備份</span><span class="sec-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-18 0a9 9 0 1 1 18 0zM12 7v5l3 2"/></svg></span><span class="sec-sub" data-i18n="opt_ab_help">定時存一份加密備份，沒改過密碼就不存</span><span class="sec-action"><input type="checkbox" id="abEnabled" class="switch" role="switch" aria-label="啟用自動備份" data-i18n-aria-label="opt_ab_enable"></span></summary>
+            <summary><span class="sec-title" data-i18n="opt_block_auto_backup">自動備份</span><span class="sec-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-18 0a9 9 0 1 1 18 0zM12 7v5l3 2"/></svg></span><span class="sec-sub" data-i18n="opt_ab_help">定時存一份加密備份，沒有變動就不存</span><span class="sec-action"><input type="checkbox" id="abEnabled" class="switch" role="switch" aria-label="啟用自動備份" data-i18n-aria-label="opt_ab_enable"></span></summary>
             <div class="form">
               <div class="form-row">
                 <div class="form-label"><span data-i18n="opt_ab_step_password">備份密碼</span><span class="tip" data-i18n-tip="opt_ab_password_tip" data-tip="自動備份都用這組密碼加密。
@@ -721,7 +721,7 @@
                 </div>
               </div>
               <div class="form-row">
-                <div class="form-label"><span data-i18n="opt_ab_step_when">多久一次</span><span class="tip" data-i18n-tip="opt_ab_help_tip" data-tip="每天或每週在指定時間存一份，沒改過密碼就不存。
+                <div class="form-label"><span data-i18n="opt_ab_step_when">多久一次</span><span class="tip" data-i18n-tip="opt_ab_help_tip" data-tip="每天或每週在指定時間存一份，密碼和設定都沒改過就不存。
 錯過時間會在下次開瀏覽器時補做。">?</span></div>
                 <div class="form-field">
                   <select id="abEvery"><option value="day" data-i18n="opt_ab_every_day">每天</option><option value="week" data-i18n="opt_ab_every_week">每週</option></select>

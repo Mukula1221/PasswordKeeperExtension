@@ -106,7 +106,7 @@
     "message": "ที่สร้างล่าสุด"
   },
   "pop_gen_history_tip": {
-    "message": "รหัสผ่านจาก \"สร้างรหัสผ่านที่รัดกุม\" บนหน้าเว็บ และที่คัดลอกหรือกรอกในหน้าเว็บจากที่นี่ จะเก็บไว้ที่นี่ สูงสุด 20 รายการ\nถ้าเว็บไซต์ไม่ได้บันทึกรหัสผ่านใหม่ไว้ นำกลับมาจากที่นี่ได้\nไม่รวมอยู่ในไฟล์สำรอง",
+    "message": "รหัสผ่านจาก \"สร้างรหัสผ่านที่รัดกุม\" บนหน้าเว็บ และที่คัดลอกหรือกรอกในหน้าเว็บจากที่นี่ จะเก็บไว้ที่นี่ สูงสุด 20 รายการ\nถ้าเว็บไซต์ไม่ได้บันทึกรหัสผ่านใหม่ไว้ นำกลับมาจากที่นี่ได้",
     "description": "Help text of a '?'. Each line is shown on its own line."
   },
   "pop_gen_history_clear": {
@@ -1153,7 +1153,7 @@
     "message": "บันทึกข้อมูลสำรองแบบเข้ารหัสตามกำหนดเวลา ถ้าไม่มีอะไรเปลี่ยนจะไม่บันทึก"
   },
   "opt_ab_help_tip": {
-    "message": "บันทึกสำเนาทุกวันหรือทุกสัปดาห์ตามเวลาที่ตั้งไว้ แต่จะบันทึกเฉพาะเมื่อรหัสผ่านมีการเปลี่ยนแปลง\nถ้าพลาดเวลา จะสำรองข้อมูลเมื่อเปิดเบราว์เซอร์ครั้งถัดไป"
+    "message": "บันทึกสำเนาทุกวันหรือทุกสัปดาห์ตามเวลาที่ตั้งไว้ แต่จะบันทึกเฉพาะเมื่อรหัสผ่านหรือการตั้งค่ามีการเปลี่ยนแปลง\nถ้าพลาดเวลา จะสำรองข้อมูลเมื่อเปิดเบราว์เซอร์ครั้งถัดไป"
   },
   "opt_ab_step_password": {
     "message": "รหัสผ่านไฟล์สำรอง"
@@ -1256,7 +1256,7 @@
     "description": "Result of the last auto backup check. See opt_ab_last_check_result."
   },
   "opt_ab_result_unchanged": {
-    "message": "รหัสผ่านไม่มีการเปลี่ยนแปลง จึงไม่ได้บันทึก",
+    "message": "ไม่มีการเปลี่ยนแปลง จึงไม่ได้บันทึก",
     "description": "See opt_ab_last_check_result."
   },
   "opt_ab_result_empty": {
@@ -1410,6 +1410,10 @@
     "message": " และเพิ่มกฎคลิกอัตโนมัติ $1 กฎ",
     "description": "Optional part of opt_import_result."
   },
+  "opt_import_settings": {
+    "message": " และกู้คืนการตั้งค่าแล้ว",
+    "description": "Optional part of opt_import_result. Shown when a full backup is imported."
+  },
   "opt_import_result": {
     "message": "$1: เพิ่ม $2 อัปเดต $3 ข้าม $4",
     "description": "$1 = what was imported (opt_import_what_*), $2-$4 = counts, $5 = opt_import_reasons or empty, $6 = opt_import_rules or empty."
@@ -1417,6 +1421,10 @@
   "opt_import_result_end": {
     "message": "​",
     "description": "Ends the import result sentence, after the optional skip reasons and auto-click rule count."
+  },
+  "opt_import_clip_off": {
+    "message": " เลือก \"$1\" อีกครั้งในแท็บ \"การตั้งค่า\"",
+    "description": "Added after opt_import_result when clipboard permission is missing. $1 is opt_clip_label."
   },
   "opt_import_no_data": {
     "message": "ไฟล์นี้ไม่มีข้อมูล"

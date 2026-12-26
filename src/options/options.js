@@ -2,7 +2,7 @@
 // 管理頁：列出所有密碼，可以搜尋、新增、修改、刪除、匯入匯出 CSV、改設定。
 (() => {
   const PK = (globalThis.PK ??= {});
-  const { formatLang, pickLocale, rememberLocale, t, tn } = PK.i18n;
+  const { chosenLocale, formatLang, pickLocale, rememberLocale, t, tn } = PK.i18n;
   const pkWebAuthn = PK.webauthnClient;
   const { tipIcon } = PK.tip;
   const CHANGELOG = PK.changelog;
@@ -1961,8 +1961,27 @@
     if (s.invalid) why.push(t('opt_import_why_invalid', s.invalid));
     const reasons = why.length ? t('opt_import_reasons', why.join(t('opt_list_sep'))) : '';
     const rules = s.clickRules ? tn('opt_import_rules', s.clickRules) : '';
+    const restored = s.settings ? t('opt_import_settings') : '';
+    const clip = s.clipboardOff ? t('opt_import_clip_off', t('opt_clip_label')) : '';
     // 原因和自動點選接在「略過 N」後面。不能在翻譯裡寫成連著的 $4$5$6：Chrome 會把 $4$ 當成具名替換值，整個擴充功能載入失敗
-    $('backupResult').textContent = t('opt_import_result', what, s.added, s.updated, s.skipped) + reasons + rules + t('opt_import_result_end');
+    $('backupResult').textContent = t('opt_import_result', what, s.added, s.updated, s.skipped) + reasons + rules + restored + t('opt_import_result_end') + clip;
+  }
+
+  const LAST_IMPORT = 'pk.lastImport';
+
+  // 設定和語言都換過了，整頁重新整理才會全部照新的畫。結果先記著，重新整理後才顯示
+  async function reloadAfterImport(stats, fileName) {
+    sessionStorage.setItem(LAST_IMPORT, JSON.stringify({ stats, fileName }));
+    rememberLocale(await chosenLocale());
+    location.reload();
+  }
+
+  function showLastImport() {
+    const saved = sessionStorage.getItem(LAST_IMPORT);
+    if (!saved) return;
+    sessionStorage.removeItem(LAST_IMPORT);
+    const { stats, fileName } = JSON.parse(saved);
+    showImportResult(stats, t('opt_import_what_backup', fileName));
   }
 
   $('import').addEventListener('click', () => $('file').click());
@@ -2180,6 +2199,10 @@
     const res = await send({ type: 'backup.import', password, content });
     if (!res.ok) {
       toast(t('opt_import_failed', res.error));
+      return;
+    }
+    if (res.data.settings) {
+      await reloadAfterImport(res.data, file.name);
       return;
     }
     showImportResult(res.data, t('opt_import_what_backup', file.name));
@@ -3256,6 +3279,7 @@
   renderThemePicker();
 
   load();
+  showLastImport();
 
   // e2e 會叫這幾個
   PK.options = {

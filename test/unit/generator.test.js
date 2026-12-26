@@ -90,16 +90,19 @@ test('產生紀錄：小視窗改選項重產不記，按了複製才記；同�
   assert.equal(list.length, 0);
 });
 
-test('產生紀錄：不會放進加密備份檔', async () => {
+test('產生紀錄：完整備份會帶，挑幾筆給同事的不帶', async () => {
   const bg = loadBackground();
   await bg.settle();
   await ok(bg, { type: 'entries.save', entry: { url: 'https://a.example.com', username: 'u', password: 'saved-pass' } }, OPTIONS);
   await ok(bg, { type: 'generated.note', password: 'generated-only-pass' }, POPUP);
-  const { content } = await ok(bg, { type: 'backup.export', password: 'backup-pass-123' }, OPTIONS);
-  bg.run('(globalThis.__file = ' + content + ')');
-  const text = await bg.run("decryptBackup('backup-pass-123', globalThis.__file)");
-  assert.ok(text.includes('saved-pass'), '帳號要在備份裡');
-  assert.ok(!text.includes('generated-only-pass'), '產生紀錄不能在備份裡');
+  const [entry] = await ok(bg, { type: 'entries.all' }, OPTIONS);
+  for (const [ids, included] of [[undefined, true], [[entry.id], false]]) {
+    const { content } = await ok(bg, { type: 'backup.export', password: 'backup-pass-123', ids }, OPTIONS);
+    bg.run('(globalThis.__file = ' + content + ')');
+    const text = await bg.run("decryptBackup('backup-pass-123', globalThis.__file)");
+    assert.ok(text.includes('saved-pass'), '帳號要在備份裡');
+    assert.equal(text.includes('generated-only-pass'), included, ids ? '挑幾筆的' : '完整備份');
+  }
 });
 
 test('外洩檢查：只送雜湊值前 5 碼，在這裡比對，補位的假資料不算', async () => {

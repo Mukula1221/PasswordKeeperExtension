@@ -85,67 +85,123 @@
       .slice(0, PK.vault.HISTORY_MAX);
   }
 
-  // 匯入 CSV 或備份檔：同網站同帳號且密碼相同的略過，密碼不同的更新，其他新增。
-  // 檔案裡的密碼如果是這邊已經換掉的舊密碼，或檔案記的改密碼時間比這邊早，也略過：
-  // 和瀏覽器來回搬的時候，瀏覽器那份常常是舊的，不能把這邊的新密碼蓋回去。
-  // skipped 是全部略過的筆數，same / older / invalid 是細分：密碼一樣、檔案的比較舊、不是網站或沒有密碼。
-  function importEntries(rows) {
-    return PK.vault.modifyEntries((entries) => {
-      const s = { added: 0, updated: 0, skipped: 0, same: 0, older: 0, invalid: 0 };
-      const skip = (why) => {
-        s[why]++;
-        s.skipped++;
-      };
-      for (const row of rows || []) {
-        let data;
-        try {
-          data = normalizeInput(row);
-        } catch {
-          skip('invalid');
-          continue;
-        }
-        if (!data.password) {
-          skip('invalid');
-          continue;
-        }
-        const existing = entries.find((e) => e.host === data.host && e.username === data.username);
-        if (existing) {
-          if (existing.password === data.password) {
-            skip('same');
-            continue;
-          }
-          const replaced = (existing.history || []).some((h) => h.password === data.password);
-          const olderTime = row.passwordChangedAt && row.passwordChangedAt < (existing.passwordChangedAt || 0);
-          if (replaced || olderTime) {
-            skip('older');
-            continue;
-          }
-          const now = Date.now();
-          const { password, ...rest } = data;
-          // 瀏覽器匯出的檔案常常沒有備註，空的備註不要把這邊寫的清掉
-          if (!rest.note) delete rest.note;
-          Object.assign(existing, rest, { updatedAt: now });
-          PK.vault.applyPassword(existing, password, now);
-          s.updated++;
-        } else {
-          const now = Date.now();
-          // 備份檔裡有原本的時間和舊密碼就沿用，CSV 沒有就用現在
-          const createdAt = timeFrom(row.createdAt, now, now);
-          entries.push(
-            PK.vault.newEntry(data, now, {
-              history: historyFrom(row.history, now),
-              createdAt,
-              updatedAt: timeFrom(row.updatedAt, now, now),
-              lastUsedAt: timeFrom(row.lastUsedAt, 0, now),
-              passwordChangedAt: timeFrom(row.passwordChangedAt, createdAt, now),
-            })
-          );
-          s.added++;
-        }
-      }
-      return s;
+  // 備份檔裡有原本的時間和舊密碼就沿用，CSV 沒有就用現在
+  function entryFrom(data, row, now) {
+    const createdAt = timeFrom(row.createdAt, now, now);
+    return PK.vault.newEntry(data, now, {
+      history: historyFrom(row.history, now),
+      createdAt,
+      updatedAt: timeFrom(row.updatedAt, now, now),
+      lastUsedAt: timeFrom(row.lastUsedAt, 0, now),
+      passwordChangedAt: timeFrom(row.passwordChangedAt, createdAt, now),
     });
   }
 
-  PK.entries = { findExisting, importEntries, normalizeInput, rankEntries, upsert };
+  // 兩邊都有的帳號，為什麼不用檔案裡的密碼：密碼一樣，或檔案的比較舊。要用就回傳空字串。
+  // 檔案裡的密碼如果是這邊已經換掉的舊密碼，或檔案記的改密碼時間比這邊早，都算比較舊：
+  // 和瀏覽器來回搬的時候，瀏覽器那份常常是舊的，不能把這邊的新密碼蓋回去。
+  function whyKeep(existing, data, row) {
+    if (existing.password === data.password) return 'same';
+    const replaced = (existing.history || []).some((h) => h.password === data.password);
+    const olderTime = row.passwordChangedAt && row.passwordChangedAt < (existing.passwordChangedAt || 0);
+    return replaced || olderTime ? 'older' : '';
+  }
+
+  // 從完整備份還原時，兩邊都有的帳號：備註和網址用比較晚改的那邊，舊密碼兩邊合起來。回傳有沒有改到。
+  function mergeExisting(existing, data, row, takePassword) {
+    const now = Date.now();
+    const look = () => JSON.stringify([existing.password, existing.note || '', existing.origin, existing.history || []]);
+    const before = look();
+    if (timeFrom(row.updatedAt, 0, now) > (existing.updatedAt || 0)) {
+      existing.origin = data.origin;
+      // 備註沒有舊版可以救，檔案裡是空的就留著這邊寫的
+      if (data.note) existing.note = data.note;
+    }
+    if (takePassword) PK.vault.applyPassword(existing, data.password, timeFrom(row.passwordChangedAt, now, now));
+    const seen = new Set([existing.password]);
+    existing.history = [...(existing.history || []), ...historyFrom(row.history, now)]
+      .sort((a, b) => b.changedAt - a.changedAt)
+      .filter((h) => !seen.has(h.password) && seen.add(h.password))
+      .slice(0, PK.vault.HISTORY_MAX);
+    existing.lastUsedAt = Math.max(existing.lastUsedAt || 0, timeFrom(row.lastUsedAt, 0, now));
+    if (look() === before) return false;
+    // 用現在的時間，自動備份才看得出有變
+    existing.updatedAt = now;
+    return true;
+  }
+
+  // 匯入 CSV 或備份檔：同網站同帳號且密碼相同的略過，密碼不同的更新，其他新增。
+  // skipped 是全部略過的筆數，same / older / invalid 是細分：密碼一樣、檔案的比較舊、不是網站或沒有密碼。
+  // restoring 是從完整備份還原，見 mergeExisting()。ids 會記下檔案裡的編號對到 entries 的哪一筆。
+  function mergeRows(entries, rows, { restoring = false, ids = new Map() } = {}) {
+    const s = { added: 0, updated: 0, skipped: 0, same: 0, older: 0, invalid: 0 };
+    const skip = (why) => {
+      s[why]++;
+      s.skipped++;
+    };
+    for (const row of rows || []) {
+      let data;
+      try {
+        data = normalizeInput(row);
+      } catch {
+        skip('invalid');
+        continue;
+      }
+      if (!data.password) {
+        skip('invalid');
+        continue;
+      }
+      const now = Date.now();
+      const existing = entries.find((e) => e.host === data.host && e.username === data.username);
+      if (!existing) {
+        const entry = entryFrom(data, row, now);
+        entries.push(entry);
+        ids.set(row.id, entry.id);
+        s.added++;
+        continue;
+      }
+      ids.set(row.id, existing.id);
+      const why = whyKeep(existing, data, row);
+      if (restoring) {
+        if (mergeExisting(existing, data, row, !why)) s.updated++;
+        else skip(why);
+        continue;
+      }
+      if (why) {
+        skip(why);
+        continue;
+      }
+      const { password, ...rest } = data;
+      // 瀏覽器匯出的檔案常常沒有備註，空的備註不要把這邊寫的清掉
+      if (!rest.note) delete rest.note;
+      Object.assign(existing, rest, { updatedAt: now });
+      PK.vault.applyPassword(existing, password, now);
+      s.updated++;
+    }
+    return s;
+  }
+
+  function importEntries(rows) {
+    return PK.vault.modifyEntries((entries) => mergeRows(entries, rows));
+  }
+
+  // 備份檔的回收桶合進這台的，新刪的在前面。同一個帳號、同一個時間刪的是同一筆，重複匯入不會變多
+  function mergeTrash(trash, rows) {
+    const now = Date.now();
+    for (const row of rows) {
+      let data;
+      try {
+        data = normalizeInput(row);
+      } catch {
+        continue;
+      }
+      if (!data.password || !(row.deletedAt > 0)) continue;
+      const deletedAt = Math.min(row.deletedAt, now);
+      if (trash.some((x) => x.host === data.host && x.username === data.username && x.deletedAt === deletedAt)) continue;
+      trash.push({ ...entryFrom(data, row, now), deletedAt });
+    }
+    trash.sort((a, b) => (b.deletedAt || 0) - (a.deletedAt || 0));
+  }
+
+  PK.entries = { findExisting, importEntries, mergeRows, mergeTrash, normalizeInput, rankEntries, upsert };
 })();

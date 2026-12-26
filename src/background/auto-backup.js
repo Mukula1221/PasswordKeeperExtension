@@ -46,10 +46,12 @@
 
   // 帳號清單的指紋：有哪幾筆、各自的修改時間。新增、修改、刪除、復原、匯入都會讓指紋變。
   // 只看修改時間的話，刪除和復原不會變，匯入的帳號又帶著檔案裡的舊時間，自動備份會以為沒改過。
-  // 自動點選的規則也算進去，備份檔才會帶到新規則。沒有規則時指紋跟以前一樣，升級後不會多存一份。
-  async function entriesSignature(entries, clickRules) {
+  // 自動點選的規則和其他設定也算進去，備份檔才會帶到新的。都沒設過時指紋跟以前一樣，升級後不會多存一份。
+  // changed 是 backup-extras.js 的 changedSettings()
+  async function entriesSignature(entries, clickRules, changed = '') {
     let text = entries.map((e) => e.id + ':' + (e.updatedAt || 0)).sort().join('|');
     if (clickRules.length) text += '|' + JSON.stringify(clickRules);
+    if (changed) text += '|' + changed;
     const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
     return bytesToB64(new Uint8Array(hash));
   }
@@ -96,6 +98,16 @@
     return autoBackupKey || null;
   }
 
+  // 用讀得到的 vault 準備一份備份：幾筆、有沒有變的指紋、要存的時候才加密的 build
+  async function backupFrom(backupKey, vault, settings) {
+    const extras = await PK.backupExtras.collectExtras(vault, settings);
+    return {
+      count: vault.entries.length,
+      signature: await entriesSignature(vault.entries, settings.clickRules, PK.backupExtras.changedSettings(extras)),
+      build: () => PK.backup.exportAutoBackup(backupKey, vault.entries, extras),
+    };
+  }
+
   // 加密的保護方式鎖住時讀不到 vault，自動備份改存這份事先加密好的內容 autoBackupReady：{ content, count, signature }。
   // vault 或備份會帶的設定改了就重算，改得到就代表那時候是解鎖狀態。沒加密的保護方式用不到，清掉。
   // 算失敗不能讓存密碼跟著失敗，所以這裡只印警告不往外丟；到時間拿不到這份內容，自動備份會記一筆失敗。
@@ -109,9 +121,8 @@
       }
       // 不能用 getAutoBackupKey：它會等升級轉換，升級轉換在寫入佇列裡又會等這裡，互相等就卡死了
       if (!autoBackupKey) return;
-      const v = vault || (await PK.vault.loadVault());
-      const { content, count } = await PK.backup.exportAutoBackup(autoBackupKey, v.entries, settings);
-      const signature = await entriesSignature(v.entries, settings.clickRules);
+      const { signature, build } = await backupFrom(autoBackupKey, vault || (await PK.vault.loadVault()), settings);
+      const { content, count } = await build();
       await chrome.storage.local.set({ autoBackupReady: { content, count, signature } });
     } catch (err) {
       if (!err.locked) console.warn('[密碼小管家] 準備自動備份的內容失敗', err); // i18n-ignore：給開發者看的
@@ -190,12 +201,7 @@
   // 備份內容從哪來：讀得到 vault 就當場加密；加密的保護方式鎖著時，用事先加密好的 autoBackupReady。兩種都沒有回傳 null。
   async function autoBackupSource(backupKey, settings) {
     try {
-      const vault = await PK.vault.loadVault();
-      return {
-        count: vault.entries.length,
-        signature: await entriesSignature(vault.entries, settings.clickRules),
-        build: () => PK.backup.exportAutoBackup(backupKey, vault.entries, settings),
-      };
+      return await backupFrom(backupKey, await PK.vault.loadVault(), settings);
     } catch (err) {
       if (!err.locked) throw err;
     }

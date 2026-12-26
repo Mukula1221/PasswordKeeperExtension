@@ -106,7 +106,7 @@
     "message": "Recently generated"
   },
   "pop_gen_history_tip": {
-    "message": "Passwords from \"Generate a strong password\" on web pages, and ones you copy or fill on the page from here, are kept here. Up to 20.\nIf a site didn't save your new password, you can get it back here.\nThey aren't included in backup files.",
+    "message": "Passwords from \"Generate a strong password\" on web pages, and ones you copy or fill on the page from here, are kept here. Up to 20.\nIf a site didn't save your new password, you can get it back here.",
     "description": "Help text of a '?'. Each line is shown on its own line."
   },
   "pop_gen_history_clear": {
@@ -1153,7 +1153,7 @@
     "message": "Saves an encrypted backup on a schedule, only if something changed"
   },
   "opt_ab_help_tip": {
-    "message": "Saves a copy every day or week at the set time, but only if passwords have changed.\nIf the time is missed, the backup runs the next time you open the browser."
+    "message": "Saves a copy every day or week at the set time, but only if passwords or settings have changed.\nIf the time is missed, the backup runs the next time you open the browser."
   },
   "opt_ab_step_password": {
     "message": "Backup password"
@@ -1256,7 +1256,7 @@
     "description": "Result of the last auto backup check. See opt_ab_last_check_result."
   },
   "opt_ab_result_unchanged": {
-    "message": "Passwords haven't changed, so nothing was saved",
+    "message": "Nothing has changed, so nothing was saved",
     "description": "See opt_ab_last_check_result."
   },
   "opt_ab_result_empty": {
@@ -1410,6 +1410,10 @@
     "message": ", $1 auto-click rules added",
     "description": "Optional part of opt_import_result."
   },
+  "opt_import_settings": {
+    "message": ", settings restored",
+    "description": "Optional part of opt_import_result. Shown when a full backup is imported."
+  },
   "opt_import_result": {
     "message": "$1: $2 added, $3 updated, $4 skipped",
     "description": "$1 = what was imported (opt_import_what_*), $2-$4 = counts, $5 = opt_import_reasons or empty, $6 = opt_import_rules or empty."
@@ -1417,6 +1421,10 @@
   "opt_import_result_end": {
     "message": ".",
     "description": "Ends the import result sentence, after the optional skip reasons and auto-click rule count."
+  },
+  "opt_import_clip_off": {
+    "message": " Choose \"$1\" again on the \"Settings\" tab.",
+    "description": "Added after opt_import_result when clipboard permission is missing. $1 is opt_clip_label."
   },
   "opt_import_no_data": {
     "message": "This file has no data"

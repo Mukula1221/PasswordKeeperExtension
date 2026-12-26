@@ -1138,7 +1138,7 @@ test('自動備份：1.14 以前存在 vault 裡的備份密碼，升級時換�
     await migrateAutoBackupPassword();
     const key = await getAutoBackupKey();
     const vault = await loadVault();
-    const { content } = await exportAutoBackup(key, vault.entries, await getSettings());
+    const { content } = await exportAutoBackup(key, vault.entries, await collectExtras(vault, await getSettings()));
     const body = JSON.parse(await decryptBackup(old, JSON.parse(content)));
 
     // 已經有新金鑰、vault 裡卻還留著舊密碼（上次轉到一半）：不能拿舊密碼蓋掉新金鑰
@@ -1158,6 +1158,85 @@ test('自動備份：1.14 以前存在 vault 裡的備份密碼，升級時換�
   check(r.hasPassword, '轉換後管理頁要顯示已設定');
   check(r.count === 1, '轉換後的備份檔要用原本的密碼打得開');
   check(r.kept, '已經有金鑰時不能被舊密碼蓋掉');
+});
+
+// 用背景程式做一個完整備份，存成檔案，再把這個瀏覽器清空，當成另一台
+async function backupFromAnotherBrowser(setUp) {
+  await seedEntry('right');
+  const content = await w.eval(`(async () => { ${setUp} return (await exportBackup('password-123', null)).content; })()`);
+  await reset();
+  const file = path.join(WORK, 'another-browser.pkbak');
+  fs.writeFileSync(file, content);
+  return file;
+}
+
+// 跟使用者一樣：按「匯入」選檔案、打備份密碼、按確定
+async function importOnPage(page, file) {
+  const { root } = await page.send('DOM.getDocument');
+  const { nodeId } = await page.send('DOM.querySelector', { nodeId: root.nodeId, selector: '#bakFile' });
+  await page.send('DOM.setFileInputFiles', { nodeId, files: [file] });
+  check(await until(() => page.eval(`document.getElementById('pwDialog').open`)), '選了檔案要問備份密碼');
+  await typeInto(page, '#pw1', 'password-123');
+  await page.click('#pwOk');
+}
+
+test('管理頁：匯入別台的完整備份，設定、語言、色系一起換，畫面重新整理後還看得到結果', async () => {
+  const file = await backupFromAnotherBrowser(`
+    await setSettings({ autoFill: false, backupReminderDays: 7, updateCheck: false });
+    await chrome.storage.local.set({ uiLanguage: 'en', uiTheme: 'midnight' });
+  `);
+  const page = await open('chrome-extension://' + extId + '/src/options/options.html#backup', 1200);
+  try {
+    check((await page.eval(`document.getElementById('reminderDays').value`)) === '30', '匯入前要是預設值');
+    await importOnPage(page, file);
+    const seen = () =>
+      page.eval(`({
+        lang: document.documentElement.lang,
+        theme: document.documentElement.dataset.theme,
+        tab: location.hash,
+        result: document.getElementById('backupResult').textContent,
+        days: document.getElementById('reminderDays').value,
+        autoFill: document.getElementById('autoFill').checked,
+        accounts: document.querySelectorAll('#rows .entry-row').length,
+        updateCheck: document.getElementById('updateAuto').checked,
+      })`);
+    const done = await until(async () => {
+      const s = await seen();
+      return s.lang === 'en' && s.result && s.accounts && s;
+    });
+    check(done, '要換成英文、顯示結果：' + JSON.stringify(await seen()));
+    check(done.result.includes('another-browser.pkbak: 1 added') && done.result.includes('settings restored'), '結果要寫新增幾筆、設定也還原了：' + done.result);
+    check(done.theme === 'midnight' && done.tab === '#backup' && done.days === '7' && !done.autoFill && !done.updateCheck, '色系、分頁、設定：' + JSON.stringify(done));
+    await page.eval('location.reload()');
+    await sleep(1200);
+    check((await seen()).result === '', '結果只顯示一次');
+  } finally {
+    await safeEval(page, `(localStorage.removeItem('pk.uiLanguage'), localStorage.removeItem('pk.uiTheme'), true)`);
+    await closePage(page);
+  }
+});
+
+test('管理頁：匯入時這台沒給過剪貼簿權限，要提醒重選', async () => {
+  const file = await backupFromAnotherBrowser(`await setSettings({ clipboardClearSeconds: 60 });`);
+  // 測試用的瀏覽器裝好擴充功能時就給了選用的權限，沒給過的情況要自己裝出來
+  await w.eval('(globalThis.__pkContains = chrome.permissions.contains, true)');
+  try {
+    for (const [allowed, seconds, end] of [[true, '60', '設定也一起還原。'], [false, '0', '設定也一起還原。「複製密碼後自動清除剪貼簿」要到「設定」分頁重新選一次。']]) {
+      await reset();
+      await w.eval(`(chrome.permissions.contains = async () => ${allowed}, true)`);
+      const page = await open('chrome-extension://' + extId + '/src/options/options.html#backup', 1200);
+      await importOnPage(page, file);
+      const result = await until(() => page.eval(`document.getElementById('backupResult').textContent`));
+      check(result && result.endsWith(end), allowed + ' 的結果：' + result);
+      const shown = await until(() => page.eval(`document.querySelectorAll('#rows .entry-row').length && document.getElementById('clipClear').value`));
+      check(shown === seconds, '設定分頁要顯示實際有沒有打開：' + JSON.stringify([allowed, shown]));
+      if (!allowed) await page.screenshot(path.join(SHOTS, 'import-result.png'));
+      await closePage(page);
+    }
+  } finally {
+    // 用指派換回原本的函式，delete 會讓 chrome.permissions.contains 不見
+    await w.eval('(chrome.permissions.contains = globalThis.__pkContains, true)');
+  }
 });
 
 test('備份：太新的備份檔說要更新，缺欄位的說不是備份檔', async () => {

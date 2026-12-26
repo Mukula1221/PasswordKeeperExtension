@@ -85,7 +85,7 @@
   }
 
   // ---- 產生紀錄：真的用到的密碼留一份，網站沒存成功時找得回來 ----
-  // 放在 vault 的 meta.generated，跟帳號一起加密。備份檔只帶帳號，不帶這份紀錄。
+  // 放在 vault 的 meta.generated，跟帳號一起加密，完整備份也會帶。
   // 只記「用到」的：網頁上的「產生強密碼」、小視窗按「複製」或「填入頁面」。小視窗每改一次選項就重產一次，那些不記。
 
   const GENERATED_MAX = 20;
@@ -106,6 +106,19 @@
     return Array.isArray(meta.generated) ? meta.generated : [];
   }
 
+  // 備份檔裡的紀錄合進這台的，新的在前面，一樣最多留 20 組。同一組重複匯入不會變多
+  function mergeGenerated(mine, rows) {
+    const now = Date.now();
+    const list = Array.isArray(mine) ? [...mine] : [];
+    for (const row of rows) {
+      if (!row || typeof row.password !== 'string' || !row.password || !(row.at > 0)) continue;
+      const at = Math.min(row.at, now);
+      if (list.some((g) => g.password === row.password && g.at === at)) continue;
+      list.push({ id: crypto.randomUUID(), password: row.password, host: typeof row.host === 'string' ? row.host : '', at });
+    }
+    return list.sort((a, b) => b.at - a.at).slice(0, GENERATED_MAX);
+  }
+
   // id 沒給就全部清掉
   async function deleteGenerated(id) {
     await PK.vault.modifyVault((vault) => {
@@ -115,5 +128,5 @@
     return listGenerated();
   }
 
-  PK.generator = { deleteGenerated, generatePassword, listGenerated, normalizeGeneratorOptions, noteGenerated };
+  PK.generator = { deleteGenerated, generatePassword, listGenerated, mergeGenerated, normalizeGeneratorOptions, noteGenerated };
 })();

@@ -91,8 +91,23 @@
     };
   }
 
-  // 自動備份會帶這幾項設定，改了要重算事先加密好的備份內容
-  const BACKUP_SETTING_KEYS = ['clickRules', 'neverSave', 'generator'];
+  // 跟著完整備份走的設定，改了要重算事先加密好的備份內容。
+  // 沒列的是 lock、autoBackup、backupLog、lastBackupAt，跟這台電腦綁在一起。新增設定時要決定帶不帶，test/unit 會檢查
+  const BACKUP_SETTING_KEYS = [
+    'autoFill',
+    'autoSubmitHosts',
+    'noAutoFillHosts',
+    'neverSave',
+    'clickRules',
+    'clickIntervalSec',
+    'logoutPauseSec',
+    'clipboardClearSeconds',
+    'generator',
+    'backupReminderDays',
+    'trashDays',
+    'healthIgnoreHttp',
+    'updateCheck',
+  ];
 
   // 設定的讀改寫全部排在這條佇列：兩個訊息同時進來時，後寫的不能拿舊設定蓋掉先寫的。
   let settingsQueue = Promise.resolve();
@@ -131,5 +146,20 @@
     return Number.isInteger(raw) && raw >= min && raw <= CLICK_SEC_MAX ? raw : null;
   }
 
-  PK.settings = { CLICK_SEC_MAX, DEFAULT_SETTINGS, clickSeconds, getSettings, setSettings, settingsIdle, updateSettings };
+  const isBoolean = (v) => typeof v === 'boolean';
+  const isDays = (min) => (v) => Number.isInteger(v) && v >= min && v <= 365;
+
+  // 這幾項設定收什麼值。管理頁改設定、從備份檔還原都照這裡檢查
+  const SETTING_CHECKS = {
+    autoFill: isBoolean,
+    updateCheck: isBoolean,
+    backupReminderDays: isDays(0),
+    trashDays: isDays(1),
+    clickIntervalSec: (v) => clickSeconds(v, 1) !== null,
+    logoutPauseSec: (v) => clickSeconds(v, 0) !== null,
+    clipboardClearSeconds: (v) => v === 0 || PK.clipboard.CLIPBOARD_CHOICES.includes(v),
+    healthIgnoreHttp: (v) => Array.isArray(v) && v.every((x) => typeof x === 'string'),
+  };
+
+  PK.settings = { BACKUP_SETTING_KEYS, CLICK_SEC_MAX, DEFAULT_SETTINGS, SETTING_CHECKS, clickSeconds, getSettings, setSettings, settingsIdle, updateSettings };
 })();
