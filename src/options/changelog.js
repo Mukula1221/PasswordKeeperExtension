@@ -9,6 +9,30 @@
   const PK = (globalThis.PK ??= {});
   PK.changelog = [
     {
+      version: '1.23.3',
+      date: '2026-12-26',
+      items: {
+        zh_TW: [
+          '登入後還要打一次性密碼的網站，例如公司的單一登入和 VPN，不會再把一次性密碼當成登入密碼：不會填進登入密碼，也不會問要不要更新成那串數字。',
+          '帳號、密碼和一次性密碼都在同一頁的網站，現在會自動填帳號和密碼。一次性密碼還沒打時，「自動填完按登入」不會自己按。',
+          '登入後要打信箱驗證碼的網站，存下來的帳號不會再變成驗證碼。',
+          '密碼打錯時，就算網站換到另一個網址顯示錯誤，也不會再問要不要儲存打錯的密碼。接著點「忘記密碼」離開也不會問。',
+        ],
+        en: [
+          'On sites that ask for a one-time password after you sign in, such as company single sign-on or a VPN, it\'s no longer treated as your sign-in password. Your sign-in password isn\'t filled in there, and you\'re no longer asked to replace it with the one-time password.',
+          'When the username, password, and one-time password are all on the same page, the username and password are now filled in automatically. "Sign in after autofill" doesn\'t sign in while the one-time password is still empty.',
+          'On sites that email you a code after you sign in, the code is no longer saved as your username.',
+          'If you mistype your password and the site shows the error at a different URL, you\'re no longer asked to save the wrong password. Leaving through "Forgot password" after that doesn\'t ask either.',
+        ],
+        ja: [
+          '会社のシングルサインオンや VPN など、ログインのあとにワンタイムパスワードを入力するサイトで、それをログイン用のパスワードとして扱わなくなりました。その欄にログイン用のパスワードを入力することも、保存済みのパスワードをワンタイムパスワードに更新するか確認することもありません。',
+          'ユーザー名、パスワード、ワンタイムパスワードが同じページにあるサイトで、ユーザー名とパスワードが自動入力されるようになりました。ワンタイムパスワードが空のあいだは、「自動入力後にログイン」はログインしません。',
+          'ログインのあとにメールで届いた認証コードを入力するサイトで、認証コードがユーザー名として保存されることがなくなりました。',
+          'パスワードを間違えたとき、サイトが別の URL でエラーを表示しても、間違えたパスワードを保存するか確認しなくなりました。そのあと「パスワードを忘れた場合」などのリンクで離れたときも確認しません。',
+        ],
+      },
+    },
+    {
       version: '1.23.2',
       date: '2026-12-26',
       items: {

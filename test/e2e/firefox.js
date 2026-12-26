@@ -375,7 +375,7 @@ test('版本分頁：寫明是暫時載入的 Firefox 版，有新版時下載 F
 // 照「版本」分頁寫的步驟：拿打包出來的 Firefox 版 zip 本身，再暫時載入一次。
 // 會重新啟動擴充功能，所以排在一般視窗的最後一個。
 test('載入新版：Firefox 版的 zip 再暫時載入一次，存的帳號和工具鎖定都還在', async () => {
-  const { file } = build('firefox');
+  const { file } = build('firefox', path.join(WORK, 'built'));
   await fx.bidi.send('webExtension.install', { extensionData: { type: 'archivePath', path: file } });
   await sleep(1500);
   options = await openTab(fx.bidi, EXT + 'src/options/options.html', 1500);

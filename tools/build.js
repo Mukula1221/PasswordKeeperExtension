@@ -69,7 +69,8 @@ function targetManifest(target, manifest = readManifest()) {
   return TARGETS[target].manifest(manifest);
 }
 
-function build(target = 'github') {
+// outDir 給測試用。測試打包的是還沒發布的程式，不能蓋掉 dist/ 裡要上傳商店的檔案
+function build(target = 'github', outDir = ROOT) {
   const manifest = readManifest();
   const entry = readChangelog().find((v) => v.version === manifest.version);
   if (!entry) throw new Error('changelog.js 沒有 ' + manifest.version + ' 這一版，先補版本說明再打包');
@@ -81,7 +82,7 @@ function build(target = 'github') {
   }));
   // 檔案時間用這一版的發布日，同一版每次打包出來都一樣
   const zip = createZip(entries, new Date(entry.date + 'T12:00:00'));
-  const dist = path.join(ROOT, t.dir);
+  const dist = path.join(outDir, t.dir);
   fs.mkdirSync(dist, { recursive: true });
   const name = t.zip(manifest.version);
   const file = path.join(dist, name);

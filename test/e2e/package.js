@@ -42,7 +42,7 @@ function check(cond, label) {
 }
 
 (async () => {
-  const { file } = build();
+  const { file } = build('github', path.join(WORK, 'built'));
   const first = path.join(WORK, 'pkg-first');
   const next = path.join(WORK, 'pkg-next');
   unzip(file, first);
