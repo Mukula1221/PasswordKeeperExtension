@@ -1227,6 +1227,8 @@ test('管理頁：列規則、改網址、改時機、關掉、刪除，別的�
     { host: 'nosaved.example.com', path: '/', selector: '#x', text: '', when: 'afterFill' },
   ]);
   const page = await open('chrome-extension://' + extId + '/src/options/options.html#settings', 1200);
+  // 規則要等背景程式回答才會畫，還沒畫就展開等於沒展開
+  check(await until(() => page.eval(`document.querySelectorAll('.rule-card').length > 0`)), '應該列出規則');
   await page.eval(`document.getElementById('ruleSites').scrollIntoView()`);
   await page.eval(`document.querySelectorAll('.rule-site').forEach((s) => { s.open = true; })`);
   await sleep(200);
@@ -3008,7 +3010,7 @@ test('工具鎖定：自訂密碼加密鎖上時，管理頁和小視窗重新�
 // 在網頁裡小管家的 content script 執行。網頁的執行程序被攻破時，攻擊者也能從這裡送訊息。
 async function evalInContentScript(page, expression) {
   const contexts = [];
-  b.cdp.on((m) => {
+  page.cdp.on((m) => {
     if (m.sessionId === page.sessionId && m.method === 'Runtime.executionContextCreated') contexts.push(m.params.context);
   });
   // 重新打開 Runtime，瀏覽器會把現有的執行環境再報一次
@@ -4813,10 +4815,13 @@ test('儲存橫條：在畫面上方，按「修改內容」可以改帳號再�
   const form = (await page.shadowNodes()).find((n) => classOf(n).includes('bar-form'));
   check(form && form.attrs.includes('hidden'), '帳號密碼欄位先收起來');
   await sleep(700);
+  // 先找好「儲存」在哪裡。展開之後才找，電腦忙的時候會超過半秒，就不算馬上按了
+  const save = await page.shadowCenterOf('儲存');
   await page.clickShadow('修改內容');
-  await sleep(100);
-  await page.clickShadow('儲存');
+  await page.clickAt(save.x, save.y);
   await sleep(400);
+  const after = await page.shadowCenterOf('儲存');
+  check(after.x === save.x && after.y === save.y, '展開後「儲存」要在原來的位置，剛才那一下才真的按到：' + JSON.stringify([save, after]));
   check((await w.eval(`loadEntries().then((e) => e.length)`)) === 0, '展開後馬上按儲存不算');
   // 橫條在 closed shadow DOM 裡，網頁的程式碰不到，用 CDP 直接改帳號欄位的值
   const userBox = (await page.shadowNodes()).find((n) => n.name === 'INPUT' && n.attrs[n.attrs.indexOf('type') + 1] === 'text');
@@ -5211,7 +5216,7 @@ test('儲存提示：背景程式還在存，登入後的網頁就來問，照�
 });
 
 test('儲存提示：背景程式睡著時登入，動一下滑鼠再按，照樣跳', async () => {
-  await withPlainBrowser(async ({ cdp, stopWorker }) => {
+  await withPlainBrowser(async ({ cdp, stopWorker, workerAlive }) => {
     for (const kind of JUMP_KINDS) {
       const page = await open(undefined, 0, cdp);
       await jumpLogin(page, kind);
@@ -5220,7 +5225,10 @@ test('儲存提示：背景程式睡著時登入，動一下滑鼠再按，照�
       await stopWorker();
       const c = await page.centerOf('#go');
       await page.moveTo(c.x, c.y);
-      await sleep(600);
+      // 只盯 5 秒。打過字之後每 20 秒也會自己叫醒一次，等太久就分不出是不是滑鼠叫醒的
+      check(await until(workerAlive, 5000 / WAIT_FACTOR), kind + '：動滑鼠應該叫醒背景程式');
+      // 剛醒來還要一點時間才收得到訊息，電腦忙的時候要半秒以上。等到有回應再按
+      await evalInContentScript(page, `new Promise((r) => chrome.runtime.sendMessage({ type: 'ping' }, r))`);
       await page.clickAt(c.x, c.y);
       check(await promptShown(page), kind + '：背景程式睡著時動滑鼠再按登入，應該跳儲存提示');
       await closePage(page, cdp);
