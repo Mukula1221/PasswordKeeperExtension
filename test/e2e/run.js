@@ -5776,6 +5776,15 @@ const aliceSaved = async () => {
   await noAutoFill();
 };
 
+// 密碼打錯，失敗頁換了一個網址，登入框還在
+async function failElsewhere(page) {
+  await typeLogin(page, 'Test-Only-wrong');
+  await page.click('#go');
+  check(await until(async () => new URL(await page.url()).pathname === '/press-fail'), '密碼錯應該到失敗頁');
+  await page.waitReady();
+  check(!(await anyPromptShown(page, 3000 / WAIT_FACTOR)), '登入失敗不能問要不要儲存');
+}
+
 // 一列一個案例，名稱是「儲存提示：」加 name。
 // kind 是 /press-login 的哪一種頁面，framed 的放在同網站的 iframe 裡。prepare 在開頁面之前做。
 // act 是打字和按的東西，沒寫就是小管家自己填、自己按。ends 是最後停在哪一頁，確定真的按到了。
@@ -6345,6 +6354,7 @@ const PRESS_CASES = [
     saved: ALICE,
   },
   { name: '下一頁是寄到信箱的驗證碼，記的帳號不能變成驗證碼', kind: 'mailCode', act: loginThenOtp('/press-code'), saved: ALICE },
+  { name: '註冊完到登入頁，欄位名稱都一樣，照樣問', kind: 'signupToLogin', act: async (page) => { await typeInto(page, '#u', ALICE.username); await typeNewPassword(page); }, ends: '/press-fail', saved: ALICE },
   // 固定的登入金鑰也叫 token（Kubernetes Dashboard、Vault），前面沒有登入過就是登入
   { name: '只有一個叫 token 的欄位的登入頁', kind: 'tokenOnly', act: typePasswordOnly, saved: { password: 'Test-Only-1' } },
   // 有些網站把密碼欄標成 one-time-code，只是不想讓瀏覽器自動填
@@ -6362,6 +6372,25 @@ const PRESS_CASES = [
       check(await until(async () => (await page.url()).includes('kind=stepTwo')), '應該到第二步');
       await page.waitReady();
       await typeInto(page, '#p', ALICE.password);
+      await page.click('#go');
+    },
+    saved: ALICE,
+  },
+  {
+    name: '密碼錯，失敗頁的網址不一樣（Keycloak），再點「忘記密碼」',
+    kind: 'failElsewhere',
+    act: async (page) => {
+      await failElsewhere(page);
+      await page.click('#forgot');
+    },
+    ends: '/press-forgot',
+  },
+  {
+    name: '密碼錯，失敗頁的網址不一樣（Keycloak），重打對了才問',
+    kind: 'failElsewhere',
+    act: async (page) => {
+      await failElsewhere(page);
+      await typeLogin(page);
       await page.click('#go');
     },
     saved: ALICE,
@@ -7492,11 +7521,13 @@ const ROUTES = {
         script:
           'f.onsubmit = (e) => { e.preventDefault(); setTimeout(() => { box.innerHTML = \'' + SPACER + '<form method="post" action="/press-home"><input id="code" name="token" type="password"><button id="go">登入</button></form>\'; }, 300); };',
       },
+      signupToLogin: { body: '<form method="post" action="/press-fail"><input id="u" name="username"><input id="p" name="password" type="password"><input id="p2" name="confirm" type="password"><button id="go">註冊</button></form>' },
       withOtp: { form: '<input id="otp" name="otp" type="password" autocomplete="off">' + go },
       tokenOnly: { body: '<form method="post" action="/press-home"><input id="p" name="token" type="password"><button id="go">登入</button></form>' },
       fakeOneTime: { body: form(go).replace('current-password', 'one-time-code') },
       stepOne: { body: '<form method="post" action="/press-login?kind=stepTwo"><input id="u" name="username" autocomplete="username"><button id="go">下一步</button></form>' },
       stepTwo: { body: '<form method="post" action="/press-home"><input id="p" name="secret" type="password"><button id="go">登入</button></form>' },
+      failElsewhere: { body: form(go, '/press-fail') },
       // 註冊成功後原地顯示訊息，註冊表單不見了，旁邊一直有一個登入框
       signupBeside: {
         body: loginBeside + signupForm() + '<p id="ok" hidden>註冊成功</p>' + menu,
@@ -7623,6 +7654,9 @@ const ROUTES = {
     }[url.searchParams.get('kind')];
     return '<!doctype html><meta charset="utf-8"><title>press code</title><link rel="icon" href="data:,">' + SPACER + '<form method="post" action="/press-home">' + fields + '<button id="go">驗證</button></form>';
   },
+  // 密碼錯的那一頁換了網址，登入框跟登入頁一樣（Keycloak、JSP 常這樣）
+  '/press-fail': () =>
+    '<!doctype html><meta charset="utf-8"><title>press fail</title><link rel="icon" href="data:,"><p>帳號或密碼錯誤</p><form method="post" action="/press-home"><input id="u" name="username" autocomplete="username"><input id="p" name="password" type="password" autocomplete="current-password"><button id="go">登入</button></form><p><a id="forgot" href="/press-forgot">忘記密碼？</a></p>',
   // 登入後的網頁，裡面也有一個密碼欄
   '/press-box': () =>
     '<!doctype html><meta charset="utf-8"><title>press box</title><link rel="icon" href="data:,"><form><input name="pin" type="password"><button>解鎖</button></form><a id="more" href="/press-help">使用說明</a>',

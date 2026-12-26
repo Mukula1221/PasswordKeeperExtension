@@ -530,6 +530,24 @@ test('換一個帳號登入，第一步只打了帳號：前一個帳號的密�
   }
 });
 
+test('登入失敗頁換了網址：看到同一個登入框才丟，登入框不一樣、別的網站、註冊的不丟', async () => {
+  const other = at('login.example.org', 'failed');
+  for (const [what, extra, forms, sender, gone] of [
+    ['同一個登入框', {}, [FORM], undefined, true],
+    ['旁邊還有別的登入框', {}, ['\npin', FORM], undefined, true],
+    ['登入框不一樣', {}, ['\npassword'], undefined, false],
+    ['沒給登入框', {}, undefined, undefined, false],
+    ['給的不是清單', {}, FORM, undefined, false],
+    ['別的網站', {}, [FORM], other, false],
+    ['註冊', { signup: true }, [FORM], undefined, false],
+    ['暫存沒記到登入框', { form: null }, [null, ''], undefined, false],
+  ]) {
+    const bg = await fresh();
+    await signIn(bg, extra);
+    assert.equal((await leave(bg, { forms }, sender)).data, gone, what);
+  }
+});
+
 test('來問要不要儲存的網頁，登入的拿得到是哪個登入框，註冊的拿不到', async () => {
   for (const [signup, want] of [[false, FORM], [true, undefined]]) {
     const bg = await fresh();

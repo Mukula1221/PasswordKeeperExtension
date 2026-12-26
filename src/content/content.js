@@ -415,17 +415,20 @@
     bannerTimer = setTimeout(closeBanner, 2 * 60 * 1000);
   }
 
-  async function askToSave() {
+  // loaded 是網頁剛載好時問的。同一頁裡換畫面時不傳，那時舊的登入框可能只是還沒收掉
+  async function askToSave(loaded = false) {
     const before = lockCount;
     const res = await send({ type: 'pending.get' });
     // 等回覆的中間鎖上了，回來的密碼不能顯示
     if (before !== lockCount) return;
     if (!res.ok || !res.data || !res.data.pending) return;
     const p = res.data.pending;
-    // 送出後又回到同一頁、登入表單還在，多半是密碼打錯被退回來，先不問。暫存的帳密留著，改對之後跳到別頁才問。
-    // 副作用：登入成功後仍停在同一頁、登入框也還留著的網站會變成不問，那種網站要用小視窗手動新增。
+    // 送出後又回到同一頁、登入表單還在，或到了別頁又看到同一個登入框，多半是密碼打錯被退回來，先不問。
+    // 暫存的帳密留著，改對之後跳到別頁才問。
+    // 副作用：登入成功後，同一個登入框還留在畫面上的網站會變成不問，那種網站要用小視窗手動新增。
     const samePage = p.submitUrl && p.submitUrl === location.origin + location.pathname;
-    if (samePage && detectGroups().some((g) => g.kind === 'login' && !isCodeStep(g, p.form))) return;
+    const failed = (g) => g.kind === 'login' && !isCodeStep(g, p.form) && (samePage || (loaded && formKey(g) === p.form && seenByUser(g.pass)));
+    if (detectGroups().some(failed)) return;
     // 重畫的話「儲存」要重新等一下才按得下去，在「修改內容」改到一半的也會不見
     const asking = JSON.stringify([res.data.mode, p.host, p.origin, p.username, p.password]);
     if (bannerFor === asking) return;
@@ -801,7 +804,7 @@
     forgetSent();
     // 兩段式登入的第二步沒有帳號欄，帳號是第一步記的。只丟密碼，使用者回來重打時才接得起來
     const keepUsername = boxes.every((g) => !g.user);
-    send({ type: 'pending.clear', page: location.origin + location.pathname, keepUsername }).then((res) => {
+    send({ type: 'pending.clear', page: location.origin + location.pathname, forms: boxes.map(formKey), keepUsername }).then((res) => {
       if (!res.ok) console.warn(TAG, res.error);
     });
   }
@@ -1634,7 +1637,7 @@
   armPageClicks().catch((err) => console.warn(TAG, err));
   if (IS_TOP) {
     // 預先載入的頁面不是最上層，背景程式只回「沒有」，使用者真的打開時就不會再問了
-    if (document.prerendering) document.addEventListener('prerenderingchange', () => askToSave(), { once: true });
-    else askToSave();
+    if (document.prerendering) document.addEventListener('prerenderingchange', () => askToSave(true), { once: true });
+    else askToSave(true);
   }
 })();

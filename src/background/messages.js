@@ -737,11 +737,13 @@
     // 但不管是不是最上層，都要跟暫存同一個來源，不然別的網站可以一個一個猜登入頁的路徑。
     // 註冊、改密碼送出的不丟。註冊成功的網頁上常常另外有登入框，看起來跟登入失敗被退回來一樣。
     // 兩段式登入的第二步沒有帳號欄，content.js 會帶 keepUsername。帳號也丟掉的話，使用者回來打對密碼，存到的就沒有帳號。
-    async 'pending.clear'({ page, keepUsername }, sender) {
+    // forms 是那一頁看得到的登入框。登入失敗頁的網址常常跟登入頁不一樣，要靠登入框認。
+    async 'pending.clear'({ page, forms, keepUsername }, sender) {
       if (!sender.tab) return true;
       if (page == null) return PK.callers.fromTopFrame(sender) ? PK.pending.finishPendingIf(sender.tab.id, () => true) : false;
       const askerOrigin = originFromUrl(sender.url);
-      const fromHere = (p) => !p.signup && p.submitUrl === page && !!askerOrigin && askerOrigin === p.origin;
+      const sameForm = (p) => !!p.form && Array.isArray(forms) && forms.includes(p.form);
+      const fromHere = (p) => !p.signup && (p.submitUrl === page || sameForm(p)) && !!askerOrigin && askerOrigin === p.origin;
       return PK.pending.clearPendingIf(sender.tab.id, fromHere, keepUsername === true);
     },
 
