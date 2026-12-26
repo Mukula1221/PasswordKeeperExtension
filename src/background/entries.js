@@ -26,6 +26,24 @@
     return entries.find((e) => e.host === host && e.username === username) || null;
   }
 
+  const EXTRA_LIMITS = { select: 200, value: 200, label: 200, field: 200, answer: 1000 };
+
+  // 登入時選的下拉選單，和選了才出現的欄位（見 content/extra-field.js）。網頁和備份檔給的都不能照收，不完整的當作沒有
+  function normalizeExtra(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const extra = {};
+    for (const [key, max] of Object.entries(EXTRA_LIMITS)) {
+      if (typeof raw[key] !== 'string' || raw[key].length > max) return null;
+      extra[key] = raw[key];
+    }
+    return extra.select && extra.field && extra.answer ? extra : null;
+  }
+
+  // label 是選項顯示的字，網站換語言就會變，不比
+  function sameExtra(a, b) {
+    return !!a && !!b && ['select', 'value', 'field', 'answer'].every((key) => a[key] === b[key]);
+  }
+
   function normalizeInput(raw) {
     const data = {};
     let host = String(raw.host || '').trim().toLowerCase();
@@ -47,6 +65,8 @@
     data.username = String(raw.username || '').trim();
     data.password = String(raw.password || '');
     if (raw.note != null) data.note = String(raw.note);
+    const extra = normalizeExtra(raw.extra);
+    if (extra) data.extra = extra;
     return data;
   }
 
@@ -110,13 +130,15 @@
   // 從完整備份還原時，兩邊都有的帳號：備註和網址用比較晚改的那邊，舊密碼兩邊合起來。回傳有沒有改到。
   function mergeExisting(existing, data, row, takePassword) {
     const now = Date.now();
-    const look = () => JSON.stringify([existing.password, existing.note || '', existing.origin, existing.history || []]);
+    const look = () => JSON.stringify([existing.password, existing.note || '', existing.origin, existing.history || [], existing.extra || null]);
     const before = look();
     if (timeFrom(row.updatedAt, 0, now) > (existing.updatedAt || 0)) {
       existing.origin = data.origin;
       // 備註沒有舊版可以救，檔案裡是空的就留著這邊寫的
       if (data.note) existing.note = data.note;
+      if (data.extra) existing.extra = data.extra;
     }
+    if (data.extra && !existing.extra) existing.extra = data.extra;
     if (takePassword) PK.vault.applyPassword(existing, data.password, timeFrom(row.passwordChangedAt, now, now));
     const seen = new Set([existing.password]);
     existing.history = [...(existing.history || []), ...historyFrom(row.history, now)]
@@ -203,5 +225,5 @@
     trash.sort((a, b) => (b.deletedAt || 0) - (a.deletedAt || 0));
   }
 
-  PK.entries = { findExisting, importEntries, mergeRows, mergeTrash, normalizeInput, rankEntries, upsert };
+  PK.entries = { findExisting, importEntries, mergeRows, mergeTrash, normalizeExtra, normalizeInput, rankEntries, sameExtra, upsert };
 })();

@@ -133,6 +133,11 @@
       for (const k of ['host', 'origin', 'username', 'password', 'submitUrl', 'signup', 'form']) {
         if (data[k] != null && data[k] !== '') merged[k] = data[k];
       }
+      // 跟著密碼走：這次登入沒選選單的，不能留前一次的
+      if (data.password) {
+        if (data.extra) merged.extra = data.extra;
+        else delete merged.extra;
+      }
       const items = { [pendingKey(tabId)]: merged };
       if (data.password) items[lastFormKey(tabId)] = { host: data.host, form: data.form || '', at: merged.at };
       // 只打了帳號，還沒登入
@@ -180,20 +185,24 @@
       const candidates = PK.entries.rankEntries(entries, p.host);
       if (candidates.length === 1) existing = candidates[0];
     }
-    if (existing && existing.password === p.password) {
+    const samePassword = !!existing && existing.password === p.password;
+    const withExtra = !!p.extra && !(existing && PK.entries.sameExtra(existing.extra, p.extra));
+    if (samePassword && !withExtra) {
       await finishPendingIf(tabId, stillSame);
       await PK.vault.touchEntry(existing.id);
       return { pending: null, mode: null };
     }
     const mode = existing ? 'update' : 'new';
     const existingUsername = existing ? existing.username : null;
+    // withExtra 是有新的選單和答案要存，onlyExtra 是密碼沒換、只多了這個。答案不給網頁，存的時候用這裡記著的
+    const about = { mode, existingUsername, withExtra, onlyExtra: samePassword };
     if (!askerOrigin || askerOrigin !== p.origin) {
-      return { pending: { host: p.host, origin: p.origin, username: p.username }, mode, existingUsername };
+      return { pending: { host: p.host, origin: p.origin, username: p.username }, ...about };
     }
-    const { at, signup, form, ...pending } = p;
+    const { at, signup, form, extra, ...pending } = p;
     // 登入框又出現就是登入失敗，網頁要用 form 比對。註冊的不給：註冊完常常到登入頁，欄位名稱又一樣
     if (!signup) pending.form = form;
-    return { pending, mode, existingId: existing ? existing.id : null, existingUsername };
+    return { pending, ...about, existingId: existing ? existing.id : null };
   }
 
   // 時間到了讀一次，過期的 readFresh 會刪

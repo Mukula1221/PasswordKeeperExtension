@@ -372,6 +372,15 @@
     pw.ops.appendChild(maskToggle(pw.value, e.password));
     pw.ops.appendChild(linkButton(t('opt_copy'), () => copyPassword(e.password)));
     fields.appendChild(pw.row);
+    if (e.extra) {
+      const menu = fieldRow(t('opt_field_menu'), e.extra.label || e.extra.value);
+      menu.ops.appendChild(linkButton(t('opt_remove'), () => removeExtra(e)));
+      fields.appendChild(menu.row);
+      const answer = fieldRow(t('opt_field_menu_answer'), MASK, 'mono');
+      answer.ops.appendChild(maskToggle(answer.value, e.extra.answer));
+      answer.ops.appendChild(linkButton(t('opt_copy'), () => copyPassword(e.extra.answer)));
+      fields.appendChild(answer.row);
+    }
     const url = fieldRow(t('opt_field_url'), siteUrl(e));
     url.ops.appendChild(linkButton(t('opt_copy'), () => copyText(siteUrl(e))));
     fields.appendChild(url.row);
@@ -412,6 +421,16 @@
     if (!master) switches.appendChild(el('div', 'help', t('opt_site_master_off')));
     box.appendChild(switches);
     pane.appendChild(box);
+  }
+
+  async function removeExtra(e) {
+    if (!confirm(t('opt_confirm_remove_menu'))) return;
+    const res = await send({ type: 'entries.removeExtra', id: e.id });
+    if (!res.ok) {
+      toast(t('opt_delete_failed', res.error));
+      return;
+    }
+    await load();
   }
 
   // 備註原地改：那一列換成輸入框。Ctrl+Enter 存，Esc 放棄

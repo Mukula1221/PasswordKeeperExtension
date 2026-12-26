@@ -33,6 +33,7 @@
   // 暫存的 host 和 origin 是 pending.set 時用那個 content.js 的網址算的，不是網頁給的。
   // 只有最上層的網頁能存，iframe 一律回空的。
   // 跟登入時不同來源的網頁要存的話，密碼用這裡的 password（背景程式記著的那組），暫存裡還沒有密碼就不列。
+  // extra 是登入時選的下拉選單和答案，不管哪個來源都用這裡的。
   async function contentSaveSites(sender) {
     if (!fromTopFrame(sender)) return [];
     const sites = [];
@@ -40,8 +41,9 @@
     const pending = sender.tab ? await PK.pending.getPending(sender.tab.id) : null;
     if (pending && pending.host) {
       const askerOrigin = originFromUrl(sender.url);
-      if (askerOrigin && askerOrigin === pending.origin) sites.push({ host: pending.host, origin: pending.origin });
-      else if (pending.password) sites.push({ host: pending.host, origin: pending.origin, password: pending.password });
+      const { host, origin, password, extra } = pending;
+      if (askerOrigin && askerOrigin === origin) sites.push({ host, origin, extra });
+      else if (password) sites.push({ host, origin, extra, password });
     }
     sites.push({ host: hostFromUrl(sender.url), origin: originFromUrl(sender.url) });
     return sites;

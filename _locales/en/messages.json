@@ -2704,6 +2704,18 @@
   "opt_field_note": {
     "message": "Note"
   },
+  "opt_field_menu": {
+    "message": "Menu choice",
+    "description": "Label in the account details: the option the user picked in a drop-down menu when signing in (for example a security question)."
+  },
+  "opt_field_menu_answer": {
+    "message": "Menu answer",
+    "description": "Label in the account details: what the user typed in the field that appeared after picking the option. Shown masked."
+  },
+  "opt_confirm_remove_menu": {
+    "message": "Remove the saved menu choice and answer? The username and password stay.",
+    "description": "Confirmation before removing the saved drop-down choice and its answer from an account. The account itself stays."
+  },
   "opt_url_empty": {
     "message": "Site URL can't be blank"
   },
@@ -2733,6 +2745,14 @@
   "cs_banner_update_title": {
     "message": "Update the password for this account?",
     "description": "Title of the same card when the site already has this account saved with a different password."
+  },
+  "cs_banner_save_extra_title": {
+    "message": "Save this password and the menu answer?",
+    "description": "Title of the card that asks to save a new account, when the sign-in form also needed a drop-down choice and an answer (for example a security question). Both are saved with the password."
+  },
+  "cs_banner_extra_title": {
+    "message": "Remember the menu answer for this account?",
+    "description": "Title of the same card when the password is already saved, but the drop-down choice and its answer are new or different."
   },
   "cs_banner_username": {
     "message": "Username"
@@ -2778,6 +2798,10 @@
   },
   "cs_password_saved": {
     "message": "Password saved"
+  },
+  "cs_extra_saved": {
+    "message": "Menu answer saved",
+    "description": "Toast after saving only the drop-down choice and its answer."
   },
   "cs_generate_failed": {
     "message": "Couldn't generate a password: $1",

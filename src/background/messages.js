@@ -58,6 +58,7 @@
     'entries.delete': { from: 'extension' },
     'entries.deleteAll': { from: 'extension' },
     'entries.deleteMany': { from: 'extension' },
+    'entries.removeExtra': { from: 'extension' },
     'entries.import': { from: 'extension' },
     'trash.list': { from: 'extension' },
     'trash.restore': { from: 'extension' },
@@ -391,7 +392,7 @@
         const site = sites.find((s) => s.host === host);
         if (!site) throw PK.callers.siteNotAllowed();
         // 網頁只能送網站、帳號、密碼。不同來源的網頁送來的密碼不理，用背景程式記著的。
-        raw = { host, username: raw.username, password: site.password || raw.password, origin: site.origin };
+        raw = { host, username: raw.username, password: site.password || raw.password, origin: site.origin, extra: site.extra };
         // 暫存不見了（過期、被換掉）時，不能存成空密碼，也不能把存著的密碼換成空的
         if (!raw.password) throw PK.callers.siteNotAllowed();
       }
@@ -405,6 +406,17 @@
       if (!sites) return result;
       const { host: savedHost, origin, username } = result.entry;
       return { action: result.action, entry: { host: savedHost, origin, username } };
+    },
+
+    // 只拿掉登入時選的下拉選單和答案，帳號密碼不動
+    async 'entries.removeExtra'({ id }) {
+      return PK.vault.modifyEntries((entries) => {
+        const entry = entries.find((e) => e.id === id);
+        if (!entry || !entry.extra) return false;
+        delete entry.extra;
+        entry.updatedAt = Date.now();
+        return true;
+      });
     },
 
     // 刪掉的先進回收桶，放滿保留天數（預設 30 天）之前都可以復原
@@ -705,6 +717,7 @@
         signup: data.signup === true,
         form: data.form,
         afterLogin: data.afterLogin === true,
+        extra: PK.entries.normalizeExtra(data.extra),
       });
       // 合併後的帳密不回給呼叫的網頁，同來源的 iframe 也不行
       return !!merged;
