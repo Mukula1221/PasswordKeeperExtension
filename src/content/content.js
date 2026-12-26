@@ -20,7 +20,7 @@
   const { AUTO_SUBMIT_WORDS, pressKind, submitCounts } = PK.loginPress;
   const { forget: forgetPressed, forgetField, remember, valuesFor } = PK.typedLogin;
   const { fieldLimits, limitsFor, shorter } = PK.passwordLimits;
-  const { marksNew, setsNewPassword, submitKind } = PK.signupForm;
+  const { loginButton, marksNew, setsNewPassword, submitKind } = PK.signupForm;
 
   const HOST = location.hostname.toLowerCase();
   const ORIGIN = location.origin;
@@ -1140,22 +1140,24 @@
     }
   }
 
-  // 幫使用者按登入：先找表單的送出按鈕，沒有就找文字像「登入」的按鈕，再沒有就直接送出表單
+  // 幫使用者按登入：先從表單的送出按鈕挑，沒有就從文字像「登入」的按鈕挑，一顆送出按鈕都沒有才直接送出表單
   function submitGroup(g) {
     rememberPressed();
     const buttons = Array.from(
       g.container.querySelectorAll('button, input[type=submit], input[type=button], input[type=image], [role=button]')
     ).filter(isUsable);
-    let btn = buttons.find(
+    const submits = buttons.filter(
       (b) => b.matches('button[type=submit], input[type=submit], input[type=image]') || (b.tagName === 'BUTTON' && !b.getAttribute('type'))
     );
-    if (!btn) {
-      btn = buttons.find((b) => AUTO_SUBMIT_WORDS.test((b.value || '') + ' ' + (b.textContent || '') + ' ' + (b.getAttribute('aria-label') || '')));
-    }
+    const btn =
+      loginButton(submits) ||
+      loginButton(buttons.filter((b) => AUTO_SUBMIT_WORDS.test((b.value || '') + ' ' + (b.textContent || '') + ' ' + (b.getAttribute('aria-label') || ''))));
     if (btn) {
       btn.click();
       return true;
     }
+    // 送出按鈕只有註冊、忘記密碼這些，直接送出表單等於按了它們，留給使用者自己按
+    if (submits.length) return false;
     const form = (g.pass || g.user) && (g.pass || g.user).form;
     if (form) {
       if (typeof form.requestSubmit === 'function') form.requestSubmit();

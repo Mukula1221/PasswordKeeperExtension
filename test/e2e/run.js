@@ -242,6 +242,63 @@ test('網頁拿到的帳號沒有舊密碼和備註', async () => {
   check(Object.keys(got.entries[0]).sort().join() === 'host,id,insecure,password,username', '網頁拿到的帳號只有五個欄位：' + JSON.stringify(Object.keys(got.entries[0])));
 });
 
+// 只打帳號的第一頁沒有密碼欄。press 是應該按的那顆，空字串是都不能按、也不能送出
+const PRESS_USER = '<input id="u" name="email" type="email" autocomplete="username">';
+const PRESS_BOTH = PRESS_USER + '<input id="p" name="password" type="password">';
+const PRESS_FIRST_STEP = {
+  下一步: { press: '下一步', body: PRESS_USER + '<button>下一步</button>' },
+  登入: { press: '登入', body: PRESS_USER + '<button>登入</button>' },
+  註冊在登入前面: { press: '登入', body: PRESS_USER + '<button>註冊</button><button>登入</button>' },
+  只有註冊: { press: '', body: PRESS_USER + '<button>註冊</button>' },
+};
+const PRESS_BUTTONS = {
+  註冊在前面: { press: '登入', body: PRESS_BOTH + '<button>註冊</button><button>登入</button>' },
+  忘記密碼在前面: { press: '登入', body: PRESS_BOTH + '<button>忘記密碼</button><button>登入</button>' },
+  無法登入在前面: { press: '登入', body: PRESS_BOTH + '<button>無法登入？</button><button>登入</button>' },
+  取消在前面: { press: '登入', body: PRESS_BOTH + '<button>取消</button><button>登入</button>' },
+  '用 Google 登入在前面': { press: '登入', body: PRESS_BOTH + '<button>使用 Google 登入</button><button>登入</button>' },
+  '用 Google 登入在前面，都不是送出按鈕': { press: '登入', body: PRESS_BOTH + '<button type="button">使用 Google 登入</button><button type="button">登入</button>' },
+  '忘記密碼在前面，沒有寫登入的': { press: '送出', body: PRESS_BOTH + '<button>忘記密碼</button><button>送出</button>' },
+  '忘記密碼是送出按鈕，登入不是': { press: '登入', body: PRESS_BOTH + '<button>忘記密碼</button><button type="button">登入</button>' },
+  登入和註冊同一顆: { press: '登入/註冊', body: PRESS_BOTH + '<button>登入/註冊</button>' },
+  只有忘記密碼: { press: '', body: PRESS_BOTH + '<button>忘記密碼</button>' },
+};
+
+function pressPage(url) {
+  const { body } = { ...PRESS_FIRST_STEP, ...PRESS_BUTTONS }[url.searchParams.get('name')];
+  return `<!doctype html><meta charset="utf-8"><title>會員專區</title><link rel="icon" href="data:,"><form>${body}</form>
+<script>window.__pressed = []; window.__sent = 0; document.addEventListener('submit', (e) => { e.preventDefault(); window.__sent++; }); document.addEventListener('click', (e) => window.__pressed.push(e.target.textContent));</script>`;
+}
+
+// 每一種用不同的網站，不然按過一次之後要等間隔時間才會再按
+async function wrongPresses(table) {
+  const wrong = [];
+  for (const [i, [name, { press }]] of Object.entries(table).entries()) {
+    const host = 'press-' + i + '.localhost';
+    await seedEntry('right', host);
+    await w.eval(`handlers['autoSubmit.set']({ host: '${host}', enabled: true })`);
+    const page = await open('http://' + host + ':' + PORT + '/press?name=' + encodeURIComponent(name), 0);
+    check(await until(() => page.eval(`document.getElementById('u').value !== ''`)), name + '：帳號要自動填好');
+    // 不能按的要盯著看一段時間，填好之後 0.4 秒才會按
+    if (press) await until(() => page.eval('window.__pressed.length > 0'), 1000);
+    else await sleep(1500);
+    const { pressed, sent } = await page.eval('({ pressed: window.__pressed, sent: window.__sent })');
+    if (pressed.join() !== press || (!press && sent)) wrong.push(name + '（按了「' + pressed.join('、') + '」，送出 ' + sent + ' 次）');
+    await closePage(page);
+  }
+  return wrong;
+}
+
+test('自動按登入：只打帳號的第一頁也會按', async () => {
+  const wrong = await wrongPresses(PRESS_FIRST_STEP);
+  check(!wrong.length, '按錯的：' + wrong.join('、'));
+});
+
+test('自動按登入：有好幾顆按鈕時，按寫登入的那顆', async () => {
+  const wrong = await wrongPresses(PRESS_BUTTONS);
+  check(!wrong.length, '按錯的：' + wrong.join('、'));
+});
+
 test('自動按登入：猜不到表單外的 div 按鈕，不會送出', async () => {
   await seedEntry('right');
   await w.eval(`handlers['autoSubmit.set']({ host: '127.0.0.1', enabled: true })`);
@@ -8172,6 +8229,7 @@ ${url.searchParams.has('shift') ? '<div class="item" onclick="hit(this)">A0</div
   '/one/signup': onePasswordPage,
   '/one/login': onePasswordPage,
   '/one/page': onePasswordPage,
+  '/press': pressPage,
 };
 
 function onePasswordPage(url) {
