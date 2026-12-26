@@ -4630,8 +4630,8 @@ test('剪貼簿：鎖定時清掉小管家複製的密碼', async () => {
   await w.eval(`handlers['clipboard.copied']({ text: 'copied-secret-lock' }, ${fromOptions}).then(() => true)`);
   // 閒置、Windows 鎖定、按小視窗的鎖定，最後都是叫 setLocked(true)
   await w.eval(`setLocked(true).then(() => true)`);
-  await sleep(500);
-  check((await page.eval(`navigator.clipboard.readText()`)) === '', '鎖定時應該清掉');
+  // 清除要另外開一個看不到的頁面來做，電腦忙的時候會超過半秒
+  check(await until(async () => (await page.eval(`navigator.clipboard.readText()`)) === ''), '鎖定時應該清掉');
   await w.eval(`setLocked(false).then(() => true)`);
   await closePage(page);
 });
