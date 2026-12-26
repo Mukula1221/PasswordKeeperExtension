@@ -9,6 +9,47 @@
   const PK = (globalThis.PK ??= {});
   PK.changelog = [
     {
+      version: '1.24.0',
+      date: '2026-12-26',
+      items: {
+        zh_TW: [
+          '匯入加密備份時，設定也一起還原。換電腦或換瀏覽器後匯入一次，自動填入、各網站的設定、自動點選、產生密碼的選項、色系和語言都跟原本一樣。',
+          '加密備份多帶回收桶裡的帳號，和小視窗「最近產生的」密碼。',
+          '兩邊都有同一個帳號時，匯入後會留下比較新的備註，舊密碼也會合在一起。',
+          '只改了設定、沒改密碼，自動備份也會存一份。',
+          '說明分頁的「工具鎖定」補上自訂密碼加密。沒用過的帳號會寫「還沒用過」。',
+        ],
+        en: [
+          'Importing an encrypted backup now restores your settings too. After you move to a new computer or browser, one import brings back autofill, per-site settings, auto-click, password generator options, the color theme, and the language.',
+          'Encrypted backups now include the accounts in the trash and the "Recently generated" passwords from the popup.',
+          'When the same account is on both sides, importing keeps the newer note and combines the previous passwords.',
+          'Auto backup now saves a copy when only your settings have changed, not just your passwords.',
+          'The "App lock" card on the "Help" tab now covers encrypting with a custom password. Accounts you haven\'t used yet show "Never used".',
+        ],
+        ja: [
+          '暗号化バックアップをインポートすると、設定も復元されるようになりました。パソコンやブラウザーを変えても、1 回インポートするだけで、自動入力、サイトごとの設定、自動クリック、パスワード生成のオプション、配色、言語が元どおりになります。',
+          '暗号化バックアップに、ごみ箱のアカウントと、ポップアップの「最近生成したもの」のパスワードも含まれるようになりました。',
+          '両方に同じアカウントがあるときは、インポートすると新しいほうのメモが残り、以前のパスワードは 1 つにまとめられます。',
+          'パスワードを変えずに設定だけを変えたときも、自動バックアップが保存されるようになりました。',
+          '「ヘルプ」タブの「アプリロック」に、カスタムパスワードでの暗号化の説明を追加しました。まだ使っていないアカウントには「未使用」と表示されます。',
+        ],
+      },
+      notes: {
+        zh_TW: [
+          '匯入時設定會換成檔案裡的，拿舊備份匯入，設定也會退回當時的樣子。這台電腦多出來的帳號不會被刪掉。',
+          '工具鎖定和自動備份的設定不會帶過去，要在新電腦重新設定。1.23.3 以前存的備份檔裡沒有設定，要用這一版再匯出一次。',
+        ],
+        en: [
+          'Importing replaces your settings with the ones in the file, so importing an old backup takes your settings back to that point. Accounts that exist only on this computer aren\'t deleted.',
+          'App lock and auto backup settings aren\'t carried over, so set them up again on the new computer. Backup files saved with 1.23.3 or earlier don\'t contain settings. Export a new one with this version.',
+        ],
+        ja: [
+          'インポートすると設定はファイルの内容に置き換わります。古いバックアップをインポートすると、設定もその時点に戻ります。このパソコンにだけあるアカウントは削除されません。',
+          'アプリロックと自動バックアップの設定は引き継がれないので、新しいパソコンで設定し直してください。1.23.3 以前に保存したバックアップファイルには設定が含まれていません。このバージョンでもう一度エクスポートしてください。',
+        ],
+      },
+    },
+    {
       version: '1.23.3',
       date: '2026-12-26',
       items: {
