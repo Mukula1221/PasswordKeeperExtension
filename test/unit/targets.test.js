@@ -2,7 +2,10 @@
 // 執行：node --test test/unit/
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { targetManifest, backgroundScripts, RELEASE_KEY } = require('../../tools/build');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { build, targetManifest, backgroundScripts, RELEASE_KEY, TARGETS } = require('../../tools/build');
 const { readManifest } = require('../../tools/lib/project');
 const { loadBackground, OPTIONS } = require('./load-background');
 
@@ -18,6 +21,20 @@ test('Chromium 商店版：不放 key，跟原始碼一樣', () => {
   const m = targetManifest('chromium-store', source);
   assert.equal('key' in m, false);
   assert.deepEqual(m, source);
+});
+
+// e2e 測試用的打包如果放進 dist/，會把要上傳商店的檔案換成改到一半的程式
+test('打包可以指定放到別的資料夾，zip 和 .sha256 都放過去', () => {
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'pk-build-'));
+  try {
+    for (const target of Object.keys(TARGETS)) {
+      const { file } = build(target, out);
+      assert.equal(path.dirname(file), path.join(out, TARGETS[target].dir), target);
+      assert.ok(fs.existsSync(file) && fs.existsSync(file + '.sha256'), target);
+    }
+  } finally {
+    fs.rmSync(out, { recursive: true, force: true });
+  }
 });
 
 test('Firefox 版：背景程式改列 scripts，加 AMO 規定的欄位', () => {
