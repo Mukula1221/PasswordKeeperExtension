@@ -1239,6 +1239,35 @@ test('管理頁：匯入時這台沒給過剪貼簿權限，要提醒重選', as
   }
 });
 
+test('管理頁：沒用過的帳號寫「還沒用過」，「沒有備註」靠左', async () => {
+  await seedEntry('right');
+  await w.eval(`modifyEntries((list) => { list[0].lastUsedAt = 0; list[0].note = ''; }).then(() => true)`);
+  const page = await open('chrome-extension://' + extId + '/src/options/options.html#passwords', 1200);
+  const view = await until(() =>
+    page.eval(`(() => {
+      const note = document.querySelector('#detailPane .value.note');
+      const { textAlign, paddingLeft } = getComputedStyle(note);
+      return { dates: document.querySelector('#detailPane .detail-head .muted').textContent, note: note.textContent, textAlign, paddingLeft };
+    })()`)
+  );
+  check(view && /^還沒用過 · 建立於 \d/.test(view.dates), '沒用過的帳號：' + JSON.stringify(view));
+  check(view.note === '沒有備註' && ['left', 'start'].includes(view.textAlign) && view.paddingLeft === '0px', '「沒有備註」要跟其他欄位一樣靠左：' + JSON.stringify(view));
+  await page.screenshot(path.join(SHOTS, 'detail-unused.png'));
+  await closePage(page);
+});
+
+test('設定分頁：工具鎖定沒開時標題旁邊寫「建議」，選了保護方式就不寫', async () => {
+  for (const [lock, shown] of [[{ mode: 'off', enabled: false }, true], [{ mode: 'screen', enabled: true }, false]]) {
+    await w.eval(`setSettings({ lock: ${JSON.stringify({ ...lock, idleMinutes: 10, onStartup: true })} }).then(() => chrome.storage.session.set({ locked: false })).then(() => true)`);
+    const page = await open('chrome-extension://' + extId + '/src/options/options.html#settings', 1200);
+    const state = await until(() => page.eval(`document.getElementById('lockState').textContent && { tag: getComputedStyle(document.querySelector('#lockBlock .sec-title'), '::after').content, sub: document.querySelector('#tab-settings .page-sub').textContent }`));
+    check(state && state.tag === (shown ? '"建議"' : 'none'), lock.mode + '：' + JSON.stringify(state));
+    check(!state.sub.includes('馬上生效'), '「各網站」表要按「套用」才會存，不能寫馬上生效：' + state.sub);
+    if (shown) await page.screenshot(path.join(SHOTS, 'lock-recommended.png'));
+    await closePage(page);
+  }
+});
+
 test('備份：太新的備份檔說要更新，缺欄位的說不是備份檔', async () => {
   const r = await w.eval(`(async () => {
     const msg = async (file) => {

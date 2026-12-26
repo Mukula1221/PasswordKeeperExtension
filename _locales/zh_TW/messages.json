@@ -598,6 +598,10 @@
   "opt_detail_dates": {
     "message": "最後使用 $1 · 建立於 $2"
   },
+  "opt_detail_dates_unused": {
+    "message": "還沒用過 · 建立於 $1",
+    "description": "Shown instead of opt_detail_dates when the account has never been used. $1 is a date."
+  },
   "opt_detail_empty": {
     "message": "選左邊的帳號看詳細資料"
   },
@@ -1857,7 +1861,7 @@
     "message": "小視窗右上角的「鎖定」可以隨時手動鎖上。"
   },
   "opt_settings_page_sub": {
-    "message": "工具鎖定、自動填入、自動點選都在這裡。改了馬上生效。"
+    "message": "工具鎖定、自動填入、自動點選都在這裡。"
   },
   "opt_jump_label": {
     "message": "跳到"
@@ -2219,7 +2223,7 @@
     "message": "改過密碼的帳號，在「密碼」分頁右邊的詳細資料可以展開「舊密碼」。刪掉的帳號先進回收桶，預設放 30 天。"
   },
   "opt_help_8": {
-    "message": "「設定」分頁的「工具鎖定」開啟後，整個工具都要先用這台電腦的系統驗證（Windows Hello、Touch ID）才能用；閒置、瀏覽器重開、小視窗按「鎖定」都會鎖上。"
+    "message": "「設定」分頁的「工具鎖定」可以選自訂密碼加密或系統驗證加密（Windows Hello、Touch ID），選了之後要先解鎖才能用。閒置、瀏覽器重開、小視窗按「鎖定」都會鎖上。"
   },
   "opt_help_9": {
     "message": "記得定期備份，或打開自動備份。移除擴充功能、清除瀏覽資料、或把資料夾搬走，密碼就會不見。"

@@ -489,7 +489,7 @@ input[type="checkbox"].switch:disabled { opacity: 0.5; cursor: default; }
 .pw button { position: absolute; right: 4px; top: 4px; border: 0; background: transparent; color: var(--link); padding: 3px 8px; }
 .error { color: var(--danger); font-size: 12px; margin-top: 6px; min-height: 16px; }
 /* 小標籤：重複、HTTP、建議這種 */
-.tag { display: inline-flex; align-items: center; flex: none; padding: 1px 7px; border-radius: 999px; background: var(--primary-soft); color: var(--primary-soft-text); font-size: 11px; font-weight: 600; white-space: nowrap; }
+.tag, .sec-title[data-tag]::after { display: inline-flex; align-items: center; flex: none; padding: 1px 7px; border-radius: 999px; background: var(--primary-soft); color: var(--primary-soft-text); font-size: 11px; font-weight: 600; white-space: nowrap; }
 .tag.warn { background: var(--warn-bg); color: var(--warn-text); }
 .toast { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); background: var(--tip-bg); color: var(--tip-text); border: 1px solid var(--tip-border); padding: 8px 14px; border-radius: 8px; font-size: 13px; opacity: 0; transition: opacity 0.2s; pointer-events: none; z-index: 30; }
 .toast.show { opacity: 1; }

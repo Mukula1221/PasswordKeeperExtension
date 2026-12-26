@@ -324,7 +324,8 @@
     head.appendChild(initialOf(e.host, true));
     const title = el('div', 'grow');
     title.appendChild(el('h2', null, e.host));
-    title.appendChild(el('div', 'muted', t('opt_detail_dates', fmtDate(e.lastUsedAt), fmtDate(e.createdAt))));
+    // 從檔案匯入的帳號沒有上次使用的時間
+    title.appendChild(el('div', 'muted', e.lastUsedAt ? t('opt_detail_dates', fmtDate(e.lastUsedAt), fmtDate(e.createdAt)) : t('opt_detail_dates_unused', fmtDate(e.createdAt))));
     head.appendChild(title);
     const actions = el('span', 'head-actions');
     const site = el('a', 'icon-btn');
@@ -1485,6 +1486,9 @@
     const name = pkWebAuthn.label();
     // 區塊預設收合，標題旁邊要看得出用哪種
     $('lockState').textContent = st.mode === 'off' ? t('opt_lock_state_off') : lockModeName(st.mode, name);
+    const title = $('lockBlock').querySelector('.sec-title');
+    if (st.mode === 'off') title.dataset.tag = t('opt_lock_recommended');
+    else delete title.dataset.tag;
     // 加密的是綠色，舊版的只鎖畫面是黃色，請使用者改選
     $('lockState').className = 'sec-state' + (isEncryptedLock(st.mode) ? ' ok' : st.mode === 'screen' ? ' warn' : '');
     $('lockModeHello').textContent = lockModeName('hello', name);

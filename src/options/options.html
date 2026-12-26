@@ -357,6 +357,8 @@
     .sec-icon { grid-column: 1; grid-row: 1 / span 2; display: flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 10px; background: var(--primary-soft); color: var(--primary-soft-text); }
     .sec-icon svg { width: 17px; height: 17px; }
     .sec-title { grid-column: 2; grid-row: 1; align-self: end; font-size: 16px; font-weight: 700; }
+    /* 標題後面的標籤，樣子見 ui.css 的 .tag。畫在 ::after，標題列的格子才不用另外排 */
+    .sec-title[data-tag]::after { content: attr(data-tag); margin-left: 8px; vertical-align: 2px; }
     summary:not(:has(.sec-sub)) > .sec-title { grid-row: 1 / span 2; align-self: center; }
     .sec-sub { grid-column: 2; grid-row: 2; align-self: start; font-size: 12px; font-weight: 400; color: var(--muted); }
     .sec-state { grid-column: 3; grid-row: 1 / span 2; font-size: 12px; font-weight: 600; white-space: nowrap; }
@@ -505,7 +507,7 @@
     .credit a { font-weight: 600; }
 
     /* 密碼分頁的備註：一直顯示，沒寫時是灰字；按「寫備註」原地變成輸入框 */
-    .field .value.empty { color: var(--muted); }
+    .field .value.empty { padding: 0; text-align: left; }
     .field.editing { grid-template-columns: 96px minmax(0, 1fr); align-items: start; padding: 12px 16px; }
     html:not(:lang(zh)) .field.editing { grid-template-columns: 130px minmax(0, 1fr); }
     .field.editing .label { padding-top: 8px; }
@@ -791,7 +793,7 @@
         <div class="page-head">
           <div class="grow">
             <h1 data-i18n="opt_tab_settings">設定</h1>
-            <div class="page-sub" data-i18n="opt_settings_page_sub">工具鎖定、自動填入、自動點選都在這裡。改了馬上生效。</div>
+            <div class="page-sub" data-i18n="opt_settings_page_sub">工具鎖定、自動填入、自動點選都在這裡。</div>
           </div>
         </div>
         <nav class="jump" aria-label="跳到" data-i18n-aria-label="opt_jump_label">

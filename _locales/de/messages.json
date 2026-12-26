@@ -598,6 +598,10 @@
   "opt_detail_dates": {
     "message": "Zuletzt verwendet $1 · Erstellt $2"
   },
+  "opt_detail_dates_unused": {
+    "message": "Noch nie verwendet · Erstellt $1",
+    "description": "Shown instead of opt_detail_dates when the account has never been used. $1 is a date."
+  },
   "opt_detail_empty": {
     "message": "Wählen Sie links ein Konto, um die Details zu sehen"
   },
@@ -1857,7 +1861,7 @@
     "message": "Mit „Sperren“ oben rechts im Pop-up können Sie jederzeit manuell sperren."
   },
   "opt_settings_page_sub": {
-    "message": "Hier stellen Sie App-Sperre, Autofill und Auto-Klick ein. Änderungen gelten sofort."
+    "message": "Hier stellen Sie App-Sperre, Autofill und Auto-Klick ein."
   },
   "opt_jump_label": {
     "message": "Springen zu"
@@ -2219,7 +2223,7 @@
     "message": "Bei Konten mit geändertem Passwort klappen Sie rechts in den Details im Tab „Passwörter“ die „Früheren Passwörter“ auf. Gelöschte Konten kommen zuerst in den Papierkorb und bleiben dort standardmäßig 30 Tage."
   },
   "opt_help_8": {
-    "message": "Ist „App-Sperre“ im Tab „Einstellungen“ aktiviert, müssen Sie die Systemauthentifizierung dieses Computers (Windows Hello, Touch ID) bestehen, bevor Sie die Erweiterung verwenden können. Sie wird gesperrt, wenn Sie inaktiv sind, der Browser neu startet oder Sie im Pop-up auf „Sperren“ klicken."
+    "message": "Mit „App-Sperre“ im Tab „Einstellungen“ verschlüsseln Sie mit einem eigenen Passwort oder mit der Systemauthentifizierung (Windows Hello, Touch ID). Danach müssen Sie die Erweiterung entsperren, bevor Sie sie verwenden können. Sie wird gesperrt, wenn Sie inaktiv sind, der Browser neu startet oder Sie im Pop-up auf „Sperren“ klicken."
   },
   "opt_help_9": {
     "message": "Sichern Sie regelmäßig oder aktivieren Sie die automatische Sicherung. Wenn Sie die Erweiterung entfernen, Browserdaten löschen oder den Ordner verschieben, gehen Ihre Passwörter verloren."
