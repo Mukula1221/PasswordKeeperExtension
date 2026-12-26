@@ -2811,7 +2811,7 @@
     "description": "Item in the list under a new-password field."
   },
   "cs_dropdown_generate_hint": {
-    "message": "Füllt das neue Passwort und das Bestätigungsfeld aus. Optionen im Pop-up der Symbolleiste.",
+    "message": "Füllt das neue Passwort aus. Optionen im Pop-up der Symbolleiste.",
     "description": "Second line under \"Generate a strong password\". Options means the password generator options."
   },
   "cs_dropdown_generate_short": {

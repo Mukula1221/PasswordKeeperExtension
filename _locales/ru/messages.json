@@ -3209,7 +3209,7 @@
     "description": "Item in the list under a new-password field."
   },
   "cs_dropdown_generate_hint": {
-    "message": "Заполнит поля нового пароля и подтверждения. Параметры — во всплывающем окне на панели инструментов.",
+    "message": "Заполнит новый пароль. Параметры — во всплывающем окне на панели инструментов.",
     "description": "Second line under \"Generate a strong password\". Options means the password generator options."
   },
   "cs_dropdown_generate_short": {

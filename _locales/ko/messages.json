@@ -2811,7 +2811,7 @@
     "description": "Item in the list under a new-password field."
   },
   "cs_dropdown_generate_hint": {
-    "message": "새 비밀번호와 확인 입력란에 입력합니다. 옵션은 툴바 팝업에 있습니다.",
+    "message": "새 비밀번호를 입력합니다. 옵션은 툴바 팝업에 있습니다.",
     "description": "Second line under \"Generate a strong password\". Options means the password generator options."
   },
   "cs_dropdown_generate_short": {

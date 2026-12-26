@@ -9,6 +9,35 @@
   const PK = (globalThis.PK ??= {});
   PK.changelog = [
     {
+      version: '1.26.0',
+      date: '2026-12-27',
+      items: {
+        zh_TW: [
+          '只有一個密碼欄的註冊頁，點密碼欄也會有「產生強密碼」，例如露天、Docker。清單下面會一起列出存過的帳號。',
+          '在這種頁面註冊完、網站跳到登入頁時，現在也會問你要不要儲存，不會再以為是登入失敗。用小視窗的「填入頁面」填進去的密碼也一樣。',
+          '有些網站的登入頁原本會被當成註冊頁。現在點密碼欄看得到存過的帳號，密碼打錯時也不會問要不要儲存。',
+          '開了「自動填完按登入」的網站，不會再自己按「註冊」。',
+        ],
+        en: [
+          'Sign-up pages with a single password field, such as Docker\'s, now offer "Generate a strong password" when you click the field. Your saved accounts are listed below it.',
+          'When you sign up on one of these pages and the site takes you to its sign-in page, you\'re now asked whether to save the password. It\'s no longer mistaken for a failed sign-in. The same goes for a password you filled in with "Fill on page" in the popup.',
+          'Some sites\' sign-in pages used to be mistaken for sign-up pages. Clicking the password field there now lists your saved accounts, and mistyping your password no longer brings up the save prompt.',
+          'On sites with "Sign in after autofill" turned on, the extension no longer clicks "Sign up" for you.',
+        ],
+        ja: [
+          'Docker のようにパスワード欄が 1 つだけの登録ページでも、欄をクリックすると「強力なパスワードを生成」が表示されるようになりました。その下に保存済みのアカウントも並びます。',
+          'このようなページで登録したあと、サイトがログインページに移動したときも、パスワードを保存するか確認するようになりました。ログインの失敗と間違えることはありません。ポップアップの「ページに入力」で入力したパスワードも同じです。',
+          '一部のサイトのログインページが、登録ページと間違えられていました。パスワード欄をクリックすると保存済みのアカウントが表示され、パスワードを間違えたときに保存を確認することもなくなりました。',
+          '「自動入力後にログイン」をオンにしたサイトで、「登録」ボタンを自動でクリックすることがなくなりました。',
+        ],
+      },
+      notes: {
+        zh_TW: ['按鈕只有圖示、網址和標題也沒寫的註冊頁，還是認不出來。可以在小視窗產生密碼，再按「填入頁面」。'],
+        en: ['Some sign-up pages still can\'t be recognized, such as ones whose button is only an icon. Generate the password in the popup, then click "Fill on page".'],
+        ja: ['ボタンがアイコンだけのページなど、登録ページと判断できないものもあります。その場合は、ポップアップで生成してから「ページに入力」をクリックしてください。'],
+      },
+    },
+    {
       version: '1.25.0',
       date: '2026-12-27',
       items: {
