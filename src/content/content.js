@@ -6,7 +6,7 @@
 // 4. 點帳號或密碼欄時跳出帳號清單讓使用者選（可以用鍵盤操作）
 // 5. 設新密碼的表單裡提供「產生強密碼」
 // 6. 讓使用者選一顆按鈕，之後開到那一頁就自動點（自動點選）
-// 所有畫面都畫在 shadow DOM 裡，網頁本身的 CSS 和 JS 碰不到（見 ui.js）。找欄位在 fields.js，自動點選找按鈕在 click-target.js，分辨按的是不是登入在 login-press.js，記住使用者打的帳密在 typed-login.js。
+// 所有畫面都畫在 shadow DOM 裡，網頁本身的 CSS 和 JS 碰不到（見 ui.js）。找欄位在 fields.js，自動點選找按鈕在 click-target.js，分辨按的是不是登入在 login-press.js，記住使用者打的帳密在 typed-login.js，看網站對新密碼的限制在 password-limits.js。
 (() => {
   const PK = (globalThis.PK ??= {});
   // 同一個環境載入第二次時不要重複掛事件
@@ -19,6 +19,7 @@
   const { CLICKABLE, clickableOf, elementText, findClickTarget, fireClick, selectorFor } = PK.clickTarget;
   const { AUTO_SUBMIT_WORDS, pressKind, submitCounts } = PK.loginPress;
   const { forget: forgetPressed, forgetField, remember, valuesFor } = PK.typedLogin;
+  const { fieldLimits, limitsFor, shorter } = PK.passwordLimits;
 
   const HOST = location.hostname.toLowerCase();
   const ORIGIN = location.origin;
@@ -60,6 +61,7 @@
 
       generateFailed: t('cs_generate_failed', '$1'),
       generateNoField: t('cs_generate_no_field'),
+      generateTooLong: t('cs_generate_too_long', '$1'),
       generateFilledCopied: t('cs_generate_filled_copied'),
       generateFilled: t('cs_generate_filled'),
 
@@ -67,6 +69,11 @@
       dropdownChooseAccount: t('cs_dropdown_choose_account', t('ext_name')),
       dropdownGenerate: t('cs_dropdown_generate'),
       dropdownGenerateHint: t('cs_dropdown_generate_hint'),
+      dropdownGenerateShort: t('cs_dropdown_generate_short'),
+      dropdownGenerateShortHint: t('cs_dropdown_generate_short_hint', '$1'),
+      dropdownLimitMax: t('cs_dropdown_limit_max', '$1'),
+      dropdownLimitMaxPlain: t('cs_dropdown_limit_max_plain', '$1'),
+      dropdownLimitPlain: t('cs_dropdown_limit_plain'),
       dropdownNoUsername: t('cs_dropdown_no_username'),
       uiBlocked: t('cs_ui_blocked'),
       confirmInsecure: t('cs_confirm_insecure'),
@@ -466,18 +473,24 @@
     return g.kind === 'signup' || g.passList.some((p) => p.getAttribute('autocomplete') === 'new-password');
   }
 
-  // 把產生的密碼填進「新密碼」和「確認密碼」欄。改密碼表單的「目前密碼」欄不能動。
-  function fillGenerated(group, password) {
-    let targets = group.passList.filter((p) => p.getAttribute('autocomplete') === 'new-password');
+  // 「新密碼」和「確認密碼」欄。改密碼表單的「目前密碼」欄不算，產生的密碼不能填進去
+  function newPasswordFields(group) {
+    const marked = group.passList.filter((p) => p.getAttribute('autocomplete') === 'new-password');
+    if (marked.length) return marked;
     // 沒標 autocomplete 的話：三欄以上是「目前、新、確認」，取最後兩欄；兩欄以下全填
-    if (!targets.length) targets = group.passList.length >= 3 ? group.passList.slice(-2) : group.passList;
-    if (!targets.length) return false;
-    for (const p of targets) fillField(p, password);
-    return true;
+    return group.passList.length >= 3 ? group.passList.slice(-2) : group.passList;
   }
 
-  async function generateInto(group) {
-    const res = await send({ type: 'password.generate' });
+  function fillGenerated(group, password) {
+    const fields = newPasswordFields(group);
+    for (const p of fields) fillField(p, password);
+    return fields.length > 0;
+  }
+
+  async function generateInto(group, { short = false } = {}) {
+    // 選的時候重看一次。有些網站等游標進了欄位才顯示說明，開清單的時候還沒有
+    const limits = limitsFor(newPasswordFields(group), group.container);
+    const res = await send({ type: 'password.generate', limits: short ? shorter(limits) : limits });
     if (!res.ok) {
       toast(formatText(TEXT.generateFailed, res.error));
       return;
@@ -598,9 +611,30 @@
     );
   }
 
+  // 上限比這個長的，平常產生的密碼本來就放得下，不用說明
+  const LONG_LIMIT = 32;
+
+  // 讀到的限制寫在選單上，密碼比平常短時才知道原因
+  function limitsHint({ max, symbols }) {
+    const plain = symbols === '';
+    if (max <= LONG_LIMIT) return formatText(plain ? TEXT.dropdownLimitMaxPlain : TEXT.dropdownLimitMax, max);
+    return plain ? TEXT.dropdownLimitPlain : TEXT.dropdownGenerateHint;
+  }
+
+  function showGenerateList(anchor, group) {
+    const limits = limitsFor(newPasswordFields(group), group.container);
+    const length = shorter(limits).max;
+    const choices = [{ className: 'gen', label: TEXT.dropdownGenerate, hint: limitsHint(limits), onPick: () => generateInto(group) }];
+    // 網站的限制已經這麼短、又不收符號，兩項會產生一樣的
+    if (limits.max !== length || limits.symbols !== '') {
+      choices.push({ className: 'gen', label: TEXT.dropdownGenerateShort, hint: formatText(TEXT.dropdownGenerateShortHint, length), onPick: () => generateInto(group, { short: true }) });
+    }
+    showList(anchor, TEXT.extName, choices);
+  }
+
   function showDropdown(anchor, group, entries) {
     if (isNewPasswordGroup(group)) {
-      showList(anchor, TEXT.extName, [{ className: 'gen', label: TEXT.dropdownGenerate, hint: TEXT.dropdownGenerateHint, onPick: () => generateInto(group) }]);
+      showGenerateList(anchor, group);
       return;
     }
     if (!entries.length) return;
@@ -1561,6 +1595,9 @@
       // 優先填設新密碼的表單，沒有就填第一個有密碼欄的
       const withPass = targets.filter((g) => g.passList.length);
       const group = withPass.find(isNewPasswordGroup) || withPass[0];
+      // 用程式填的不受 maxlength 限制，照填的話網站可能截短，存的密碼就跟網站的不一樣
+      const { max } = group ? fieldLimits(newPasswordFields(group)) : {};
+      if (generatedPassword.length > max) return { ok: false, error: formatText(TEXT.generateTooLong, max) };
       did = group ? fillGenerated(group, generatedPassword) : false;
     } else if (entry) {
       const { pass } = targets[0];

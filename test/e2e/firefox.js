@@ -33,6 +33,11 @@ const GH_RELEASES = 'https://github.com/Mukula1221/PasswordKeeperExtension/relea
 const ROUTES = {
   // 別的網站（用 localhost 開，主機名稱跟 127.0.0.1 不同）框進要帳密的假設備
   '/x-iframe': () => '<!doctype html><meta charset="utf-8"><title>x iframe</title><iframe src="http://127.0.0.1:' + AUTH_PORT + '/auth"></iframe>',
+  // 註冊頁，限制寫在密碼欄的格式或旁邊的文字
+  '/limits': (url) => `<!doctype html><meta charset="utf-8"><title>limits</title>
+<form><p>帳號 <input name="username"> 4～8 碼英數字</p>
+<p>新密碼 <input id="p1" type="password" autocomplete="new-password" ${{ pattern: 'pattern="[A-Za-z0-9]{6,12}"', slow: 'pattern="(([A-Za-z0-9])+)+!"' }[url.searchParams.get('mode')] || ''}> ${url.searchParams.get('mode') === 'text' ? '6～12 碼英數字' : ''}</p>
+<p>確認密碼 <input id="p2" type="password" autocomplete="new-password"></p></form>`,
   '/fake-gh/latest': (url) => {
     const v = url.searchParams.get('v');
     const asset = (name) => ({ name, browser_download_url: GH_RELEASES + 'download/v' + v + '/' + name });
@@ -200,6 +205,24 @@ test('帳號清單：照常點得到，網頁在 shadow DOM 裡開 popover 蓋�
   } finally {
     await page.close();
     await send({ type: 'settings.set', patch: { autoFill: true } });
+  }
+});
+
+test('產生密碼：照密碼欄的格式和旁邊的文字，檢查很慢的格式不會卡住網頁', async () => {
+  // slow 的格式不符合時要試 2 的次方次，Firefox 沒有次數上限，全部試完要好幾年
+  const wants = { pattern: /^[A-Za-z0-9]{12}$/, text: /^[A-Za-z0-9]{12}$/, slow: /^.{16,20}$/ };
+  for (const [mode, want] of Object.entries(wants)) {
+    const page = await openTab(fx.bidi, ORIGIN + '/limits?mode=' + mode, 1500);
+    try {
+      const p = await page.eval(`(() => { const r = document.getElementById('p1').getBoundingClientRect(); return { x: r.left + 30, middle: r.top + r.height / 2, bottom: r.bottom }; })()`);
+      await page.clickAt(p.x, p.middle);
+      await sleep(1600);
+      await page.clickAt(p.x, p.bottom + 2 + 24 + 16);
+      const filled = await until(() => page.eval(`document.getElementById('p1').value`), 4000);
+      check(want.test(filled), mode + ' 產生的不符合：' + filled);
+    } finally {
+      await page.close();
+    }
   }
 });
 

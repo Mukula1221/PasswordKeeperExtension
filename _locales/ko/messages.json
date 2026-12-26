@@ -850,6 +850,22 @@
   "opt_health_weak_classes": {
     "message": "약함: 한 종류의 문자만 사용"
   },
+  "opt_health_weak_common": {
+    "message": "약함: 많은 사람이 쓰는 비밀번호",
+    "description": "The password is in the built-in list of common passwords."
+  },
+  "opt_health_weak_personal": {
+    "message": "약함: 사용자 이름이나 사이트 이름에 몇 글자만 더함",
+    "description": "For example, the username edison with the password edison0101."
+  },
+  "opt_health_weak_pattern": {
+    "message": "약함: 대부분 연속되거나 반복된 문자, 또는 날짜",
+    "description": "Sequences include neighboring keys on the keyboard, for example Qwer1234."
+  },
+  "opt_health_weak_word": {
+    "message": "약함: 흔한 단어에 숫자나 특수 문자만 더함",
+    "description": "For example, Taiwan2024 or P@ssw0rd99."
+  },
   "opt_health_old": {
     "message": "오래 변경 안 함: 마지막 변경 $1",
     "description": "$1 = date and time."
@@ -2523,6 +2539,14 @@
   "opt_about_credit_hibp": {
     "message": "유출 확인에 쓰는 데이터, Have I Been Pwned 제공"
   },
+  "opt_about_credit_common": {
+    "message": "흔히 쓰이는 비밀번호 목록",
+    "description": "Heading of the credits for the four password lists below it."
+  },
+  "opt_about_credit_common_desc": {
+    "message": "비밀번호 점검용. $1 정리, 총 $2개, 아래 네 목록에서",
+    "description": "$1 = the date the list was built, like 2026-12-27. $2 = number of passwords."
+  },
   "opt_versions_title": {
     "message": "버전 기록"
   },
@@ -2762,6 +2786,10 @@
   "cs_generate_no_field": {
     "message": "입력할 새 비밀번호 입력란을 찾지 못했습니다"
   },
+  "cs_generate_too_long": {
+    "message": "비밀번호가 너무 깁니다. 이 사이트는 최대 $1자입니다. 짧게 바꾼 후 다시 입력하세요.",
+    "description": "Shown when \"Fill on page\" in the popup has a password longer than the field allows. $1 is the longest length the site accepts."
+  },
   "cs_generate_filled_copied": {
     "message": "생성한 비밀번호를 입력하고 클립보드에도 복사했습니다. 제출한 후 '저장'을 누르세요.",
     "description": "\"Save\" is the button on the save-password card that appears after the form is submitted."
@@ -2785,6 +2813,26 @@
   "cs_dropdown_generate_hint": {
     "message": "새 비밀번호와 확인 입력란에 입력합니다. 옵션은 툴바 팝업에 있습니다.",
     "description": "Second line under \"Generate a strong password\". Options means the password generator options."
+  },
+  "cs_dropdown_generate_short": {
+    "message": "더 짧게 생성",
+    "description": "Second item in the list under a new-password field, below \"Generate a strong password\"."
+  },
+  "cs_dropdown_generate_short_hint": {
+    "message": "영문과 숫자 $1자. 위의 비밀번호를 사이트가 받지 않을 때 사용",
+    "description": "Second line under \"Generate a shorter one\". $1 is the number of characters, for example 12."
+  },
+  "cs_dropdown_limit_max": {
+    "message": "사이트 제한에 맞춤: 최대 $1자",
+    "description": "Second line under \"Generate a strong password\" when the site limits the password length. $1 is the longest length the site accepts."
+  },
+  "cs_dropdown_limit_max_plain": {
+    "message": "사이트 제한에 맞춤: 최대 $1자, 특수 문자 제외",
+    "description": "Same as cs_dropdown_limit_max, when the site also rejects symbols."
+  },
+  "cs_dropdown_limit_plain": {
+    "message": "사이트 제한에 맞춤: 특수 문자 제외",
+    "description": "Same as cs_dropdown_limit_max, when the site only rejects symbols."
   },
   "cs_dropdown_no_username": {
     "message": "(사용자 이름 없이 비밀번호만 있음)",

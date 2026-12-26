@@ -58,10 +58,56 @@
     return words.join(o.separator);
   }
 
+  const SYMBOL = /[!-/:-@[-`{-~]/;
+
+  // 網站的限制（content/password-limits.js 讀的）。網頁給的，格式不對的不理
+  function cleanLimits(raw) {
+    const limits = raw && typeof raw === 'object' ? raw : {};
+    const number = (v) => (Number.isInteger(v) && v > 0 ? Math.min(Math.max(v, 4), 128) : undefined);
+    const symbols = typeof limits.symbols === 'string' ? [...limits.symbols.slice(0, 64)].filter((c) => SYMBOL.test(c)).join('') : undefined;
+    return { min: number(limits.min), max: number(limits.max), symbols, upper: limits.upper === true, digits: limits.digits === true, symbol: limits.symbol === true };
+  }
+
+  // 選項改成網站收得下的。長度盡量照使用者設的，超過網站的上限才縮短
+  function fitLimits(options, { min = 0, max = 128, symbols, upper, digits, symbol }) {
+    const o = { ...options };
+    o.maxLength = Math.min(Math.max(o.maxLength, min), max);
+    o.minLength = Math.min(Math.max(o.minLength, min), o.maxLength);
+    if (upper) o.upper = o.lower = true;
+    if (digits) o.digits = true;
+    if (symbol) o.symbols = true;
+    if (symbols === '') o.symbols = false;
+    else if (symbols) o.symbolSet = [...o.symbolSet].filter((c) => symbols.includes(c)).join('') || symbols;
+    if (!o.symbolSet) o.symbols = false;
+    if (!o.upper && !o.lower && !o.digits && !o.symbols) o.upper = o.lower = o.digits = true;
+    return o;
+  }
+
+  // 網站有上限時單字可以少幾個，少於 4 個太好猜，改用隨機字元
+  const WORDS_FEWEST = 4;
+
+  // 好記的密碼照網站的限制調整：換分隔符號、加大寫、加數字、少幾個單字。怎麼調都不合就回傳空字串
+  function passphraseFor(o, { min = 0, max = Infinity, symbols, upper, digits, symbol }) {
+    const accepts = (c) => (symbols === undefined || symbols.includes(c)) && !(symbol && c === ' ');
+    const separator = [o.separator, ...SEPARATORS].find(accepts);
+    if (!separator) return '';
+    for (let words = o.words; words >= Math.min(o.words, WORDS_FEWEST); words--) {
+      const password = generatePassphrase({ ...o, words, separator, capitalize: o.capitalize || upper, addNumber: o.addNumber || digits });
+      if (password.length >= min && password.length <= max) return password;
+    }
+    return '';
+  }
+
   // 隨機字元：長度在 minLength 到 maxLength 之間隨機；每一種勾選的字元至少出現一次。
-  function generatePassword(options) {
-    const o = normalizeGeneratorOptions(options);
-    if (o.mode === 'words') return { password: generatePassphrase(o), options: o };
+  // rawLimits 是網站的限制，只影響這一次
+  function generatePassword(options, rawLimits) {
+    const limits = cleanLimits(rawLimits);
+    let o = normalizeGeneratorOptions(options);
+    if (o.mode === 'words') {
+      const password = passphraseFor(o, limits);
+      if (password) return { password, options: o };
+    }
+    if (rawLimits) o = fitLimits(o, limits);
     const pools = [];
     if (o.lower) pools.push(CHAR_SETS.lower);
     if (o.upper) pools.push(CHAR_SETS.upper);

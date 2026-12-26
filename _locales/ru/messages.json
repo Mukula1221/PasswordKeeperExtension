@@ -1008,6 +1008,22 @@
   "opt_health_weak_classes": {
     "message": "Слабый: используется только один тип символов"
   },
+  "opt_health_weak_common": {
+    "message": "Слабый: распространённый пароль",
+    "description": "The password is in the built-in list of common passwords."
+  },
+  "opt_health_weak_personal": {
+    "message": "Слабый: имя пользователя или название сайта с небольшим дополнением",
+    "description": "For example, the username edison with the password edison0101."
+  },
+  "opt_health_weak_pattern": {
+    "message": "Слабый: почти целиком из последовательностей, повторов или даты",
+    "description": "Sequences include neighboring keys on the keyboard, for example Qwer1234."
+  },
+  "opt_health_weak_word": {
+    "message": "Слабый: распространённое слово с цифрами или символами",
+    "description": "For example, Taiwan2024 or P@ssw0rd99."
+  },
   "opt_health_old": {
     "message": "Давно не менялся: последнее изменение $1",
     "description": "$1 = date and time."
@@ -2915,6 +2931,14 @@
   "opt_about_credit_hibp": {
     "message": "Данные для проверки утечек от Have I Been Pwned"
   },
+  "opt_about_credit_common": {
+    "message": "Списки распространённых паролей",
+    "description": "Heading of the credits for the four password lists below it."
+  },
+  "opt_about_credit_common_desc": {
+    "message": "Для проверки паролей. $2 паролей, собрано $1 из этих четырёх:",
+    "description": "$1 = the date the list was built, like 2026-12-27. $2 = number of passwords."
+  },
   "opt_versions_title": {
     "message": "История версий"
   },
@@ -3160,6 +3184,10 @@
   "cs_generate_no_field": {
     "message": "Не найдено поле нового пароля для заполнения"
   },
+  "cs_generate_too_long": {
+    "message": "Пароль слишком длинный. Этот сайт принимает не более $1 символов. Сделайте его короче и попробуйте снова.",
+    "description": "Shown when \"Fill on page\" in the popup has a password longer than the field allows. $1 is the longest length the site accepts."
+  },
   "cs_generate_filled_copied": {
     "message": "Созданный пароль вставлен и скопирован в буфер обмена. После отправки формы не забудьте нажать «Сохранить».",
     "description": "\"Save\" is the button on the save-password card that appears after the form is submitted."
@@ -3183,6 +3211,26 @@
   "cs_dropdown_generate_hint": {
     "message": "Заполнит поля нового пароля и подтверждения. Параметры — во всплывающем окне на панели инструментов.",
     "description": "Second line under \"Generate a strong password\". Options means the password generator options."
+  },
+  "cs_dropdown_generate_short": {
+    "message": "Создать пароль покороче",
+    "description": "Second item in the list under a new-password field, below \"Generate a strong password\"."
+  },
+  "cs_dropdown_generate_short_hint": {
+    "message": "$1 букв и цифр — если сайт не принимает вариант выше",
+    "description": "Second line under \"Generate a shorter one\". $1 is the number of characters, for example 12."
+  },
+  "cs_dropdown_limit_max": {
+    "message": "С учётом ограничений сайта: не более $1 символов",
+    "description": "Second line under \"Generate a strong password\" when the site limits the password length. $1 is the longest length the site accepts."
+  },
+  "cs_dropdown_limit_max_plain": {
+    "message": "С учётом ограничений сайта: не более $1 символов, без спецсимволов",
+    "description": "Same as cs_dropdown_limit_max, when the site also rejects symbols."
+  },
+  "cs_dropdown_limit_plain": {
+    "message": "С учётом ограничений сайта: без спецсимволов",
+    "description": "Same as cs_dropdown_limit_max, when the site only rejects symbols."
   },
   "cs_dropdown_no_username": {
     "message": "(Без имени пользователя, только пароль)",

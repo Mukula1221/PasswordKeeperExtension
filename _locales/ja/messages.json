@@ -850,6 +850,22 @@
   "opt_health_weak_classes": {
     "message": "弱い：1 種類の文字しか使っていません"
   },
+  "opt_health_weak_common": {
+    "message": "弱い：多くの人が使っているパスワードです",
+    "description": "The password is in the built-in list of common passwords."
+  },
+  "opt_health_weak_personal": {
+    "message": "弱い：ユーザー名かサイト名に数文字足しただけです",
+    "description": "For example, the username edison with the password edison0101."
+  },
+  "opt_health_weak_pattern": {
+    "message": "弱い：ほとんどが連続や繰り返しの文字、または日付です",
+    "description": "Sequences include neighboring keys on the keyboard, for example Qwer1234."
+  },
+  "opt_health_weak_word": {
+    "message": "弱い：よくある単語に数字や記号を足しただけです",
+    "description": "For example, Taiwan2024 or P@ssw0rd99."
+  },
   "opt_health_old": {
     "message": "長期間未変更：最終変更 $1",
     "description": "$1 = date and time."
@@ -2523,6 +2539,14 @@
   "opt_about_credit_hibp": {
     "message": "漏えい確認のデータ。Have I Been Pwned 提供"
   },
+  "opt_about_credit_common": {
+    "message": "よく使われるパスワードのリスト",
+    "description": "Heading of the credits for the four password lists below it."
+  },
+  "opt_about_credit_common_desc": {
+    "message": "パスワード診断用。$1 作成、合計 $2 件、下の 4 つから",
+    "description": "$1 = the date the list was built, like 2026-12-27. $2 = number of passwords."
+  },
   "opt_versions_title": {
     "message": "バージョン履歴"
   },
@@ -2762,6 +2786,10 @@
   "cs_generate_no_field": {
     "message": "入力できる新しいパスワード欄が見つかりません"
   },
+  "cs_generate_too_long": {
+    "message": "パスワードが長すぎます。このサイトは最大 $1 文字です。短くしてからもう一度入力してください。",
+    "description": "Shown when \"Fill on page\" in the popup has a password longer than the field allows. $1 is the longest length the site accepts."
+  },
   "cs_generate_filled_copied": {
     "message": "生成したパスワードを入力し、クリップボードにもコピーしました。送信後に「保存」を押してください。",
     "description": "\"Save\" is the button on the save-password card that appears after the form is submitted."
@@ -2785,6 +2813,26 @@
   "cs_dropdown_generate_hint": {
     "message": "新しいパスワード欄と確認欄に入力します。オプションはツールバーのポップアップにあります。",
     "description": "Second line under \"Generate a strong password\". Options means the password generator options."
+  },
+  "cs_dropdown_generate_short": {
+    "message": "短めのパスワードを生成",
+    "description": "Second item in the list under a new-password field, below \"Generate a strong password\"."
+  },
+  "cs_dropdown_generate_short_hint": {
+    "message": "英数字 $1 文字。上のパスワードをサイトが受け付けないときに",
+    "description": "Second line under \"Generate a shorter one\". $1 is the number of characters, for example 12."
+  },
+  "cs_dropdown_limit_max": {
+    "message": "サイトの制限に合わせます：最大 $1 文字",
+    "description": "Second line under \"Generate a strong password\" when the site limits the password length. $1 is the longest length the site accepts."
+  },
+  "cs_dropdown_limit_max_plain": {
+    "message": "サイトの制限に合わせます：最大 $1 文字、記号なし",
+    "description": "Same as cs_dropdown_limit_max, when the site also rejects symbols."
+  },
+  "cs_dropdown_limit_plain": {
+    "message": "サイトの制限に合わせます：記号なし",
+    "description": "Same as cs_dropdown_limit_max, when the site only rejects symbols."
   },
   "cs_dropdown_no_username": {
     "message": "（ユーザー名なし、パスワードのみ）",

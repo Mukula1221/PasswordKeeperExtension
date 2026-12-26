@@ -58,9 +58,12 @@ test/                測試頁、單元測試和 e2e 測試
 | `src/content/page-click.js` | 跑在網頁自己環境的小腳本，替自動點選按最後那一下，`javascript:` 連結才點得動。 |
 | `src/content/login-press.js` | 判斷使用者按的是登入、離開，還是跟登入無關。 |
 | `src/content/typed-login.js` | 記住使用者按登入那一刻打的帳號和密碼，最多 30 秒，網頁接著把密碼換成加密字串也不會存錯。 |
+| `src/content/password-limits.js` | 看網站對新密碼的長度和字元限制，從密碼欄的設定、旁邊的說明和錯誤訊息讀。網頁上的「產生強密碼」照它產生。 |
 | `src/popup/` | 工具列圖示點開的小視窗，含搜尋、產生密碼、備份提醒和解鎖。 |
 | `src/unlock/` | 從小視窗按「用 Windows Hello 解鎖」開出來的獨立解鎖視窗。 |
 | `src/options/options.html`、`options.js` | 管理頁，含備份和設定。 |
+| `src/options/weak-passwords.js` | 健檢判斷密碼是不是太弱的規則。 |
+| `src/options/common-passwords.js` | 健檢用的常見密碼清單，由 `tools/common-passwords.js` 產生，不要手改。 |
 | `src/options/changelog.js` | 每一版改了什麼，三種語言都寫。管理頁「版本」分頁照它畫，`CHANGELOG.md` 也從它產生。 |
 | `src/shared/platform.js` | 各瀏覽器、作業系統不一樣的地方都集中在這裡，所有畫面和背景程式最先載入它。 |
 | `src/shared/i18n.js` | 所有畫面共用，照瀏覽器的介面語言拿文字。 |
@@ -78,11 +81,12 @@ test/                測試頁、單元測試和 e2e 測試
 | `tools/build.js` | 打包 zip。GitHub 版放 `dist/`，商店版放 `dist/store/`，見「各瀏覽器的版本」。 |
 | `tools/changelog.js` | 從 `src/options/changelog.js` 重新產生 `CHANGELOG.md`。 |
 | `tools/release-notes.js` | 產生 GitHub Release 頁面上的說明。 |
+| `tools/common-passwords.js` | 下載四份常見密碼清單，整理成 `src/options/common-passwords.js`，見「更新常見密碼清單」。 |
 | `tools/make-icons.js` | 產生圖示，只有改圖示時才需要。 |
 | `test/` | 開發時用的測試頁，正式版不會帶。 |
 | `test/e2e/` | 把擴充功能裝進真的瀏覽器跑完整流程的測試。 |
 | `test/unit/` | 不開瀏覽器的單元測試，把背景程式載進 Node 測訊息規則、檔案怎麼組織和計算用的函式。 |
-| `.github/workflows/` | GitHub Actions：推上去或開 PR 時檢查和打包、推 `v` 開頭的標籤時先檢查、再跑整套 Edge 的 e2e，都過了才建立 Release。也可以手動跑 e2e（Edge、Chrome、Firefox 三種都跑）。 |
+| `.github/workflows/` | GitHub Actions：推上去或開 PR 時檢查和打包、推 `v` 開頭的標籤時先檢查、再跑整套 Edge 的 e2e，都過了才建立 Release。也可以手動跑 e2e（Edge、Chrome、Firefox 三種都跑）。每個月檢查一次常見密碼清單的來源，有更新就開 issue。 |
 
 `src/` 裡的頁面用相對路徑載入別的檔案，例如 `../shared/ui.css`、`../../icons/icon32.png`。背景程式的 `importScripts` 也是從 `background.js` 所在的資料夾算。只有 `chrome.runtime.getURL` 要寫從最外層算的完整路徑，例如 `src/options/options.html`。
 
@@ -225,7 +229,7 @@ Firefox 可以逐站收回擴充功能的網站權限，Chrome 也能改成「�
 4. 管理頁左側欄的語言選單（`src/options/options.html` 的 `langMenu`）加一個 `data-lang` 的選項，`src/options/options.js` 的 `renderLanguagePicker` 加上那個語言的名稱。每一份翻譯檔都加 `lang_name_<語言代碼>`，內容一律寫那個語言自己的寫法，例如 `Français`。
 5. 字型跟繁中不合的語言（例如日文、韓文、泰文），`src/shared/ui.css` 和 `src/content/ui.js` 的 `FONTS` 加上那個語言的字型。
 6. `test/e2e/run.js` 的多國語系案例（`I18N_CASES`）加上那個語言。
-7. `src/content/login-press.js` 加上那個語言的「登入」「忘記密碼」「取消」「顯示密碼」這些字，不然那個語言的網站，分不出使用者按的是登入還是離開。
+7. `src/content/login-press.js` 加上那個語言的「登入」「忘記密碼」「取消」「顯示密碼」這些字，不然那個語言的網站，分不出使用者按的是登入還是離開。`src/content/password-limits.js` 也要加上那個語言說明密碼限制的字，例如「最多」「字元」「特殊符號」。
 
 ## 檢查和測試
 
@@ -304,6 +308,23 @@ node test/e2e/run.js
 想在本機先看打包結果，執行 `node tools/build.js`，檔案會在 `dist/`。同一版每次打包出來的 zip 都一模一樣。
 
 推上分支或開 PR 時，CI 也會打包一份，放在那次執行頁面最下面的「Artifacts」，名稱就是 zip 的檔名，下載下來就是可以解壓縮載入的檔案。這份只給測試用，90 天後會被 GitHub 刪掉，正式版一律從 Releases 下載。
+
+## 更新常見密碼清單
+
+健檢用的常見密碼清單在 `src/options/common-passwords.js`，來源是四份公開的清單。GitHub Actions 每個月 1 日跟來源比對，有差別就開一個標題是「常見密碼清單的來源有更新」的 issue，不會自己改程式。
+
+1. 重新下載並改寫清單。只會印筆數，不會印出密碼：
+
+   ```bash
+   node tools/common-passwords.js
+   ```
+
+2. 看 `git diff` 有沒有怪東西，例如少了一大批常見的單字，或多了一整批看不懂的字。來源是別人維護的，被亂改過就不要用。
+3. 執行單元測試，過了再開 PR。
+
+- 改了 `src/options/weak-passwords.js` 的規則也要重跑一次，清單只放規則抓不到的密碼。
+- 公開的專案 60 天沒有動靜，[GitHub 會停掉排程](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)，要到 Actions 頁面的「常見密碼清單」重新啟用。
+- 來源的網址失效時，這個 workflow 會失敗，GitHub 會寄信通知。
 
 ## 檢查新版
 

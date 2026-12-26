@@ -9,6 +9,44 @@
   const PK = (globalThis.PK ??= {});
   PK.changelog = [
     {
+      version: '1.25.0',
+      date: '2026-12-27',
+      items: {
+        zh_TW: [
+          '網頁上的「產生強密碼」會照網站的限制產生。密碼欄的上限、旁邊寫的「6～12 碼英數字」、網站跳出來的錯誤訊息都看得懂，選單上也會寫最多幾碼。',
+          '選單多了「產生短一點的」，會產生 12 碼英數字。網站不收強密碼、又沒說原因時用。',
+          '小視窗的「填入頁面」，密碼比網站的上限長時不會填，會告訴你最多幾碼。',
+          '密碼健檢認得更多太弱的密碼：很多人用的密碼、常見的單字只加了數字（例如 Taiwan2024）、幾乎都是連續或重複的字（例如 Qwer1234），還有帳號或網站名稱只多加幾個字的。每一筆都會寫原因，比對時不會連網。',
+        ],
+        en: [
+          '"Generate a strong password" on web pages now follows the site\'s limits. It reads the maximum length set on the field, nearby text such as "6–12 letters and numbers", and the site\'s error messages, and the list shows the longest length allowed.',
+          'The list has a new option, "Generate a shorter one", which gives you 12 letters and digits. Use it when a site rejects the strong password without saying why.',
+          '"Fill on page" in the popup no longer fills in a password that\'s longer than the site allows. It tells you the limit instead.',
+          'The password health check recognizes more weak passwords: ones many people use, common words with only digits added (such as Taiwan2024), ones that are mostly sequences or repeats (such as Qwer1234), and usernames or site names with a few characters added. Each one shows the reason, and nothing goes over the network.',
+        ],
+        ja: [
+          'Web ページの「強力なパスワードを生成」が、サイトの制限に合わせて生成するようになりました。パスワード欄の最大文字数、近くにある「6～12 文字の英数字」のような説明、サイトのエラーメッセージを読み取り、一覧に最大の文字数も表示します。',
+          '一覧に「短めのパスワードを生成」を追加しました。英数字 12 文字で生成します。サイトが理由を示さずに強力なパスワードを受け付けないときに使います。',
+          'ポップアップの「ページに入力」は、パスワードがサイトの上限より長いときは入力せず、最大の文字数を知らせるようになりました。',
+          'パスワード診断で、弱いパスワードをより多く見つけられるようになりました。多くの人が使っているもの、よくある単語に数字を足しただけのもの（Taiwan2024 など）、ほとんどが連続や繰り返しの文字のもの（Qwer1234 など）、ユーザー名やサイト名に数文字足しただけのものです。それぞれ理由を表示し、確認のために通信することはありません。',
+        ],
+      },
+      notes: {
+        zh_TW: [
+          '更新後，健檢的「太弱」可能會變多。密碼沒有變，是認得的變多了。',
+          '送出後才說限制的網站，點密碼欄再產生一次，就會照錯誤訊息產生。用瀏覽器的提示視窗說明，或不說就自己把密碼截短的網站，看不出限制。',
+        ],
+        en: [
+          'You may see more weak passwords after updating. Your passwords haven\'t changed. The check just recognizes more of them.',
+          'If a site only tells you its limits after you submit, click the password field and generate again, and the new password follows the error message. Limits shown in a browser dialog can\'t be read, and neither can limits on sites that silently cut passwords short.',
+        ],
+        ja: [
+          '更新後は「弱い」と表示されるパスワードが増えることがあります。パスワードが変わったのではなく、見つけられる種類が増えたためです。',
+          '送信後に初めて制限を知らせるサイトでは、パスワード欄をクリックしてもう一度生成すると、エラーメッセージに合わせて生成します。ブラウザーのダイアログで知らせるサイトや、何も知らせずにパスワードを短く切るサイトの制限は読み取れません。',
+        ],
+      },
+    },
+    {
       version: '1.24.0',
       date: '2026-12-26',
       items: {

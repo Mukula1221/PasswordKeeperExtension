@@ -90,6 +90,80 @@ test('產生紀錄：小視窗改選項重產不記，按了複製才記；同�
   assert.equal(list.length, 0);
 });
 
+test('好記的密碼：選 20 個單字就要有 20 個，超過 128 碼也不能少', async () => {
+  const bg = loadBackground();
+  for (const sender of [POPUP, SITE]) {
+    await ok(bg, { type: 'password.generate', options: { ...WORDS, words: 20 }, save: true }, POPUP);
+    for (let i = 0; i < 20; i++) {
+      const { password } = await ok(bg, { type: 'password.generate', options: { ...WORDS, words: 20 } }, sender);
+      assert.equal(password.split('-').length, 20, password.length + ' 碼');
+    }
+  }
+});
+
+// 網頁帶來的限制，產生 200 次每一次都要符合
+async function allFit(bg, limits, fits) {
+  for (let i = 0; i < 200; i++) {
+    const { password } = await ok(bg, { type: 'password.generate', limits }, SITE);
+    assert.ok(fits(password), JSON.stringify([limits, password]));
+  }
+}
+const has = (re) => (p) => re.test(p);
+const both = (...checks) => (p) => checks.every((c) => c(p));
+const length = (min, max) => (p) => p.length >= min && p.length <= max;
+
+test('網站的限制：長度和字元照網站的，沒有限制就照選項', async () => {
+  const bg = loadBackground();
+  await allFit(bg, undefined, both(length(16, 20), has(/[^A-Za-z\d]/)));
+  await allFit(bg, { max: 128 }, length(16, 20));
+  await allFit(bg, { max: 12 }, both(length(12, 12), has(/[^A-Za-z\d]/), has(/[a-z]/), has(/[A-Z]/), has(/\d/)));
+  await allFit(bg, { min: 6, max: 18 }, length(16, 18));
+  await allFit(bg, { min: 24 }, length(24, 24));
+  await allFit(bg, { max: 12, symbols: '' }, both(length(12, 12), has(/^[A-Za-z\d]+$/)));
+  await allFit(bg, { symbols: '!@' }, both(length(16, 20), has(/^[A-Za-z\d!@]+$/), has(/[!@]/)));
+  // 網站收的符號，使用者的選項裡都沒有：用網站的
+  await allFit(bg, { symbols: '~|' }, both(has(/^[A-Za-z\d~|]+$/), has(/[~|]/)));
+});
+
+test('網站的限制：使用者沒勾、網站一定要有的字也要放', async () => {
+  const bg = loadBackground();
+  await ok(bg, { type: 'password.generate', options: { minLength: 10, maxLength: 10, lower: true, upper: false, digits: false, symbols: false }, save: true }, POPUP);
+  await allFit(bg, { upper: true, digits: true, symbol: true }, both(length(10, 10), has(/[A-Z]/), has(/\d/), has(/[^A-Za-z\d]/)));
+  await allFit(bg, {}, has(/^[a-z]{10}$/));
+  // 只勾符號，網站又不收符號，就用英文和數字
+  await ok(bg, { type: 'password.generate', options: { lower: false, upper: false, digits: false, symbols: true, symbolSet: '#$' }, save: true }, POPUP);
+  await allFit(bg, { symbols: '' }, has(/^[A-Za-z\d]+$/));
+});
+
+test('網站的限制：好記的密碼放不下或有不收的符號時，改用隨機字元', async () => {
+  const bg = loadBackground();
+  await ok(bg, { type: 'password.generate', options: WORDS, save: true }, POPUP);
+  await allFit(bg, { max: 12 }, both(length(12, 12), has(/[A-Z]/), has(/\d/)));
+  await allFit(bg, { symbols: '' }, has(/^[A-Za-z\d]+$/));
+  // 上限不夠放 6 個單字就少幾個
+  await allFit(bg, { max: 40 }, both(length(15, 40), has(/^[A-Z][a-z]+\d?(-[A-Z][a-z]+\d?){3,5}$/)));
+  const { password } = await ok(bg, { type: 'password.generate', limits: { max: 128 } }, SITE);
+  assert.equal(password.split('-').length, 6, '放得下就照舊');
+  // 網站一定要有的字，好記的密碼加得上去就加
+  await ok(bg, { type: 'password.generate', options: { ...WORDS, separator: ' ', capitalize: false, addNumber: false }, save: true }, POPUP);
+  await allFit(bg, {}, has(/^[a-z]+( [a-z]+){5}$/));
+  await allFit(bg, { upper: true, digits: true }, has(/^[A-Z][a-z]+( [A-Z][a-z]+\d?){5}$|^[A-Z][a-z]+\d( [A-Z][a-z]+){5}$/));
+  await allFit(bg, { digits: true }, both(has(/\d/), has(/ /)));
+  await allFit(bg, { symbol: true }, has(/^[a-z]+(-[a-z]+){5}$/));
+  await allFit(bg, { symbol: true, symbols: '_!' }, has(/^[a-z]+(_[a-z]+){5}$/));
+});
+
+test('網站的限制只影響這一次，改不到存著的選項。亂給的不理', async () => {
+  const bg = loadBackground();
+  const before = (await ok(bg, { type: 'settings.get' }, OPTIONS)).generator;
+  await allFit(bg, { max: 1 }, length(4, 4));
+  for (const limits of ['x', null, [], 5, { max: '8' }, { max: -3 }, { max: 1e9, min: 1e9 }, { min: NaN }, { symbols: 7 }, { symbols: '你好 ' }, { upper: 'x' }]) {
+    const { password } = await ok(bg, { type: 'password.generate', limits }, SITE);
+    assert.ok(password.length >= 4 && password.length <= 128 && /^[!-~]+$/.test(password), JSON.stringify([limits, password]));
+  }
+  assert.deepEqual((await ok(bg, { type: 'settings.get' }, OPTIONS)).generator, before);
+});
+
 test('產生紀錄：完整備份會帶，挑幾筆給同事的不帶', async () => {
   const bg = loadBackground();
   await bg.settle();

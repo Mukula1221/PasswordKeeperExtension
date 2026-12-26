@@ -850,6 +850,22 @@
   "opt_health_weak_classes": {
     "message": "ไม่รัดกุม: ใช้อักขระเพียงประเภทเดียว"
   },
+  "opt_health_weak_common": {
+    "message": "ไม่รัดกุม: เป็นรหัสผ่านที่คนใช้กันมาก",
+    "description": "The password is in the built-in list of common passwords."
+  },
+  "opt_health_weak_personal": {
+    "message": "ไม่รัดกุม: ชื่อผู้ใช้หรือชื่อเว็บไซต์ที่เติมเพียงไม่กี่ตัว",
+    "description": "For example, the username edison with the password edison0101."
+  },
+  "opt_health_weak_pattern": {
+    "message": "ไม่รัดกุม: ส่วนใหญ่เป็นตัวที่เรียงกัน ตัวซ้ำ หรือวันที่",
+    "description": "Sequences include neighboring keys on the keyboard, for example Qwer1234."
+  },
+  "opt_health_weak_word": {
+    "message": "ไม่รัดกุม: คำทั่วไปที่เติมตัวเลขหรือสัญลักษณ์",
+    "description": "For example, Taiwan2024 or P@ssw0rd99."
+  },
   "opt_health_old": {
     "message": "ไม่ได้เปลี่ยนนานแล้ว: เปลี่ยนล่าสุดเมื่อ $1",
     "description": "$1 = date and time."
@@ -2523,6 +2539,14 @@
   "opt_about_credit_hibp": {
     "message": "ข้อมูลสำหรับตรวจการรั่วไหล จาก Have I Been Pwned"
   },
+  "opt_about_credit_common": {
+    "message": "รายการรหัสผ่านที่คนใช้กันมาก",
+    "description": "Heading of the credits for the four password lists below it."
+  },
+  "opt_about_credit_common_desc": {
+    "message": "สำหรับตรวจสอบรหัสผ่าน รวบรวมเมื่อ $1 ทั้งหมด $2 รายการ จากสี่รายการนี้",
+    "description": "$1 = the date the list was built, like 2026-12-27. $2 = number of passwords."
+  },
   "opt_versions_title": {
     "message": "ประวัติเวอร์ชัน"
   },
@@ -2762,6 +2786,10 @@
   "cs_generate_no_field": {
     "message": "ไม่พบช่องรหัสผ่านใหม่ที่จะกรอก"
   },
+  "cs_generate_too_long": {
+    "message": "รหัสผ่านยาวเกินไป เว็บไซต์นี้รับไม่เกิน $1 ตัว ทำให้สั้นลงแล้วลองอีกครั้ง",
+    "description": "Shown when \"Fill on page\" in the popup has a password longer than the field allows. $1 is the longest length the site accepts."
+  },
   "cs_generate_filled_copied": {
     "message": "กรอกรหัสผ่านที่สร้างแล้ว และคัดลอกไปที่คลิปบอร์ดแล้ว หลังส่งฟอร์มอย่าลืมคลิก \"บันทึก\"",
     "description": "\"Save\" is the button on the save-password card that appears after the form is submitted."
@@ -2785,6 +2813,26 @@
   "cs_dropdown_generate_hint": {
     "message": "กรอกช่องรหัสผ่านใหม่และช่องยืนยัน ตัวเลือกอยู่ในป๊อปอัปบนแถบเครื่องมือ",
     "description": "Second line under \"Generate a strong password\". Options means the password generator options."
+  },
+  "cs_dropdown_generate_short": {
+    "message": "สร้างรหัสผ่านที่สั้นลง",
+    "description": "Second item in the list under a new-password field, below \"Generate a strong password\"."
+  },
+  "cs_dropdown_generate_short_hint": {
+    "message": "ตัวอักษรและตัวเลข $1 ตัว ใช้เมื่อเว็บไซต์ไม่รับแบบด้านบน",
+    "description": "Second line under \"Generate a shorter one\". $1 is the number of characters, for example 12."
+  },
+  "cs_dropdown_limit_max": {
+    "message": "ตามข้อจำกัดของเว็บไซต์: ไม่เกิน $1 ตัว",
+    "description": "Second line under \"Generate a strong password\" when the site limits the password length. $1 is the longest length the site accepts."
+  },
+  "cs_dropdown_limit_max_plain": {
+    "message": "ตามข้อจำกัดของเว็บไซต์: ไม่เกิน $1 ตัว ไม่มีสัญลักษณ์",
+    "description": "Same as cs_dropdown_limit_max, when the site also rejects symbols."
+  },
+  "cs_dropdown_limit_plain": {
+    "message": "ตามข้อจำกัดของเว็บไซต์: ไม่มีสัญลักษณ์",
+    "description": "Same as cs_dropdown_limit_max, when the site only rejects symbols."
   },
   "cs_dropdown_no_username": {
     "message": "(ไม่มีชื่อผู้ใช้ มีแต่รหัสผ่าน)",

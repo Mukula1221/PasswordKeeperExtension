@@ -850,6 +850,22 @@
   "opt_health_weak_classes": {
     "message": "太弱：只用了一種字元"
   },
+  "opt_health_weak_common": {
+    "message": "太弱：很多人用的密碼",
+    "description": "The password is in the built-in list of common passwords."
+  },
+  "opt_health_weak_personal": {
+    "message": "太弱：帳號或網站名稱，只多加幾個字",
+    "description": "For example, the username edison with the password edison0101."
+  },
+  "opt_health_weak_pattern": {
+    "message": "太弱：幾乎都是連續、重複的字或日期",
+    "description": "Sequences include neighboring keys on the keyboard, for example Qwer1234."
+  },
+  "opt_health_weak_word": {
+    "message": "太弱：常見的單字，只加了數字或符號",
+    "description": "For example, Taiwan2024 or P@ssw0rd99."
+  },
   "opt_health_old": {
     "message": "太久沒改：上次改密碼 $1",
     "description": "$1 = date and time."
@@ -2523,6 +2539,14 @@
   "opt_about_credit_hibp": {
     "message": "外洩檢查用的資料，來自 Have I Been Pwned"
   },
+  "opt_about_credit_common": {
+    "message": "常見密碼清單",
+    "description": "Heading of the credits for the four password lists below it."
+  },
+  "opt_about_credit_common_desc": {
+    "message": "密碼健檢用，$1 整理，共 $2 筆，來自下面四份",
+    "description": "$1 = the date the list was built, like 2026-12-27. $2 = number of passwords."
+  },
   "opt_versions_title": {
     "message": "版本功能歷程"
   },
@@ -2762,6 +2786,10 @@
   "cs_generate_no_field": {
     "message": "找不到可以填的新密碼欄"
   },
+  "cs_generate_too_long": {
+    "message": "密碼太長，這個網站最多 $1 碼。改短一點再填。",
+    "description": "Shown when \"Fill on page\" in the popup has a password longer than the field allows. $1 is the longest length the site accepts."
+  },
   "cs_generate_filled_copied": {
     "message": "已填入產生的密碼，也複製到剪貼簿了。送出後記得按「儲存」。",
     "description": "\"Save\" is the button on the save-password card that appears after the form is submitted."
@@ -2785,6 +2813,26 @@
   "cs_dropdown_generate_hint": {
     "message": "填進新密碼和確認欄，選項在工具列小視窗",
     "description": "Second line under \"Generate a strong password\". Options means the password generator options."
+  },
+  "cs_dropdown_generate_short": {
+    "message": "產生短一點的",
+    "description": "Second item in the list under a new-password field, below \"Generate a strong password\"."
+  },
+  "cs_dropdown_generate_short_hint": {
+    "message": "$1 碼英數字，網站不收上面那種時用",
+    "description": "Second line under \"Generate a shorter one\". $1 is the number of characters, for example 12."
+  },
+  "cs_dropdown_limit_max": {
+    "message": "照網站的限制，最多 $1 碼",
+    "description": "Second line under \"Generate a strong password\" when the site limits the password length. $1 is the longest length the site accepts."
+  },
+  "cs_dropdown_limit_max_plain": {
+    "message": "照網站的限制，最多 $1 碼，不含特殊符號",
+    "description": "Same as cs_dropdown_limit_max, when the site also rejects symbols."
+  },
+  "cs_dropdown_limit_plain": {
+    "message": "照網站的限制，不含特殊符號",
+    "description": "Same as cs_dropdown_limit_max, when the site only rejects symbols."
   },
   "cs_dropdown_no_username": {
     "message": "（沒有帳號，只有密碼）",
