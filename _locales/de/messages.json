@@ -2762,6 +2762,10 @@
   "cs_generate_no_field": {
     "message": "Kein Feld für ein neues Passwort gefunden"
   },
+  "cs_generate_too_long": {
+    "message": "Das Passwort ist zu lang. Diese Website erlaubt höchstens $1 Zeichen. Kürzen Sie es und versuchen Sie es erneut.",
+    "description": "Shown when \"Fill on page\" in the popup has a password longer than the field allows. $1 is the longest length the site accepts."
+  },
   "cs_generate_filled_copied": {
     "message": "Generiertes Passwort eingefügt und in die Zwischenablage kopiert. Klicken Sie nach dem Absenden auf „Speichern“.",
     "description": "\"Save\" is the button on the save-password card that appears after the form is submitted."
@@ -2785,6 +2789,26 @@
   "cs_dropdown_generate_hint": {
     "message": "Füllt das neue Passwort und das Bestätigungsfeld aus. Optionen im Pop-up der Symbolleiste.",
     "description": "Second line under \"Generate a strong password\". Options means the password generator options."
+  },
+  "cs_dropdown_generate_short": {
+    "message": "Kürzeres Passwort generieren",
+    "description": "Second item in the list under a new-password field, below \"Generate a strong password\"."
+  },
+  "cs_dropdown_generate_short_hint": {
+    "message": "$1 Buchstaben und Ziffern, falls die Website das obige ablehnt",
+    "description": "Second line under \"Generate a shorter one\". $1 is the number of characters, for example 12."
+  },
+  "cs_dropdown_limit_max": {
+    "message": "Passend zur Vorgabe der Website: höchstens $1 Zeichen",
+    "description": "Second line under \"Generate a strong password\" when the site limits the password length. $1 is the longest length the site accepts."
+  },
+  "cs_dropdown_limit_max_plain": {
+    "message": "Passend zu den Vorgaben der Website: höchstens $1 Zeichen, keine Sonderzeichen",
+    "description": "Same as cs_dropdown_limit_max, when the site also rejects symbols."
+  },
+  "cs_dropdown_limit_plain": {
+    "message": "Passend zur Vorgabe der Website: keine Sonderzeichen",
+    "description": "Same as cs_dropdown_limit_max, when the site only rejects symbols."
   },
   "cs_dropdown_no_username": {
     "message": "(Kein Benutzername, nur Passwort)",

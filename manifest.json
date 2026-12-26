@@ -32,6 +32,7 @@
         "src/content/click-target.js",
         "src/content/login-press.js",
         "src/content/typed-login.js",
+        "src/content/password-limits.js",
         "src/content/content.js"
       ],
       "run_at": "document_idle",

@@ -4695,6 +4695,117 @@ test('產生密碼：小視窗切到好記的密碼，網頁上的「產生強�
   await closePage(target);
 });
 
+// 離開欄位 0.15 秒後會收掉清單，馬上點回來的話，新開的清單也會被收掉，所以先等一下
+async function openGenerateList(page) {
+  await page.eval(`(document.activeElement.blur(), document.getElementById('p1').value = '', true)`);
+  await sleep(250);
+  await page.click('#p1');
+}
+
+// 點新密碼欄、從清單選一項，回傳填進去的密碼和清單上的字
+async function generateOn(page, item = '產生強密碼') {
+  await openGenerateList(page);
+  check(await listShown(page, item), '新密碼欄的清單應該有「' + item + '」');
+  const list = (await page.shadowTexts()).join('|');
+  await sleep(700);
+  await page.clickShadow(item, 'DIV');
+  const filled = await until(() => page.eval(`document.getElementById('p1').value`), 4000);
+  check(filled && filled === (await page.eval(`document.getElementById('p2').value`)), '新密碼和確認密碼要填一樣的：' + filled);
+  return { filled, list, valid: await page.eval(`document.getElementById('p1').checkValidity()`) };
+}
+
+const PLAIN_12 = /^[A-Za-z0-9]{12}$/;
+
+test('產生密碼照密碼欄的設定：上限、格式、一定要有的符號，選單寫出限制', async () => {
+  const wants = {
+    maxlength: [/^.{12}$/, '最多 12 碼'],
+    pattern: [/^[A-Za-z0-9]{10}$/, '最多 10 碼，不含特殊符號'],
+    needs: [/^(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{15}$/, '最多 15 碼'],
+  };
+  for (const [mode, [want, hint]] of Object.entries(wants)) {
+    const page = await open(ORIGIN + '/limits?mode=' + mode, 800);
+    const { filled, list, valid } = await generateOn(page);
+    check(want.test(filled), mode + ' 產生的不符合：' + filled);
+    check(valid, mode + ' 瀏覽器說不合格式：' + filled);
+    check(list.includes('照網站的限制，' + hint), mode + ' 選單要寫出限制：' + list);
+    if (mode === 'pattern') await page.screenshot(path.join(SHOTS, 'generate-limits.png'));
+    await closePage(page);
+  }
+});
+
+test('產生密碼：格式寫壞、或檢查起來很慢的網頁，照樣能產生', async () => {
+  for (const mode of ['broken', 'slow']) {
+    const page = await open(ORIGIN + '/limits?mode=' + mode, 800);
+    const { filled } = await generateOn(page);
+    check(filled.length >= 16 && filled.length <= 20, mode + ' 要照使用者的選項：' + filled);
+    await closePage(page);
+  }
+});
+
+test('產生密碼照旁邊的文字：帳號欄的說明不算，藏著的錯誤訊息也看', async () => {
+  for (const mode of ['near', 'table', 'before', 'placeholder', 'described', 'hidden']) {
+    const page = await open(ORIGIN + '/limits?mode=' + mode, 800);
+    const { filled, list } = await generateOn(page);
+    check(PLAIN_12.test(filled), mode + ' 應該是 12 碼英數字：' + filled);
+    check(list.includes('照網站的限制，最多 12 碼，不含特殊符號'), mode + ' 選單要寫出限制：' + list);
+    await closePage(page);
+  }
+});
+
+test('產生密碼：網站送出後才說限制，再產生一次就符合。JS 檢查和後端退回來都可以', async () => {
+  for (const mode of ['script', 'server']) {
+    const page = await open(ORIGIN + '/limits?mode=' + mode, 800);
+    const first = await generateOn(page);
+    check(first.filled.length >= 16 && !first.list.includes('照網站的限制'), mode + ' 一開始看不出限制：' + first.list);
+    await page.click('#send');
+    check(await until(() => safeEval(page, `document.getElementById('err').textContent.includes('6～12 碼')`)), mode + ' 網站要說不符合');
+    await sleep(800);
+    const second = await generateOn(page);
+    check(PLAIN_12.test(second.filled), mode + ' 要照錯誤訊息產生：' + second.filled);
+    await page.click('#send');
+    check(await until(async () => (await safeUrl(page)).includes('done.html')), mode + ' 這次網站要收：' + second.filled);
+    await closePage(page);
+  }
+});
+
+test('產生密碼：游標進了欄位才出現的說明，選的時候也要照著', async () => {
+  const page = await open(ORIGIN + '/limits?mode=focus', 800);
+  const { filled, list } = await generateOn(page);
+  check(!list.includes('照網站的限制'), '開清單的時候說明還沒出現：' + list);
+  check(PLAIN_12.test(filled), '選的時候已經出現了，要照著：' + filled);
+  await closePage(page);
+});
+
+test('產生密碼：沒寫限制的照使用者的選項，選「產生短一點的」是 12 碼英數字', async () => {
+  const page = await open(ORIGIN + '/limits?mode=none', 800);
+  const strong = await generateOn(page);
+  check(strong.filled.length >= 16 && /[^A-Za-z0-9]/.test(strong.filled), '沒有限制要照選項：' + strong.filled);
+  check(strong.list.includes('選項在工具列小視窗') && strong.list.includes('12 碼英數字'), '清單的說明：' + strong.list);
+  await page.screenshot(path.join(SHOTS, 'generate-filled.png'));
+  const short = await generateOn(page, '產生短一點的');
+  check(PLAIN_12.test(short.filled), '短一點的應該是 12 碼英數字：' + short.filled);
+  const list = await w.eval(`handlers['generated.list']({}, ${fromOptions})`);
+  check(list.length === 2 && list[0].password === short.filled, '兩組都要記在最近產生的：' + JSON.stringify(list));
+  await openGenerateList(page);
+  await listShown(page, '產生短一點的');
+  await page.screenshot(path.join(SHOTS, 'generate-list.png'));
+  await closePage(page);
+});
+
+test('小視窗的「填入頁面」：密碼比密碼欄的上限長就不填，說明最多幾碼', async () => {
+  const page = await open(ORIGIN + '/limits?mode=maxlength', 800);
+  const fill = (password) => w.eval(`(async () => {
+    const [tab] = await chrome.tabs.query({ url: ${JSON.stringify(ORIGIN + '/limits*')} });
+    return fillPage(tab, { generatedPassword: ${JSON.stringify(password)} });
+  })()`);
+  const long = await fill('Test-Only-13!');
+  check(!long.ok && long.error.includes('最多 12 碼'), '太長要說明：' + JSON.stringify(long));
+  check((await page.eval(`document.getElementById('p1').value`)) === '', '太長不能填');
+  check((await fill('Test-Only12!')).ok, '剛好 12 碼要能填');
+  check((await page.eval(`document.getElementById('p2').value`)) === 'Test-Only12!', '確認欄也要填');
+  await closePage(page);
+});
+
 // 健檢的標籤在帳號清單上方，點了清單只列有那個問題的帳號；問題寫在右邊詳細資料的最上面
 const healthChips = (page) => page.eval(`Array.from(document.querySelectorAll('#healthChips .chip-btn')).map((x) => x.textContent)`);
 const listedHosts = (page) => page.eval(`Array.from(document.querySelectorAll('#rows .entry-row .host')).map((x) => x.textContent)`);
@@ -7888,7 +7999,54 @@ ${url.searchParams.has('shift') ? '<div class="item" onclick="hit(this)">A0</div
   // 設新密碼的表單，兩欄都標了 new-password，「產生強密碼」會兩欄都填
   '/lock-signup': () => `<!doctype html><meta charset="utf-8"><title>lock signup</title>
 <form><input id="p1" name="password" type="password" autocomplete="new-password"><input id="p2" name="confirm" type="password" autocomplete="new-password"><button>註冊</button></form>`,
+  '/limits': (url) => limitPage(url.searchParams),
 };
+
+// 註冊頁，網站把密碼的限制寫在不同的地方。attrs 是兩個密碼欄的屬性，before、after 是新密碼欄前後的網頁
+const LIMIT_MODES = {
+  // 別的表單、服務條款、離密碼欄很遠又沒提到密碼的，都不是這個密碼欄的限制
+  none: { bottom: `<form style="display: none">密碼長度需為 6～8 碼</form><p>${'服務條款'.repeat(80)}密碼最多 8 碼</p><div style="height: 500px"></div><p>暱稱最多 10 個字</p>` },
+  focus: { after: '<small id="tip"></small><script>document.getElementById("p1").addEventListener("focus", () => setTimeout(() => { document.getElementById("tip").textContent = "6～12 碼英數字"; }, 500));</script>' },
+  maxlength: { attrs: 'maxlength="12"' },
+  pattern: { attrs: 'pattern="[A-Za-z0-9]{6,10}"' },
+  needs: { attrs: 'pattern="(?=.*\\d)(?=.*[a-z])(?=.*[A-Z])(?=.*[@$!%*?&])[A-Za-z\\d@$!%*?&]{8,15}"' },
+  broken: { attrs: 'pattern="[A-Za-z0-9"' },
+  // 不符合時要試 2 的次方次，64 碼的字串永遠比不完
+  slow: { attrs: 'pattern="(([A-Za-z0-9])+)+!"' },
+  near: { after: '<label><input type="checkbox"> 顯示</label> <small>6～<b>12</b> 碼英數字</small>' },
+  table: { wrap: (label, input, after) => `<table><tr><td>${label}</td><td>${input}${after}</td></tr></table>`, after: ' (6-12個字元，限英文及數字)' },
+  before: { before: '<div style="margin-top: 24px">6 to 12 characters, letters and numbers only</div>' },
+  placeholder: { attrs: 'placeholder="請輸入 6-12 碼英數字"' },
+  described: { attrs: 'aria-describedby="rule"', bottom: '<div style="height: 500px"></div><p id="rule">6-12 碼，不可使用特殊符號</p>' },
+  // 舊的 ASP.NET 網站，錯誤訊息一開始就在網頁裡，不符合才顯示
+  hidden: { after: '<span style="color: red; visibility: hidden">密碼長度需為 6~12 碼英數字</span>' },
+  script: { script: true },
+  server: { server: true },
+};
+
+function limitPage(query) {
+  const { attrs = '', before = '', after = '', bottom = '', wrap = (...parts) => `<p>${parts.join(' ')}</p>`, script, server } = LIMIT_MODES[query.get('mode')];
+  const refused = '密碼長度需為 6～12 碼，不可使用特殊符號';
+  const accepts = (password) => /^[A-Za-z0-9]{6,12}$/.test(password);
+  const sent = query.get('password');
+  if (sent && accepts(sent)) return '<!doctype html><meta charset="utf-8"><script>location.replace("/test/done.html")</script>';
+  return `<!doctype html><meta charset="utf-8"><title>limits</title>
+<div id="err" style="height: 200px">${server && sent ? refused : ''}</div>
+<form id="f" action="/limits">
+  <input type="hidden" name="mode" value="${query.get('mode')}">
+  <p>帳號 <input id="u" name="username" autocomplete="username"> <small>4～8 碼英數字</small></p>
+  ${before}
+  ${wrap('新密碼', `<input id="p1" name="password" type="password" autocomplete="new-password" ${attrs}>`, after)}
+  <p>確認密碼 <input id="p2" name="confirm" type="password" autocomplete="new-password"></p>
+  <button id="send">註冊</button>
+</form>${bottom}
+${script ? `<script>document.getElementById('f').addEventListener('submit', (e) => {
+  const accepts = ${accepts};
+  if (accepts(document.getElementById('p1').value)) return;
+  e.preventDefault();
+  document.getElementById('err').textContent = '${refused}';
+});</script>` : ''}`;
+}
 
 // 平常幾秒就好。電腦忙、或第一次開瀏覽器時，30 秒不夠，整套測試會一個案例都沒跑就停掉。
 // connectBackground() 裡面兩段等待加起來不能超過這個數字，錯誤訊息才說得出卡在哪一步

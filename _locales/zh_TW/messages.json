@@ -2762,6 +2762,10 @@
   "cs_generate_no_field": {
     "message": "找不到可以填的新密碼欄"
   },
+  "cs_generate_too_long": {
+    "message": "密碼太長，這個網站最多 $1 碼。改短一點再填。",
+    "description": "Shown when \"Fill on page\" in the popup has a password longer than the field allows. $1 is the longest length the site accepts."
+  },
   "cs_generate_filled_copied": {
     "message": "已填入產生的密碼，也複製到剪貼簿了。送出後記得按「儲存」。",
     "description": "\"Save\" is the button on the save-password card that appears after the form is submitted."
@@ -2785,6 +2789,26 @@
   "cs_dropdown_generate_hint": {
     "message": "填進新密碼和確認欄，選項在工具列小視窗",
     "description": "Second line under \"Generate a strong password\". Options means the password generator options."
+  },
+  "cs_dropdown_generate_short": {
+    "message": "產生短一點的",
+    "description": "Second item in the list under a new-password field, below \"Generate a strong password\"."
+  },
+  "cs_dropdown_generate_short_hint": {
+    "message": "$1 碼英數字，網站不收上面那種時用",
+    "description": "Second line under \"Generate a shorter one\". $1 is the number of characters, for example 12."
+  },
+  "cs_dropdown_limit_max": {
+    "message": "照網站的限制，最多 $1 碼",
+    "description": "Second line under \"Generate a strong password\" when the site limits the password length. $1 is the longest length the site accepts."
+  },
+  "cs_dropdown_limit_max_plain": {
+    "message": "照網站的限制，最多 $1 碼，不含特殊符號",
+    "description": "Same as cs_dropdown_limit_max, when the site also rejects symbols."
+  },
+  "cs_dropdown_limit_plain": {
+    "message": "照網站的限制，不含特殊符號",
+    "description": "Same as cs_dropdown_limit_max, when the site only rejects symbols."
   },
   "cs_dropdown_no_username": {
     "message": "（沒有帳號，只有密碼）",

@@ -2762,6 +2762,10 @@
   "cs_generate_no_field": {
     "message": "입력할 새 비밀번호 입력란을 찾지 못했습니다"
   },
+  "cs_generate_too_long": {
+    "message": "비밀번호가 너무 깁니다. 이 사이트는 최대 $1자입니다. 짧게 바꾼 후 다시 입력하세요.",
+    "description": "Shown when \"Fill on page\" in the popup has a password longer than the field allows. $1 is the longest length the site accepts."
+  },
   "cs_generate_filled_copied": {
     "message": "생성한 비밀번호를 입력하고 클립보드에도 복사했습니다. 제출한 후 '저장'을 누르세요.",
     "description": "\"Save\" is the button on the save-password card that appears after the form is submitted."
@@ -2785,6 +2789,26 @@
   "cs_dropdown_generate_hint": {
     "message": "새 비밀번호와 확인 입력란에 입력합니다. 옵션은 툴바 팝업에 있습니다.",
     "description": "Second line under \"Generate a strong password\". Options means the password generator options."
+  },
+  "cs_dropdown_generate_short": {
+    "message": "더 짧게 생성",
+    "description": "Second item in the list under a new-password field, below \"Generate a strong password\"."
+  },
+  "cs_dropdown_generate_short_hint": {
+    "message": "영문과 숫자 $1자. 위의 비밀번호를 사이트가 받지 않을 때 사용",
+    "description": "Second line under \"Generate a shorter one\". $1 is the number of characters, for example 12."
+  },
+  "cs_dropdown_limit_max": {
+    "message": "사이트 제한에 맞춤: 최대 $1자",
+    "description": "Second line under \"Generate a strong password\" when the site limits the password length. $1 is the longest length the site accepts."
+  },
+  "cs_dropdown_limit_max_plain": {
+    "message": "사이트 제한에 맞춤: 최대 $1자, 특수 문자 제외",
+    "description": "Same as cs_dropdown_limit_max, when the site also rejects symbols."
+  },
+  "cs_dropdown_limit_plain": {
+    "message": "사이트 제한에 맞춤: 특수 문자 제외",
+    "description": "Same as cs_dropdown_limit_max, when the site only rejects symbols."
   },
   "cs_dropdown_no_username": {
     "message": "(사용자 이름 없이 비밀번호만 있음)",
