@@ -3,7 +3,7 @@
 (() => {
   const PK = (globalThis.PK ??= {});
 
-  // 有的瀏覽器重新載入擴充功能也算第一次安裝，資料還在，所以要看有沒有用過。
+  // 是不是第一次安裝由瀏覽器判斷，萬一判斷錯，看得出用過的也不開，不打擾已經在用的人。
   // 先看保護方式：鎖著的時候讀帳號會丟錯誤
   async function neverUsed() {
     if ((await PK.settings.getSettings()).lock.mode !== 'off') return false;
