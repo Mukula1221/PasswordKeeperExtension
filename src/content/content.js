@@ -1282,6 +1282,8 @@
       if (fieldIcon && fieldIcon.field === field) hideFieldIcon();
     });
     field.addEventListener('blur', () => setTimeout(() => {
+      // 馬上又點回來的，清單是新開的，不能收
+      if (document.hasFocus() && document.activeElement === field) return;
       if (dropdown && dropdown.anchor === field && PK.contentUi.root() && !PK.contentUi.root().activeElement) closeDropdown();
     }, 150));
   }

@@ -859,6 +859,20 @@ test('三欄登入：小視窗和管理頁的帳號只露頭尾，身分證字�
   await closePage(page);
 });
 
+test('帳號清單：離開欄位又馬上點回來，清單留著；真的離開就收起來', async () => {
+  await seedEntry('right');
+  const page = await open(ORIGIN + '/question', 1000);
+  const listed = async () => (await page.shadowTexts()).includes('test-user@example.test');
+  await page.click('#u');
+  check(await until(listed), '點欄位要有清單');
+  await page.eval(`(() => { const u = document.getElementById('u'); u.blur(); u.focus(); })()`);
+  await sleep(600);
+  check(await listed(), '馬上點回來，清單要留著');
+  await page.eval(`document.getElementById('u').blur()`);
+  check(await until(async () => !(await listed()), 3000), '真的離開要收起來');
+  await closePage(page);
+});
+
 // ---- 「填錯了？」 ----
 
 // 打開清單，按「填錯了？」，等標籤可以點
