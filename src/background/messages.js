@@ -535,7 +535,7 @@
           if (i < 0) continue;
           const t = vault.trash[i];
           if (vault.entries.some((e) => e.host === t.host && e.username === t.username)) {
-            out.skipped.push({ host: t.host, username: t.username });
+            out.skipped.push({ host: t.host, username: t.username, form: t.form });
             continue;
           }
           vault.trash.splice(i, 1);

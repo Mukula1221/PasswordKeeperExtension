@@ -794,6 +794,41 @@ test('三欄登入：存過的網銀，點密碼欄看得到帳號，不再跳�
   await closePage(page);
 });
 
+test('三欄登入：小視窗和管理頁的帳號只露頭尾，身分證字號遮起來，可以看、可以移除', async () => {
+  await seedMany('臺銀');
+  const hidden = (text, where) => check(text.includes('de••••er') && !/demo88user|ID-1/.test(text), where + ' 只能露頭尾：' + text.slice(0, 300));
+  const popup = await popupOn(manyUrl('臺銀'));
+  await until(() => popup.eval(`document.getElementById('list').children.length > 0`));
+  hidden(await popup.eval(`document.getElementById('list').innerText`), '小視窗');
+  await popup.eval(`(() => { const s = document.getElementById('search'); s.value = '127.0'; s.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  await until(() => popup.eval(`document.getElementById('searchList').innerText.includes('••••')`));
+  hidden(await popup.eval(`document.getElementById('searchList').innerText`), '小視窗的搜尋');
+  await closePage(popup);
+
+  const page = await open('chrome-extension://' + extId + '/src/options/options.html#passwords', 1200);
+  hidden(await page.eval(`document.getElementById('rows').innerText`), '管理頁的列表');
+  await page.eval(`document.querySelector('#rows .entry-open').click()`);
+  const pane = () => page.eval(`document.getElementById('detailPane').innerText`);
+  check(await until(async () => (await pane()).includes('身分證字號')), '詳細資料要有其他欄位：' + (await pane()));
+  hidden(await pane(), '詳細資料');
+  await page.screenshot(path.join(SHOTS, 'many-detail.png'));
+  const inRow = (label, button) => page.eval(`(() => {
+    const row = Array.from(document.querySelectorAll('#detailPane .field')).find((r) => r.innerText.startsWith(${JSON.stringify(label)}));
+    Array.from(row.querySelectorAll('button')).find((x) => x.textContent === ${JSON.stringify(button)}).click();
+  })()`);
+  await inRow('帳號', '顯示');
+  await inRow('身分證字號', '顯示');
+  check((await pane()).includes('demo88user') && (await pane()).includes('ID-1'), '按顯示要看得到：' + (await pane()));
+  await inRow('身分證字號', '移除');
+  check(await until(async () => !(await pane()).includes('身分證字號')), '按移除要拿掉');
+  const [saved] = await manySaved();
+  check(saved.form.fields[0].fill === 'none' && !('value' in saved.form.fields[0]) && saved.password === 'right', '只拿掉那一欄：' + JSON.stringify(saved));
+  await w.eval(`loadEntries().then(([e]) => handlers['entries.delete']({ id: e.id }, ${fromOptions})).then(() => true)`);
+  await page.goto('chrome-extension://' + extId + '/src/options/options.html?again#trash', 1500);
+  hidden(await page.eval(`document.getElementById('tab-trash').innerText`), '回收桶');
+  await closePage(page);
+});
+
 test('自動按登入：猜不到表單外的 div 按鈕，不會送出', async () => {
   await seedEntry('right');
   await w.eval(`handlers['autoSubmit.set']({ host: '127.0.0.1', enabled: true })`);

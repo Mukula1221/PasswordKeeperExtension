@@ -84,7 +84,7 @@
     for (const entry of entries) {
       const row = el('div', 'entry');
       row.appendChild(initialOf(entry.username || entry.host));
-      const u = el('div', 'u', entry.username || t('pop_no_username'));
+      const u = el('div', 'u', PK.accountName.of(entry) || t('pop_no_username'));
       if (entry.host !== host) u.appendChild(el('div', 'h', entry.host));
       const fill = el('button', 'primary small', t('pop_fill'));
       fill.addEventListener('click', async () => {
@@ -265,7 +265,7 @@
     for (const entry of searchResults) {
       const row = el('div', 'entry');
       row.appendChild(initialOf(entry.host));
-      const u = el('div', 'u', entry.username || t('pop_search_no_username'));
+      const u = el('div', 'u', PK.accountName.of(entry) || t('pop_search_no_username'));
       u.appendChild(el('div', 'h', entry.host));
       const open = el('button', 'primary small', t('pop_open'));
       open.addEventListener('click', () => openSite(entry));
