@@ -45,6 +45,12 @@ Edge と Chrome では、ストア以外の `.crx` ファイルを直接イン�
 Get-FileHash password-keeper-1.14.0.zip
 ```
 
+1.29.0 からは、[GitHub CLI](https://cli.github.com/) で、このプロジェクトが GitHub 上でビルドしたファイルであることも確認できます。
+
+```powershell
+gh attestation verify password-keeper-1.29.0.zip --repo Mukula1221/PasswordKeeperExtension
+```
+
 ### Firefox（テスト用）
 
 Firefox 版はまだ公開していません。今すぐ試したい場合は、Firefox に一時的に読み込めます。一時的に読み込んだ拡張機能は Firefox を閉じると削除されるため、次回また読み込む必要があります。パスワードの唯一の保存先にはせず、残したいものは暗号化バックアップをエクスポートしてください。

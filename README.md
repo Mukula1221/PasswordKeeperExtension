@@ -45,6 +45,12 @@ Edge 和 Chrome 不讓商店以外的 `.crx` 安裝檔直接安裝，所以要�
 Get-FileHash password-keeper-1.14.0.zip
 ```
 
+1.29.0 起也可以用 [GitHub CLI](https://cli.github.com/) 確認檔案真的是這個專案在 GitHub 上打包的：
+
+```powershell
+gh attestation verify password-keeper-1.29.0.zip --repo Mukula1221/PasswordKeeperExtension
+```
+
 ### Firefox（測試用）
 
 Firefox 版還沒上架。想先試的話，可以在 Firefox 暫時載入。暫時載入的擴充功能，關掉 Firefox 就會移除，下次要再載入一次。不要拿它存唯一一份的密碼，要留著的記得匯出加密備份。

@@ -298,7 +298,7 @@ node test/e2e/run.js
 7. 推標籤之後，GitHub Actions 分三段跑，前一段過了才跑下一段：
    1. 檢查：確認標籤跟 `manifest.json` 的版本一樣，再跑單元測試。
    2. 整套 Edge 的 e2e。
-   3. 打包並建立標題是 `v1.14.0` 的 Release，附上 `password-keeper-1.14.0.zip`、`password-keeper-1.14.0-chromium-store.zip`、`password-keeper-1.14.0-firefox.zip` 和各自的 `.sha256`。Release 頁面上 GitHub 自己加的「Source code (zip)」是原始碼，不能直接載入，要下載的是 `password-keeper-版本號.zip`。
+   3. 打包並建立標題是 `v1.14.0` 的 Release，附上 `password-keeper-1.14.0.zip`、`password-keeper-1.14.0-chromium-store.zip`、`password-keeper-1.14.0-firefox.zip` 和各自的 `.sha256`。最後替三個 zip 加上建置來源證明，驗證的指令在 `README.md` 的「下載安裝」。Release 頁面上 GitHub 自己加的「Source code (zip)」是原始碼，不能直接載入，要下載的是 `password-keeper-版本號.zip`。
 
    整個大約要等 20 分鐘，幾乎都是 e2e 的時間（2026-12-26 量的）。
 

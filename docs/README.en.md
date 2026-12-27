@@ -45,6 +45,12 @@ To check that the download hasn't been changed, compute its hash in PowerShell a
 Get-FileHash password-keeper-1.14.0.zip
 ```
 
+From 1.29.0, you can also use [GitHub CLI](https://cli.github.com/) to confirm that the file was built by this project on GitHub:
+
+```powershell
+gh attestation verify password-keeper-1.29.0.zip --repo Mukula1221/PasswordKeeperExtension
+```
+
 ### Firefox (for testing)
 
 The Firefox version isn't published yet. To try it now, load it temporarily in Firefox. A temporarily loaded extension is removed when you close Firefox, so you have to load it again next time. Don't keep the only copy of your passwords in it, and export an encrypted backup of anything you want to keep.

@@ -48,6 +48,10 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: write
+      # 這三個給最後一步「建置來源證明」用
+      id-token: write
+      attestations: write
+      artifact-metadata: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -63,3 +67,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$GITHUB_REF_NAME" --verify-tag dist/*.zip dist/*.sha256 dist/store/*.zip dist/store/*.sha256 --title "$GITHUB_REF_NAME" --notes-file release-notes.md
+      # 證明 zip 是這個 repo 的這個 workflow 打包的。有人偷了帳號換掉 Release 上的檔案時，驗證會不過。
+      # 放在建立 Release 之後：證明做不出來時 Release 還是會有，這個工作會標成失敗
+      - name: 建置來源證明
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            dist/*.zip
+            dist/store/*.zip
