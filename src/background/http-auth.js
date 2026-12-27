@@ -34,6 +34,9 @@
     setTimeout(() => authAttempts.delete(details.requestId), 60 * 1000);
     if (count > 1) return {};
     if (await PK.lock.isLocked()) return {};
+    // 使用者關掉自動填入，就是不要小管家自己把帳密交出去，這裡也算
+    const { autoFill, noAutoFillHosts } = await PK.settings.getSettings();
+    if (!autoFill || noAutoFillHosts.includes(host)) return {};
     const entries = PK.entries.rankEntries(await PK.vault.loadEntries(), host);
     if (!entries.length) return {};
     // http 的驗證視窗會把帳密用明文送出去。帳號是在 https 存的就不回答，讓瀏覽器的視窗照常跳出來

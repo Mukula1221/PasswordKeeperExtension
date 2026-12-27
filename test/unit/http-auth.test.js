@@ -50,3 +50,21 @@ test('帳密視窗：別的網站框進來的請求，就算存了帳號也不�
   const direct = await answer({ ...base, requestId: '2', type: 'main_frame', method: 'GET' });
   assert.equal(direct.authCredentials.username, 'admin');
 });
+
+test('帳密視窗：總開關或這個網站的自動填入關掉，就讓視窗照常跳', async () => {
+  for (const [what, msg, answered] of [
+    ['都開著', { type: 'settings.set', patch: { autoFill: true } }, true],
+    ['總開關關掉', { type: 'settings.set', patch: { autoFill: false } }, false],
+    ['這個網站關掉', { type: 'autoFill.setSite', host: HOST, enabled: false }, false],
+    ['別的網站關掉', { type: 'autoFill.setSite', host: 'other.example.com', enabled: false }, true],
+  ]) {
+    const bg = loadBackground();
+    await bg.settle();
+    await bg.send({ type: 'entries.save', entry: { url: 'http://' + HOST, username: 'admin', password: 'Test-Only-nas' } }, OPTIONS);
+    const res = await bg.send(msg, OPTIONS);
+    assert.ok(res.ok, res.error);
+    const [listener] = bg.chrome.webRequest.onAuthRequired.listeners;
+    const reply = await new Promise((resolve) => listener({ url: 'http://' + HOST + '/', challenger: { host: HOST }, requestId: '1', type: 'main_frame', method: 'GET' }, resolve));
+    assert.equal(!!reply.authCredentials, answered, what);
+  }
+});
