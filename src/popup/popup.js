@@ -5,7 +5,7 @@
   const { t, tn } = PK.i18n;
   const pkWebAuthn = PK.webauthnClient;
 
-  const { $, el, fromBackground } = PK.page;
+  const { $, el, fromBackground, onEnter, whileDisabled } = PK.page;
   const { send, toast } = PK.page.pageHelpers({ noResponse: () => t('pop_no_response'), toastMs: 2000 });
 
   let tab = null;
@@ -117,10 +117,19 @@
     $('pickCount').textContent = tn('pop_page_rule_count', pageCount);
   }
 
+  // 已經問過「要更新嗎」的帳號，null 是還沒問過。帳號可以是空的
+  let askedUser = null;
+
+  function resetAsked() {
+    askedUser = null;
+    $('addError').textContent = '';
+    $('addSave').textContent = t('pop_save');
+  }
+
   function showAddForm(show) {
     $('addForm').hidden = !show;
     $('addBtn').hidden = show;
-    $('addError').textContent = '';
+    resetAsked();
     if (show) {
       $('addUser').value = '';
       $('addPass').value = '';
@@ -136,22 +145,38 @@
     p.type = show ? 'text' : 'password';
     $('addEye').textContent = show ? t('pop_hide') : t('pop_show');
   });
-  $('addSave').addEventListener('click', async () => {
+  $('addUser').addEventListener('input', resetAsked);
+
+  async function saveNew() {
     const username = $('addUser').value.trim();
     const password = $('addPass').value;
     if (!password) {
       $('addError').textContent = t('pop_password_required');
       return;
     }
-    const res = await send({ type: 'entries.save', entry: { host, origin, username, password } });
-    if (!res.ok) {
-      $('addError').textContent = res.error;
-      return;
-    }
-    showAddForm(false);
-    toast(res.data.action === 'updated' ? t('pop_updated') : t('pop_added'));
-    await render();
+    await whileDisabled($('addSave'), async () => {
+      const res = await send({ type: 'entries.save', entry: { host, origin, username, password }, ask: askedUser !== username });
+      if (!res.ok) {
+        $('addError').textContent = res.error;
+        return;
+      }
+      // 已經存過的，第一下只問，再按一次才更新
+      if (res.data.action === 'exists') {
+        askedUser = username;
+        $('addError').textContent = t('opt_confirm_update_existing', host, PK.accountName.of(res.data.entry) || t('pop_no_username'));
+        $('addSave').textContent = t('cs_banner_update');
+        return;
+      }
+      showAddForm(false);
+      toast(res.data.action === 'updated' ? t('pop_updated') : t('pop_added'));
+      await render();
+    });
+  }
+  $('addSave').addEventListener('click', (e) => {
+    // 連點兩下的第二下不算，不然問完「要更新嗎」馬上就更新了
+    if (e.detail < 2) saveNew();
   });
+  $('addForm').addEventListener('keydown', onEnter(saveNew));
 
   $('autoFill').addEventListener('change', async (e) => {
     const res = await send({ type: 'autoFill.setSite', host, enabled: e.target.checked });

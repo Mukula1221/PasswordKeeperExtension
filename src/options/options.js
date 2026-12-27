@@ -7,7 +7,7 @@
   const { tipIcon } = PK.tip;
   const CHANGELOG = PK.changelog;
 
-  const { $, el, fromBackground, newPasswordError } = PK.page;
+  const { $, el, fromBackground, newPasswordError, onEnter, whileDisabled } = PK.page;
   const { send, toast } = PK.page.pageHelpers({ noResponse: () => t('opt_no_response'), toastMs: 2500 });
 
   const nameOf = (entry) => PK.accountName.of(entry) || t('opt_no_username');
@@ -1815,7 +1815,8 @@
     p.type = show ? 'text' : 'password';
     $('fEye').textContent = show ? t('opt_hide') : t('opt_show');
   });
-  $('fSave').addEventListener('click', async () => {
+
+  async function saveEntry() {
     const entry = {
       url: $('fUrl').value.trim(),
       username: $('fUser').value.trim(),
@@ -1830,20 +1831,25 @@
       $('fError').textContent = t('opt_password_empty');
       return;
     }
-    const save = (ask) => send({ type: 'entries.save', entry, id: editingId || undefined, ask });
-    let res = await save(true);
-    if (res.ok && res.data.action === 'exists') {
-      if (!confirm(t('opt_confirm_update_existing', res.data.entry.host, nameOf(res.data.entry)))) return;
-      res = await save(false);
-    }
-    if (!res.ok) {
-      $('fError').textContent = res.error;
-      return;
-    }
-    $('dialog').close();
-    toast(res.data.action === 'updated' ? t('opt_updated') : t('opt_added'));
-    await load();
-  });
+    // 存到一半又按一次的話，會查到剛存好的那一筆，問使用者要不要更新
+    await whileDisabled($('fSave'), async () => {
+      const save = (ask) => send({ type: 'entries.save', entry, id: editingId || undefined, ask });
+      let res = await save(true);
+      if (res.ok && res.data.action === 'exists') {
+        if (!confirm(t('opt_confirm_update_existing', res.data.entry.host, nameOf(res.data.entry)))) return;
+        res = await save(false);
+      }
+      if (!res.ok) {
+        $('fError').textContent = res.error;
+        return;
+      }
+      $('dialog').close();
+      toast(res.data.action === 'updated' ? t('opt_updated') : t('opt_added'));
+      await load();
+    });
+  }
+  $('fSave').addEventListener('click', saveEntry);
+  $('dialog').addEventListener('keydown', onEnter(saveEntry));
 
   // ---- 匯入 / 匯出 CSV（欄位和 Edge、Chrome 匯出的格式一樣：name,url,username,password,note）----
   // 這個格式 Chrome、Edge、Firefox、Safari 都能直接匯入。匯入這邊另外看得懂 Firefox、Safari 和常見密碼管理程式的檔案。
@@ -2086,12 +2092,7 @@
         finish(a);
       };
       const onCancel = () => finish(null);
-      const onKey = (e) => {
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          onOk();
-        }
-      };
+      const onKey = onEnter(onOk);
       // 按 Esc 瀏覽器會自己關掉 dialog，要攔下來走同一條取消的路
       const onEsc = (e) => {
         e.preventDefault();

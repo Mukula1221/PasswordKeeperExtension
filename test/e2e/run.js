@@ -6708,6 +6708,94 @@ test('管理頁：新增已經存過的帳號會先問，按取消什麼都不�
   await closePage(page);
 });
 
+// 對話框和表單用鍵盤打字，跟真人一樣
+async function fillBy(page, values) {
+  for (const [selector, text] of Object.entries(values)) {
+    await page.eval(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); e.focus(); e.select(); })()`);
+    await page.send('Input.insertText', { text });
+  }
+}
+const pressEnter = (page) => page.press('Enter', 'Enter', 13, '\r');
+
+test('管理頁：新增密碼時在欄位按 Enter 就儲存，連按兩下只存一次；備註裡是換行，在「取消」上按是取消', async () => {
+  const page = await open('chrome-extension://' + extId + '/src/options/options.html', 1200);
+  const dialogOpen = () => page.eval("document.getElementById('dialog').open");
+  const saved = () => w.eval("loadEntries().then((l) => l.map((e) => [e.host, e.username, e.password, e.note].join()).join('|'))");
+  await page.eval("(window.__asked = [], window.confirm = (text) => (window.__asked.push(text), false), true)");
+  await page.click('#add');
+  await fillBy(page, { '#fUrl': 'enter.example', '#fUser': 'someone', '#fPass': 'Test-Only-1', '#fNote': '第一行' });
+  await pressEnter(page);
+  await page.send('Input.insertText', { text: '第二行' });
+  check((await dialogOpen()) && (await saved()) === '', '在備註按 Enter 不能儲存');
+  await page.eval("document.getElementById('fPass').focus()");
+  // 存檔慢的時候，第二下會在第一下存好之後才檢查有沒有存過
+  await w.eval("(PK.__save = PK.vault.modifyEntries, PK.vault.modifyEntries = async (fn) => { await new Promise((r) => setTimeout(r, 400)); return PK.__save(fn); }, true)");
+  try {
+    await pressEnter(page);
+    await pressEnter(page);
+    check(await until(async () => !(await dialogOpen()), 4000), '在密碼欄按 Enter 要儲存');
+    await sleep(900);
+  } finally {
+    await w.eval('(PK.vault.modifyEntries = PK.__save, delete PK.__save, true)');
+  }
+  check((await saved()) === 'enter.example,someone,Test-Only-1,第一行\n第二行', '只存一次：' + (await saved()));
+  check(!(await page.eval('window.__asked')).length, '不能問「已經存過」：' + JSON.stringify(await page.eval('window.__asked')));
+  await page.click('#add');
+  await fillBy(page, { '#fUrl': 'cancel.example', '#fPass': 'Test-Only-2' });
+  await page.eval("document.getElementById('fCancel').focus()");
+  await pressEnter(page);
+  await sleep(400);
+  check(!(await dialogOpen()) && !(await saved()).includes('cancel.example'), '在「取消」上按 Enter 是取消');
+  await page.eval("window.__pw = 'waiting'; askPassword({ title: '測試', confirm: false }).then((v) => { window.__pw = v; }); document.getElementById('pw1').value = 'Test-Only-3'; document.getElementById('pwCancel').focus(); true");
+  await pressEnter(page);
+  await sleep(300);
+  check((await page.eval('window.__pw')) === null, '備份密碼的視窗，在「取消」上按 Enter 也是取消');
+  await closePage(page);
+});
+
+// Edge、Chrome 會把網站裡的空白換成 %20，看起來像真的網站，Node 不會，單元測試測不到
+test('管理頁：網站打「abc def」不能新增，要說格式不對', async () => {
+  const page = await open('chrome-extension://' + extId + '/src/options/options.html', 1200);
+  await page.click('#add');
+  await fillBy(page, { '#fUrl': 'abc def', '#fPass': 'Test-Only-1' });
+  await page.click('#fSave');
+  await sleep(600);
+  check((await page.eval("document.getElementById('fError').textContent")) === '網站的格式不對', '要說格式不對：' + (await page.eval("document.getElementById('fError').textContent")));
+  check((await w.eval('loadEntries().then((l) => l.length)')) === 0, '不能存');
+  await closePage(page);
+});
+
+test('小視窗：新增已經存過的帳號先問，改了帳號重新算，再按一次才更新；按 Enter 也能儲存', async () => {
+  await seedEntry('right');
+  const popup = await popupOn(ORIGIN + '/question');
+  const state = () => popup.eval("({ open: !document.getElementById('addForm').hidden, error: document.getElementById('addError').textContent, button: document.getElementById('addSave').textContent })");
+  const saved = () => w.eval("loadEntries().then((l) => l.map((e) => [e.username, e.password].join()).sort().join('|'))");
+  await popup.click('#addBtn');
+  await fillBy(popup, { '#addUser': 'test-user@example.test', '#addPass': 'Test-Only-new' });
+  await popup.click('#addSave');
+  check(await until(async () => (await state()).error.includes('「test-user@example.test」已經存過，要更新嗎'), 3000), '要先問：' + JSON.stringify(await state()));
+  check((await state()).button === '更新' && (await saved()) === 'test-user@example.test,right', '問的時候不能改：' + (await saved()));
+  check((await popup.eval('document.activeElement.id')) === 'addSave', '焦點要留在按鈕上，才能接著用鍵盤按');
+  // 習慣連點兩下的人，第二下不能當成回答「更新」。問句會把按鈕往下推，用座標點不一定點得到，所以直接送
+  await popup.eval("document.getElementById('addSave').dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 }))");
+  await sleep(500);
+  check((await saved()) === 'test-user@example.test,right', '連點兩下的第二下不算：' + (await saved()));
+  await popup.screenshot(path.join(SHOTS, 'popup-add-existing.png'));
+  await fillBy(popup, { '#addUser': 'second' });
+  check((await state()).error === '' && (await state()).button === '儲存', '改了帳號要重新算：' + JSON.stringify(await state()));
+  await popup.eval("document.getElementById('addPass').focus()");
+  await pressEnter(popup);
+  check(await until(async () => !(await state()).open, 3000), '沒存過的，按 Enter 直接新增：' + JSON.stringify(await state()));
+  await popup.click('#addBtn');
+  check((await state()).button === '儲存', '重新打開要是「儲存」');
+  await fillBy(popup, { '#addUser': 'test-user@example.test', '#addPass': 'Test-Only-new' });
+  await popup.click('#addSave');
+  await until(async () => (await state()).button === '更新', 3000);
+  await popup.click('#addSave');
+  check(await until(async () => (await saved()) === 'second,Test-Only-new|test-user@example.test,Test-Only-new', 3000), '再按一次才更新：' + (await saved()));
+  await closePage(popup);
+});
+
 // 有些網頁一按下滑鼠、或游標一離開密碼欄，就把密碼換成別的，等到點擊已經來不及。odd 是看不出加密過的字串
 function earlySwapPage(url) {
   const [on, kind] = url.searchParams.get('mode').split('-');
