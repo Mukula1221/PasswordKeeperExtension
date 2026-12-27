@@ -6,7 +6,7 @@
 // 4. 點帳號或密碼欄時跳出帳號清單讓使用者選（可以用鍵盤操作）
 // 5. 設新密碼的表單裡提供「產生強密碼」
 // 6. 讓使用者選一顆按鈕，之後開到那一頁就自動點（自動點選）
-// 所有畫面都畫在 shadow DOM 裡，網頁本身的 CSS 和 JS 碰不到（見 ui.js）。找欄位在 fields.js，自動點選找按鈕在 click-target.js，分辨按的是不是登入在 login-press.js，記住使用者打的帳密在 typed-login.js，看網站對新密碼的限制在 password-limits.js，分辨註冊頁和登入頁在 signup-form.js，選了下拉選單才出現的欄位在 extra-field.js，三欄以上的登入框在 login-form.js。
+// 所有畫面都畫在 shadow DOM 裡，網頁本身的 CSS 和 JS 碰不到（見 ui.js）。找欄位在 fields.js，自動點選找按鈕在 click-target.js，分辨按的是不是登入在 login-press.js，記住使用者打的帳密在 typed-login.js，看網站對新密碼的限制在 password-limits.js，分辨註冊頁和登入頁在 signup-form.js，選了下拉選單才出現的欄位在 extra-field.js，三欄以上的登入框在 login-form.js，填錯時欄位旁邊的標籤在 field-labels.js。
 (() => {
   const PK = (globalThis.PK ??= {});
   // 同一個環境載入第二次時不要重複掛事件
@@ -21,7 +21,7 @@
   const { forget: forgetPressed, forgetField, forgetValue, remember, valuesFor } = PK.typedLogin;
   const { fieldLimits, limitsFor, shorter } = PK.passwordLimits;
   const { loginButton, marksNew, setsNewPassword, submitKind } = PK.signupForm;
-  const { MIN_FIELDS, assign, describe, fieldsIn, match, partly } = PK.loginForm;
+  const { MAX_FIELDS, MIN_FIELDS, assign, describe, fieldsIn, find, match, partly } = PK.loginForm;
   const { extraFilled, fillExtra, forgetExtra, isFillingExtra, readExtra, undoExtra } = PK.extraField;
 
   const HOST = location.hostname.toLowerCase();
@@ -56,6 +56,13 @@
       otherField: t('cs_other_field'),
       formSaved: t('cs_form_saved'),
       formChanged: t('cs_form_changed'),
+      wrongFill: t('cs_wrong_fill'),
+      labelsTitle: t('cs_labels_title'),
+      labelsHint: t('cs_labels_hint'),
+      labelsSave: t('cs_labels_save'),
+      labelsTyped: t('cs_labels_typed'),
+      labelsNone: t('cs_labels_none'),
+      labelsSaved: t('cs_labels_saved'),
       bannerUsername: t('cs_banner_username'),
       bannerPassword: t('cs_banner_password'),
       bannerShow: t('cs_banner_show'),
@@ -226,6 +233,9 @@
     setValue(field, value);
   }
 
+  // 每個登入框最後填的是哪個帳號，值是帳號的 id
+  const filledFrom = new WeakMap();
+
   // 填三欄以上的其他欄位。這個帳號沒記的那幾欄，拿掉前一個帳號填的
   function fillOthers(box, form, force) {
     let did = false;
@@ -270,7 +280,10 @@
       if (entry.extra) fillExtra(group, entry.extra, { force, allowed: () => before === lockCount }).catch((err) => console.warn(TAG, err));
       else undoExtra(group.container);
     }
-    if (did && entry.id) send({ type: 'entries.touch', id: entry.id });
+    if (did && entry.id) {
+      filledFrom.set(box.container, entry.id);
+      send({ type: 'entries.touch', id: entry.id });
+    }
     return did;
   }
 
@@ -731,6 +744,76 @@
     return plain ? TEXT.dropdownLimitPlain : TEXT.dropdownGenerateHint;
   }
 
+  // 清單最下面的「填錯了？」。三欄以上才有得換，要先看得出是在調整哪個帳號
+  function wrongFillChoice(group, entries) {
+    const count = group.pass ? fieldsIn(group.container).length : 0;
+    if (count < MIN_FIELDS || count > MAX_FIELDS) return [];
+    const id = filledFrom.get(group.container);
+    const entry = entries.find((e) => e.id === id) || (entries.length === 1 ? entries[0] : null);
+    return entry ? [{ className: 'more', label: TEXT.wrongFill, onPick: () => openLabels(group, entry) }] : [];
+  }
+
+  // 欄位旁邊標出填了什麼，讓使用者換。按「記住」才存，按「取消」恢復原樣
+  function openLabels(group, entry) {
+    const inputs = fieldsIn(group.container);
+    const pageFields = inputs.map((input) => describe(input));
+    const saved = entry.form ? entry.form.fields : [];
+    const dots = '••••••••';
+    const choices = [
+      { key: 'user', label: TEXT.bannerUsername, hint: PK.accountName.of(entry) },
+      { key: 'pass', label: TEXT.bannerPassword, hint: dots },
+      ...saved.flatMap((f, i) => (f.fill === 'value' ? [{ key: 'value' + i, label: f.label || TEXT.otherField, hint: dots }] : [])),
+      { key: 'typed', label: TEXT.labelsTyped },
+      { key: 'none', label: TEXT.labelsNone },
+    ];
+    const chosen = inputs.map(() => 'none');
+    if (entry.form) find(entry.form, pageFields).forEach((at, i) => at >= 0 && (chosen[at] = saved[i].fill === 'value' ? 'value' + i : saved[i].fill));
+    for (const [key, input] of [['user', group.user], ['pass', group.pass]]) {
+      const at = inputs.indexOf(input);
+      if (at >= 0 && !chosen.includes(key) && chosen[at] === 'none') chosen[at] = key;
+    }
+    const before = inputs.map((input) => input.value);
+    const valueOf = (key) => (key === 'user' ? entry.username : key === 'pass' ? entry.password : saved[Number(key.slice(5))].value);
+
+    PK.fieldLabels.open({
+      inputs,
+      names: pageFields.map((f) => f.label),
+      choices,
+      chosen,
+      texts: { title: TEXT.labelsTitle, hint: TEXT.labelsHint, cancel: TEXT.cancel, save: TEXT.labelsSave },
+      armMs: ARM_MS,
+      meant: (e, box, shownAt, seen) => userMeant(e, box, shownAt, PK.fieldLabels.cancel, seen),
+      onChange(now, changed) {
+        forgetPressed();
+        for (const i of changed) {
+          fillSecret(inputs[i], now[i] === 'typed' || now[i] === 'none' ? '' : valueOf(now[i]));
+          if (now[i] === 'typed') inputs[i].focus();
+        }
+      },
+      async onSave(now) {
+        const fields = pageFields.map(({ value, ...f }, i) => {
+          if (['user', 'pass', 'none'].includes(now[i])) return { ...f, fill: now[i] };
+          const text = now[i] === 'typed' ? inputs[i].value.trim() : valueOf(now[i]);
+          return text ? { ...f, fill: 'value', value: text } : { ...f, fill: 'none' };
+        });
+        const res = await send({ type: 'entries.saveForm', id: entry.id, form: { fields } });
+        if (!res.ok) {
+          toast(formatText(TEXT.saveFailed, res.error));
+          return;
+        }
+        PK.fieldLabels.close();
+        cache = null;
+        savedForms = null;
+        toast(TEXT.labelsSaved);
+      },
+      onCancel() {
+        inputs.forEach((input, i) => {
+          if (input.isConnected && input.value !== before[i]) setValue(input, before[i]);
+        });
+      },
+    });
+  }
+
   function showGenerateList(anchor, group, accounts) {
     const limits = limitsFor(newPasswordFields(group), group.container);
     const length = shorter(limits).max;
@@ -750,8 +833,10 @@
       onPick: () => pickEntry(anchor, group, entry),
     }));
     // 只有一個密碼欄的可能把登入頁認成註冊頁，所以存過的帳號也列出來
-    if (newPassword) showGenerateList(anchor, group, group.kind === 'signup' ? [] : accounts);
-    else if (accounts.length) showList(anchor, TEXT.dropdownChooseAccount, accounts);
+    const wrongFill = wrongFillChoice(group, entries);
+    // 記過三欄登入框的網站改版之後會認成註冊頁，也要調整得到
+    if (newPassword) showGenerateList(anchor, group, group.kind === 'signup' ? (entries.some((e) => e.form) ? wrongFill : []) : [...accounts, ...wrongFill]);
+    else if (accounts.length) showList(anchor, TEXT.dropdownChooseAccount, [...accounts, ...wrongFill]);
   }
 
   // ---- 帳號欄位右邊的小鎖頭：游標在欄位裡、這個網站有存帳號時出現 ----
@@ -794,8 +879,10 @@
   window.addEventListener('resize', placeFieldIcon);
 
   async function onFieldFocus(field, seen) {
+    // 正在調整每一欄填什麼，清單會蓋住標籤
+    if (PK.fieldLabels.isOpen()) return;
     const { entries, locked } = await getEntries();
-    if (document.activeElement !== field) return;
+    if (document.activeElement !== field || PK.fieldLabels.isOpen()) return;
     // 掛事件的時候可能還不知道這個網站記住的登入框
     const group = withForm(seen, savedForms || []) || seen;
     const newPassword = isNewPasswordGroup(group);
@@ -1738,6 +1825,7 @@
     savedForms = null;
     closeDropdown();
     closeBanner();
+    PK.fieldLabels.close();
     forgetPressed();
     forgetSent();
     forgetExtra();

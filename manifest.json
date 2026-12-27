@@ -37,6 +37,7 @@
         "src/content/signup-form.js",
         "src/content/login-form.js",
         "src/content/extra-field.js",
+        "src/content/field-labels.js",
         "src/content/content.js"
       ],
       "run_at": "document_idle",

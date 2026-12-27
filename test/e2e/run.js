@@ -829,6 +829,126 @@ test('三欄登入：小視窗和管理頁的帳號只露頭尾，身分證字�
   await closePage(page);
 });
 
+// ---- 「填錯了？」 ----
+
+// 打開清單，按「填錯了？」，等標籤可以點
+async function openLabels(page, field = 'input') {
+  await page.eval('document.activeElement.blur()');
+  await page.click(field);
+  check(await until(async () => (await page.shadowTexts()).includes('填錯了？')), '清單要有「填錯了？」：' + JSON.stringify(await page.shadowTexts()));
+  await sleep(700);
+  await page.clickShadow('填錯了？', 'DIV');
+  check(await until(async () => (await page.shadowTexts()).includes('每一欄要填什麼？')), '要出現橫條');
+  await sleep(700);
+}
+// 每一欄標籤上的字，照網頁上的順序
+const chipTexts = async (page) => {
+  const nodes = await page.shadowNodes();
+  const chips = nodes.filter((n) => n.name === 'BUTTON' && n.attrs[n.attrs.indexOf('class') + 1] === 'field-chip');
+  return chips.map((n) => n.attrs[n.attrs.indexOf('aria-label') + 1]);
+};
+async function chooseLabel(page, now, want) {
+  await page.clickShadow(now);
+  await until(async () => (await page.shadowTexts()).includes('不要填'));
+  await sleep(700);
+  // 選單上的字後面可能接著遮起來的內容
+  const items = (await page.shadowNodes()).filter((n) => n.name === 'BUTTON' && n.attrs.includes('menuitemradio'));
+  await page.clickShadow(items.find((n) => n.text.startsWith(want)).text.trim());
+  await sleep(200);
+}
+
+test('填錯了：標籤標出每一欄填了什麼，換一欄就對調，記住之後下次照著填', async () => {
+  await seedMany('人資');
+  // 公司代碼和員工編號記反了
+  await w.eval(`modifyEntries(([e]) => { const [a, b] = e.form.fields; const { value, ...rest } = a; e.form.fields[0] = { ...rest, fill: 'user' }; e.form.fields[1] = { ...b, fill: 'value', value, label: '公司代碼' }; return true; })`);
+  let page = await open(manyUrl('人資'), 1200);
+  check(await until(async () => (await manyValues(page)).join() === 'E12345,CO-1,right'), '先照記反的填：' + (await manyValues(page)));
+  await openLabels(page);
+  check((await chipTexts(page)).join() === '公司代碼 帳號,員工編號 公司代碼,密碼 密碼', '標籤要標出填了什麼：' + (await chipTexts(page)));
+  await page.screenshot(path.join(SHOTS, 'field-labels.png'));
+  await chooseLabel(page, '帳號', '公司代碼');
+  check((await chipTexts(page)).join() === '公司代碼 公司代碼,員工編號 帳號,密碼 密碼', '要對調：' + (await chipTexts(page)));
+  check((await manyValues(page)).join() === 'CO-1,E12345,right', '網頁上馬上換過來：' + (await manyValues(page)));
+  await page.clickShadow('記住');
+  check(await until(async () => (await page.shadowTexts()).includes('記住了，下次照這樣填')), '要說記住了');
+  check(!(await chipTexts(page)).length, '標籤要收起來');
+  await closePage(page);
+  page = await open(manyUrl('人資'), 1200);
+  check(await until(async () => (await manyValues(page)).join() === 'CO-1,E12345,right'), '下次要照調整的填：' + (await manyValues(page)));
+  await closePage(page);
+});
+
+test('填錯了：第一次漏記的欄位，自己打好選「記住我打的」；再改成「不要填」就不再填', async () => {
+  await seedEntry('right', '127.0.0.1', 'E12345');
+  let page = await open(manyUrl('人資'), 1200);
+  await openLabels(page, 'input[name=inputID]');
+  check((await chipTexts(page)).join() === '公司代碼 不要填,員工編號 帳號,密碼 密碼', '沒記過的是不要填：' + (await chipTexts(page)));
+  await chooseLabel(page, '不要填', '記住我打的');
+  check(await page.eval(`document.activeElement.name === 'inputCompany'`), '游標要移到那一欄');
+  await page.send('Input.insertText', { text: 'CO-9' });
+  await page.clickShadow('記住');
+  await until(async () => (await page.shadowTexts()).includes('記住了，下次照這樣填'));
+  const [saved] = await manySaved();
+  check(saved.form.fields[0].value === 'CO-9' && saved.username === 'E12345' && saved.password === 'right', '要存打的，帳號密碼不動：' + JSON.stringify(saved));
+  await closePage(page);
+  page = await open(manyUrl('人資'), 1200);
+  check(await until(async () => (await manyValues(page)).join() === 'CO-9,E12345,right'), '下次要填：' + (await manyValues(page)));
+  await openLabels(page);
+  await chooseLabel(page, '公司代碼', '不要填');
+  await page.clickShadow('記住');
+  await until(async () => (await page.shadowTexts()).includes('記住了，下次照這樣填'));
+  await closePage(page);
+  page = await open(manyUrl('人資'), 1500);
+  check((await manyValues(page)).join() === ',E12345,right', '不要填的就不填：' + (await manyValues(page)));
+  await closePage(page);
+});
+
+test('填錯了：按取消或 Esc 恢復原樣，什麼都不存；鎖上時收起來', async () => {
+  await seedMany('人資');
+  const before = JSON.stringify(await manySaved());
+  const page = await open(manyUrl('人資'), 1200);
+  for (const how of ['取消', 'Esc']) {
+    await openLabels(page);
+    await chooseLabel(page, '公司代碼', '帳號');
+    check((await manyValues(page)).join() === 'E12345,CO-1,right', '先換過來：' + (await manyValues(page)));
+    if (how === '取消') await page.clickShadow('取消');
+    else await page.press('Escape', 'Escape', 27);
+    check(await until(async () => (await manyValues(page)).join() === 'CO-1,E12345,right'), how + ' 要恢復原樣：' + (await manyValues(page)));
+    check(!(await chipTexts(page)).length, how + ' 標籤要收起來');
+  }
+  check(JSON.stringify(await manySaved()) === before, '不能存');
+  await openLabels(page);
+  await setBackupPassword();
+  await setMode({ mode: 'password', setup: { password: MASTER } });
+  await w.eval('setLocked(true)');
+  check(await until(async () => !(await chipTexts(page)).length), '鎖上要收起來');
+  await closePage(page);
+});
+
+test('填錯了：網頁蓋住標籤時按了不算；只有兩欄的登入框沒有這一項', async () => {
+  await seedMany('人資');
+  let page = await open(manyUrl('人資'), 1200);
+  await openLabels(page);
+  await page.eval(`(() => {
+    const d = document.createElement('div');
+    d.setAttribute('popover', 'manual');
+    d.style.cssText = 'pointer-events: none; position: fixed; inset: 0; width: 100vw; height: 100vh; margin: 0; border: 0; background: #fff;';
+    document.body.appendChild(d);
+    d.showPopover();
+  })()`);
+  await sleep(300);
+  await page.clickShadow('公司代碼').catch(() => {});
+  await sleep(400);
+  check(!(await page.shadowTexts()).includes('記住我打的'), '被蓋住時不能打開選單');
+  check(!(await chipTexts(page)).length, '被蓋住就收起來');
+  await closePage(page);
+  page = await open(ORIGIN + '/question', 1000);
+  await page.click('#u');
+  check(await until(async () => (await page.shadowTexts()).includes('E12345')), '兩欄的照常有帳號清單');
+  check(!(await page.shadowTexts()).includes('填錯了？'), '兩欄的不用調整');
+  await closePage(page);
+});
+
 test('自動按登入：猜不到表單外的 div 按鈕，不會送出', async () => {
   await seedEntry('right');
   await w.eval(`handlers['autoSubmit.set']({ host: '127.0.0.1', enabled: true })`);

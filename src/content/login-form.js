@@ -83,5 +83,5 @@
   // 對不上，但是認得出其中幾欄，多半是網站改版
   const partly = (form, fields) => !match(form, fields) && find(form, fields).some((i, n) => i >= 0 && form.fields[n].fill !== 'none');
 
-  PK.loginForm = { MIN_FIELDS, assign, describe, fieldsIn, match, partly };
+  PK.loginForm = { MAX_FIELDS, MIN_FIELDS, assign, describe, fieldsIn, find, match, partly };
 })();
