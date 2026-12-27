@@ -111,11 +111,22 @@
     });
   }
 
+  // 只鎖畫面時讀不到帳號，當作沒有存過
+  async function savedEntries() {
+    if (await PK.lock.isLocked()) return [];
+    return PK.vault.loadEntries();
+  }
+
   // 回傳合併後的那一筆，沒有存就是 null
   function setPending(tabId, data) {
     if (tabId == null || isFull(tabId)) return Promise.resolve(null);
     return queued(tabId, async () => {
       if (await mustNotKeep()) return null;
+      if (data.fields) {
+        const saved = await savedEntries();
+        if (PK.entryForm.isPasswordChange(saved, data)) return null;
+        data = PK.entryForm.asSaved(saved, data);
+      }
       let old = await readPending(tabId);
       // 登入完的下一頁只打了一串數字，是一次性密碼，不能當成登入密碼。前一組的密碼也全是數字時分不出來，照舊當成重打的
       if (data.afterLogin && CODE_SHAPE.test(data.password) && !(old && /^\d+$/.test(old.password))) return old;
@@ -137,6 +148,8 @@
       if (data.password) {
         if (data.extra) merged.extra = data.extra;
         else delete merged.extra;
+        if (data.fields) merged.fields = data.fields;
+        else delete merged.fields;
       }
       const items = { [pendingKey(tabId)]: merged };
       if (data.password) items[lastFormKey(tabId)] = { host: data.host, form: data.form || '', at: merged.at };
@@ -164,6 +177,20 @@
     if (keys.length) await chrome.storage.session.remove(keys);
   }
 
+  // 像驗證碼的欄位打的跟上次不一樣，不再記，不用問使用者
+  async function dropCodes(existing, form) {
+    if (!form || !existing.form) return;
+    const indexes = PK.entryForm.dropped(existing.form, form);
+    if (!indexes.length) return;
+    await PK.vault.modifyEntries((entries) => {
+      const entry = entries.find((e) => e.id === existing.id);
+      if (!entry || !entry.form) return false;
+      entry.form = PK.entryForm.withoutValue(entry.form, indexes);
+      entry.updatedAt = Date.now();
+      return true;
+    });
+  }
+
   // 決定要不要跳「儲存密碼？」：已經存過一模一樣的就不問，帳號相同但密碼不同就問要不要更新。
   // askerOrigin 是來問的網頁的來源。跟登入時不同來源的網頁只拿得到帳號和網站，不給密碼。
   async function pendingDecision(tabId, askerOrigin) {
@@ -185,23 +212,41 @@
       const candidates = PK.entries.rankEntries(entries, p.host);
       if (candidates.length === 1) existing = candidates[0];
     }
+    // 1.28.0 以前把網銀的使用者代號、身分證字號存成密碼的，改成對的，不多存一筆
+    const wrong = !existing || PK.entryForm.misread(existing, p.username, p.fields) ? entries.find((e) => e.host === p.host && PK.entryForm.misread(e, p.username, p.fields)) : null;
+    if (wrong) existing = wrong;
     const samePassword = !!existing && existing.password === p.password;
     const withExtra = !!p.extra && !(existing && PK.entries.sameExtra(existing.extra, p.extra));
-    if (samePassword && !withExtra) {
+    const form = p.fields && PK.entryForm.settle(existing && existing.form, p.fields);
+    const withForm = !!form && !PK.entryForm.sameForm(existing && existing.form, form);
+    if (samePassword && !withExtra && !withForm) {
+      await dropCodes(existing, form);
       await finishPendingIf(tabId, stillSame);
       await PK.vault.touchEntry(existing.id);
       return { pending: null, mode: null };
     }
     const mode = existing ? 'update' : 'new';
-    const existingUsername = existing ? existing.username : null;
-    // withExtra 是有新的選單和答案要存，onlyExtra 是密碼沒換、只多了這個。答案不給網頁，存的時候用這裡記著的
-    const about = { mode, existingUsername, withExtra, onlyExtra: samePassword };
+    // 要改對的那一筆，帳號也是錯的，當作原本就是這次打的帳號，按「更新」才會改到同一筆
+    const existingUsername = wrong ? p.username : existing ? existing.username : null;
+    // withExtra 是有新的選單和答案要存，withForm 是有新的其他欄位，onlyExtra 是密碼沒換、只多了這些。
+    // 答案和其他欄位的內容不給網頁，存的時候用這裡記著的。also 是還會記哪幾欄
+    const about = {
+      mode,
+      existingUsername,
+      withExtra,
+      withForm,
+      onlyExtra: samePassword,
+      also: withForm ? PK.entryForm.alsoSaves(form) : [],
+      hideUsername: !!form && form.hideUsername,
+      // 登入失敗又看到同一個登入框時，網頁要知道那不是註冊
+      manyFields: !!form,
+    };
     if (!askerOrigin || askerOrigin !== p.origin) {
       return { pending: { host: p.host, origin: p.origin, username: p.username }, ...about };
     }
-    const { at, signup, form, extra, ...pending } = p;
+    const { at, signup, form: box, extra, fields, ...pending } = p;
     // 登入框又出現就是登入失敗，網頁要用 form 比對。註冊的不給：註冊完常常到登入頁，欄位名稱又一樣
-    if (!signup) pending.form = form;
+    if (!signup) pending.form = box;
     return { pending, ...about, existingId: existing ? existing.id : null };
   }
 

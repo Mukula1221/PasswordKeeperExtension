@@ -67,7 +67,18 @@
     if (raw.note != null) data.note = String(raw.note);
     const extra = normalizeExtra(raw.extra);
     if (extra) data.extra = extra;
+    const form = PK.entryForm.normalizeForm(raw.form);
+    if (form) data.form = form;
     return data;
+  }
+
+  function update(target, data, password, now) {
+    const wrong = PK.entryForm.misread(target, data.username, data.form) ? target.password : null;
+    if (data.form) data.form = PK.entryForm.settle(target.form, data.form);
+    Object.assign(target, data, { updatedAt: now });
+    PK.vault.applyPassword(target, password, now);
+    // 存錯的那一串可能是身分證字號，不能留在舊密碼
+    if (wrong) target.history = target.history.filter((h) => h.password !== wrong);
   }
 
   function upsert(entries, raw, id) {
@@ -78,14 +89,12 @@
     if (target) {
       const clash = entries.find((e) => e.id !== id && e.host === data.host && e.username === data.username);
       if (clash) throw new Error(t('bg_duplicate_account'));
-      Object.assign(target, rest, { updatedAt: now });
-      PK.vault.applyPassword(target, password, now);
+      update(target, rest, password, now);
       return { entry: target, action: 'updated' };
     }
     target = entries.find((e) => e.host === data.host && e.username === data.username);
     if (target) {
-      Object.assign(target, rest, { updatedAt: now, lastUsedAt: now });
-      PK.vault.applyPassword(target, password, now);
+      update(target, { ...rest, lastUsedAt: now }, password, now);
       return { entry: target, action: 'updated' };
     }
     const entry = PK.vault.newEntry(data, now);
@@ -130,15 +139,17 @@
   // 從完整備份還原時，兩邊都有的帳號：備註和網址用比較晚改的那邊，舊密碼兩邊合起來。回傳有沒有改到。
   function mergeExisting(existing, data, row, takePassword) {
     const now = Date.now();
-    const look = () => JSON.stringify([existing.password, existing.note || '', existing.origin, existing.history || [], existing.extra || null]);
+    const look = () => JSON.stringify([existing.password, existing.note || '', existing.origin, existing.history || [], existing.extra || null, existing.form || null]);
     const before = look();
     if (timeFrom(row.updatedAt, 0, now) > (existing.updatedAt || 0)) {
       existing.origin = data.origin;
       // 備註沒有舊版可以救，檔案裡是空的就留著這邊寫的
       if (data.note) existing.note = data.note;
       if (data.extra) existing.extra = data.extra;
+      if (data.form) existing.form = data.form;
     }
     if (data.extra && !existing.extra) existing.extra = data.extra;
+    if (data.form && !existing.form) existing.form = data.form;
     if (takePassword) PK.vault.applyPassword(existing, data.password, timeFrom(row.passwordChangedAt, now, now));
     const seen = new Set([existing.password]);
     existing.history = [...(existing.history || []), ...historyFrom(row.history, now)]

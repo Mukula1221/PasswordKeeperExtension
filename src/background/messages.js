@@ -31,6 +31,7 @@
     ping: { from: 'any', whenLocked: true },
     'entries.save': { from: 'any' },
     'entries.touch': { from: 'any' },
+    'entries.saveForm': { from: 'any' },
     'neverSave.add': { from: 'any' },
     'clickRules.save': { from: 'any' },
 
@@ -59,6 +60,7 @@
     'entries.deleteAll': { from: 'extension' },
     'entries.deleteMany': { from: 'extension' },
     'entries.removeExtra': { from: 'extension' },
+    'entries.removeField': { from: 'extension' },
     'entries.import': { from: 'extension' },
     'trash.list': { from: 'extension' },
     'trash.restore': { from: 'extension' },
@@ -392,7 +394,7 @@
         const site = sites.find((s) => s.host === host);
         if (!site) throw PK.callers.siteNotAllowed();
         // 網頁只能送網站、帳號、密碼。不同來源的網頁送來的密碼不理，用背景程式記著的。
-        raw = { host, username: raw.username, password: site.password || raw.password, origin: site.origin, extra: site.extra };
+        raw = { host, username: raw.username, password: site.password || raw.password, origin: site.origin, extra: site.extra, form: site.form };
         // 暫存不見了（過期、被換掉）時，不能存成空密碼，也不能把存著的密碼換成空的
         if (!raw.password) throw PK.callers.siteNotAllowed();
       }
@@ -414,6 +416,31 @@
         const entry = entries.find((e) => e.id === id);
         if (!entry || !entry.extra) return false;
         delete entry.extra;
+        entry.updatedAt = Date.now();
+        return true;
+      });
+    },
+
+    // 在網頁上按「填錯了？」調整的結果。只能改這個網頁拿得到的帳號，只收每一欄填什麼，帳號密碼不收
+    async 'entries.saveForm'({ id, form }, sender) {
+      const data = PK.entryForm.normalizeForm(form);
+      const host = PK.callers.callerHost(null, sender);
+      await PK.vault.modifyEntries((entries) => {
+        const entry = PK.entries.rankEntries(entries, host).find((e) => e.id === id);
+        if (!data || !entry || insecureFill(sender.url, entry.origin)) throw PK.callers.siteNotAllowed();
+        entry.form = data;
+        entry.updatedAt = Date.now();
+        return true;
+      });
+      return true;
+    },
+
+    // 不再記其中一欄，那一欄以後自己打
+    async 'entries.removeField'({ id, index }) {
+      return PK.vault.modifyEntries((entries) => {
+        const entry = entries.find((e) => e.id === id);
+        if (!entry || !entry.form) return false;
+        entry.form = PK.entryForm.withoutValue(entry.form, [index]);
         entry.updatedAt = Date.now();
         return true;
       });
@@ -718,6 +745,7 @@
         form: data.form,
         afterLogin: data.afterLogin === true,
         extra: PK.entries.normalizeExtra(data.extra),
+        fields: PK.entryForm.normalizeForm(data.fields),
       });
       // 合併後的帳密不回給呼叫的網頁，同來源的 iframe 也不行
       return !!merged;

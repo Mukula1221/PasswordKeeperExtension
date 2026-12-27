@@ -34,6 +34,7 @@
         "src/content/typed-login.js",
         "src/content/password-limits.js",
         "src/content/signup-form.js",
+        "src/content/login-form.js",
         "src/content/extra-field.js",
         "src/content/content.js"
       ],
