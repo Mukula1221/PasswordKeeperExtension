@@ -21,6 +21,9 @@
           '同一頁有兩個登入框的網站，登入成功後也會問要不要儲存。',
           '自動點選的網址寫了好幾個「*」時，網頁不會再卡住。',
           '離開帳號欄又馬上點回來，帳號清單不會再自己收起來。',
+          '同一個網站存了超過 8 個帳號時，帳號清單全部都會列出來。小視窗搜尋的結果太多時，會寫共有幾筆。',
+          '在管理頁新增已經存過的帳號，會先問要不要更新，備註也不會再不見。',
+          '關掉自動填入的網站，瀏覽器自己跳的帳密視窗也不會再自動回答。',
         ],
         en: [
           'On sites where signing in takes three or more fields, such as a company code or a national ID number for online banking, every field is now saved with the account and filled in next time.',
@@ -31,6 +34,9 @@
           'On pages with two sign-in forms, you\'re now asked to save the password after signing in with one of them.',
           'A page no longer freezes when an auto-click address contains several "*".',
           'The account list no longer closes by itself when you leave a field and click right back into it.',
+          'When a site has more than 8 saved accounts, the account list now shows all of them. When a popup search finds too many matches to list, it now says how many there are.',
+          'Adding an account that\'s already saved on the manager page now asks before updating it, and no longer clears its note.',
+          'With autofill turned off for a site, the browser\'s own sign-in prompt is no longer answered automatically either.',
         ],
         ja: [
           '会社コードやネットバンキングの ID 番号など、ログインに 3 つ以上の入力欄があるサイトで、すべての欄をアカウントと一緒に保存し、次回まとめて入力するようになりました。',
@@ -41,6 +47,9 @@
           'ログイン欄が 2 つあるページでも、ログイン後にパスワードを保存するか確認するようになりました。',
           '自動クリックのアドレスに「*」がいくつもあるとき、ページが固まることがなくなりました。',
           '入力欄から離れてすぐにクリックし直しても、アカウントの一覧が閉じなくなりました。',
+          '1 つのサイトに 8 個を超えるアカウントがあるとき、一覧にすべて表示するようになりました。ポップアップの検索結果が多いときは、全部で何件あるかを表示します。',
+          '管理ページで保存済みのアカウントを追加しようとすると、更新するか確認するようになりました。メモも消えなくなりました。',
+          '自動入力をオフにしたサイトでは、ブラウザーが表示するログイン画面にも自動で応答しなくなりました。',
         ],
       },
       notes: {

@@ -15,7 +15,7 @@
 - 讀網頁上的登入欄位，也看旁邊的按鈕、標題和網址，分辨是登入還是註冊。登入後問你要不要儲存，下次打開登入頁時自動填入。
 - 註冊或改密碼時，讀密碼欄的設定和旁邊的說明，產生的密碼才會符合網站的限制。讀到的只用在那一次，不會存起來。
 - 只在你所在的那個網站填入那個網站的帳號，網頁的內容不會送到任何地方。
-- 瀏覽器跳出「需要驗證」的帳密視窗時，那個網站有存帳號的話，直接交給瀏覽器回答。
+- 瀏覽器跳出「需要驗證」的帳密視窗時，那個網站有存帳號的話，直接交給瀏覽器回答。關掉自動填入的網站不回答。
 - Firefox 的私密視窗裡什麼都不做：不填入、不問要不要儲存，私密瀏覽的資料一律不存。
 
 ## 剪貼簿
@@ -56,7 +56,7 @@ Password Keeper is a browser extension that saves and fills in your usernames an
 - It reads login fields on web pages, along with the nearby buttons, headings, and the page address, to tell signing in from signing up. It offers to save a login after you sign in, and fills it in the next time you open the login page.
 - When you sign up or change a password, it reads the password field's settings and the text next to it, so the generated password meets the site's limits. This is used only for that password and is never stored.
 - It fills in only the accounts saved for the site you are on. Page content is never sent anywhere.
-- When the browser shows its own sign-in prompt (HTTP authentication) for a site with a saved account, the extension answers it for you.
+- When the browser shows its own sign-in prompt (HTTP authentication) for a site with a saved account, the extension answers it for you, unless autofill is turned off for that site.
 - In Firefox private windows it does nothing: no autofill and no offer to save. Nothing from private browsing is ever stored.
 
 ## Clipboard
@@ -97,7 +97,7 @@ Open an issue on the [GitHub project](https://github.com/Mukula1221/PasswordKeep
 - Web ページのログイン欄と、近くのボタン、見出し、URL を読み取り、ログインか登録かを見分けます。ログイン後に保存するか確認し、次にログインページを開いたときに自動入力します。
 - 登録やパスワード変更のときは、パスワード欄の設定と近くの説明文を読み取り、サイトの制限に合うパスワードを生成します。読み取った内容はそのときだけ使い、保存しません。
 - 入力するのは、開いているサイトに保存されたアカウントだけです。ページの内容はどこにも送信しません。
-- サイトに保存済みのアカウントがある場合、ブラウザーが表示する認証ダイアログ（HTTP 認証）に代わりに応答します。
+- サイトに保存済みのアカウントがある場合、ブラウザーが表示する認証ダイアログ（HTTP 認証）に代わりに応答します。自動入力をオフにしたサイトには応答しません。
 - Firefox のプライベートウィンドウでは何もしません。自動入力も保存の確認も行わず、プライベートブラウジングのデータは一切保存しません。
 
 ## クリップボード
