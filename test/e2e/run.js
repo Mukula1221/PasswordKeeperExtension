@@ -6796,6 +6796,58 @@ test('小視窗：新增已經存過的帳號先問，改了帳號重新算，�
   await closePage(popup);
 });
 
+// 清單會蓋住下面的欄位，跟真人一樣用滑鼠點
+test('帳號清單：自己打字就收起來，用滑鼠點得到下面的密碼欄和登入；按下鍵再打開', async () => {
+  await seedEntry('right');
+  const page = await open(ORIGIN + '/question', 1000);
+  const listed = async () => (await page.shadowTexts()).includes('test-user@example.test');
+  await page.click('#u');
+  check(await until(listed), '點欄位要有清單');
+  await sleep(700);
+  await fillBy(page, { '#u': 'other-user' });
+  check(await until(async () => !(await listed()), 3000), '打字之後清單要收起來');
+  await page.click('#p');
+  await sleep(700);
+  await fillBy(page, { '#p': 'Test-Only-other' });
+  check((await fieldValues(page)).u === 'other-user', '打好的帳號不能被換掉：' + JSON.stringify(await fieldValues(page)));
+  await page.press('ArrowDown', 'ArrowDown', 40);
+  check(await until(listed, 3000), '按下鍵要能再打開');
+  await fillBy(page, { '#p': 'Test-Only-other' });
+  await until(async () => !(await listed()), 3000);
+  await page.click('button');
+  check(await until(async () => (await safeUrl(page)).includes('/question/home')), '用滑鼠要按得到登入');
+  await closePage(page);
+});
+
+test('帳號清單：背景程式回得慢，使用者已經開始打字，清單就不要再跳出來', async () => {
+  await seedEntry('right');
+  await noAutoFill();
+  const page = await open(ORIGIN + '/question', 6000);
+  await w.eval(`(globalThis.__forHost = handlers['entries.forHost'], handlers['entries.forHost'] = async (...a) => { await new Promise((r) => setTimeout(r, 900)); return globalThis.__forHost(...a); }, true)`);
+  try {
+    await typeInto(page, '#u', 'other-user');
+    await sleep(1800);
+    check(!(await page.shadowTexts()).includes('test-user@example.test'), '清單不能跳出來');
+  } finally {
+    await w.eval(`(handlers['entries.forHost'] = globalThis.__forHost, delete globalThis.__forHost, true)`);
+  }
+  await closePage(page);
+});
+
+test('產生強密碼：自己打密碼就收起清單，點「確認密碼」不會換成產生的', async () => {
+  const page = await open(ORIGIN + '/limits?mode=none', 1000);
+  const value = () => page.eval("[document.getElementById('p1').value, document.getElementById('p2').value].join()");
+  await page.click('#p1');
+  check(await listShown(page, '產生強密碼'), '新密碼欄要有「產生強密碼」');
+  await sleep(700);
+  await page.send('Input.insertText', { text: 'My-Own-Pass-1' });
+  await sleep(300);
+  await page.click('#p2');
+  await sleep(700);
+  check((await value()) === 'My-Own-Pass-1,', '自己打的不能被換掉：' + (await value()));
+  await closePage(page);
+});
+
 // 有些網頁一按下滑鼠、或游標一離開密碼欄，就把密碼換成別的，等到點擊已經來不及。odd 是看不出加密過的字串
 function earlySwapPage(url) {
   const [on, kind] = url.searchParams.get('mode').split('-');
