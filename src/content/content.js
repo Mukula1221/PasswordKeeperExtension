@@ -1084,14 +1084,15 @@
   // 註冊、改密碼的不丟：成功後表單常常留在原地，旁邊也可能另外有登入框，到下一頁還是要問，所以也繼續盯著有沒有換頁。
   function leaveLogin() {
     if (lastSent.signup) return;
-    const boxes = findGroups().filter((g) => (g.kind === 'login' || (g.pass && formKey(g) === lastSent.form)) && seenByUser(g.pass));
+    const found = findGroups();
+    const boxes = found.filter((g) => (g.kind === 'login' || (g.pass && formKey(g) === lastSent.form)) && seenByUser(g.pass));
     if (!boxes.length) return;
     clearInterval(watchTimer);
     // 網站晚一點還是可能送出剛才那組，那時要重新交給背景程式，不能當成剛交過的跳過
     forgetSent();
     // 兩段式登入的第二步沒有帳號欄，帳號是第一步記的。只丟密碼，使用者回來重打時才接得起來
     const keepUsername = boxes.every((g) => !g.user);
-    send({ type: 'pending.clear', page: location.origin + location.pathname, forms: boxes.map(formKey), boxes: boxCount(boxes), keepUsername }).then((res) => {
+    send({ type: 'pending.clear', page: location.origin + location.pathname, forms: boxes.map(formKey), boxes: boxCount(found), keepUsername }).then((res) => {
       if (!res.ok) console.warn(TAG, res.error);
     });
   }
