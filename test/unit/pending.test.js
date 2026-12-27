@@ -431,6 +431,16 @@ test('還沒登入、只打了帳號、過期、離開登入頁、分頁關掉�
   }
 });
 
+test('同一頁有兩個登入框：回到同一頁時少了一個是登入成功，帳密要留著；一樣多是失敗，要丟掉', async () => {
+  for (const [boxes, now, kept] of [[2, 1, true], [2, 2, false], [2, 3, false], [1, 1, false], ['2', 1, false], [2, undefined, false]]) {
+    const bg = await fresh();
+    await signIn(bg, { boxes });
+    // 欄位名稱每次開都換，認不出是不是同一個登入框
+    await leave(bg, { forms: ['other\nnames'], boxes: now }, at('login.example.com', 'signin'));
+    assert.equal(remembered(bg)?.password === 'Test-Only-1', kept, JSON.stringify([boxes, now]));
+  }
+});
+
 test('帳密存好、按了「不用」、本來就存過、永遠不問的網站：下一頁還是知道剛登入過，但帳密要丟掉', async () => {
   const save = (bg) => bg.send({ type: 'entries.save', entry: { url: 'https://login.example.com', username: 'alice', password: 'Test-Only-1' } }, OPTIONS);
   for (const [what, before, after] of [
