@@ -298,6 +298,11 @@
     filledPasswords.add(el);
   }
 
+  // 換成沒有這一欄的帳號時，拿掉前一個帳號填的。使用者自己打的不動
+  function clearFilled(el) {
+    if (el.value && filledValue.get(el) === el.value) setValue(el, '');
+  }
+
   // force=false 時不覆蓋使用者自己打的字，只填空的或我們之前自動填的
   function canFill(el, force) {
     return force || !el.value || filledValue.get(el) === el.value;
@@ -317,5 +322,5 @@
     return cleared;
   }
 
-  PK.contentFields = { attrText, canFill, clearFilledPasswords, detectGroups, fillSecret, formKey, hasEmptyCode, isCodeField, isCodeStep, isPasswordField, isTextInput, isUsable, isVisible, looksLikeCode, markCodeStep, notePassword, seenByUser, setValue, typeChanged, usableInputs };
+  PK.contentFields = { attrText, canFill, clearFilled, clearFilledPasswords, codeKind, detectGroups, fillSecret, formKey, hasEmptyCode, isCodeField, isCodeStep, isPasswordField, isTextInput, isUsable, isVisible, looksLikeCode, markCodeStep, notePassword, seenByUser, setValue, typeChanged, usableInputs };
 })();

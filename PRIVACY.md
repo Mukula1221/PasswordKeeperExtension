@@ -6,7 +6,7 @@
 
 ## 存哪些資料、存在哪裡
 
-- 你按「儲存」或自己新增的帳號、密碼、網站、備註，以及擴充功能的設定和備份紀錄。登入時要選下拉選單、填答案的網站（例如安全提問），也會存你選的項目和答案。
+- 你按「儲存」或自己新增的帳號、密碼、網站、備註，以及擴充功能的設定和備份紀錄。登入時要選下拉選單、填答案的網站（例如安全提問），也會存你選的項目和答案。登入要打三欄以上的網站，也會存其他欄位的內容，例如公司代碼、身分證字號。
 - 這些資料只存在這台電腦的瀏覽器裡，不會上傳到任何伺服器，開發者也拿不到。
 - 移除擴充功能時，瀏覽器會一起刪掉這些資料。你自己匯出、或自動備份存到「下載」資料夾的備份檔不會被刪。
 
@@ -15,7 +15,7 @@
 - 讀網頁上的登入欄位，也看旁邊的按鈕、標題和網址，分辨是登入還是註冊。登入後問你要不要儲存，下次打開登入頁時自動填入。
 - 註冊或改密碼時，讀密碼欄的設定和旁邊的說明，產生的密碼才會符合網站的限制。讀到的只用在那一次，不會存起來。
 - 只在你所在的那個網站填入那個網站的帳號，網頁的內容不會送到任何地方。
-- 瀏覽器跳出「需要驗證」的帳密視窗時，那個網站有存帳號的話，直接交給瀏覽器回答。
+- 瀏覽器跳出「需要驗證」的帳密視窗時，那個網站有存帳號的話，直接交給瀏覽器回答。關掉自動填入的網站不回答。
 - Firefox 的私密視窗裡什麼都不做：不填入、不問要不要儲存，私密瀏覽的資料一律不存。
 
 ## 剪貼簿
@@ -47,7 +47,7 @@ Password Keeper is a browser extension that saves and fills in your usernames an
 
 ## What is stored and where
 
-- The usernames, passwords, sites, and notes you choose to save or add yourself, plus the extension's settings and backup log. If a site makes you pick from a menu and fill in an answer when you sign in, such as a security question, your choice and answer are saved too.
+- The usernames, passwords, sites, and notes you choose to save or add yourself, plus the extension's settings and backup log. If a site makes you pick from a menu and fill in an answer when you sign in, such as a security question, your choice and answer are saved too. If signing in takes three or more fields, the other fields are saved as well, such as a company code or a national ID number.
 - This data stays in the browser on this computer. It is never uploaded to any server, and the developer has no access to it.
 - When you remove the extension, the browser deletes this data. Backup files you exported, or that auto backup saved to your Downloads folder, are not deleted.
 
@@ -56,7 +56,7 @@ Password Keeper is a browser extension that saves and fills in your usernames an
 - It reads login fields on web pages, along with the nearby buttons, headings, and the page address, to tell signing in from signing up. It offers to save a login after you sign in, and fills it in the next time you open the login page.
 - When you sign up or change a password, it reads the password field's settings and the text next to it, so the generated password meets the site's limits. This is used only for that password and is never stored.
 - It fills in only the accounts saved for the site you are on. Page content is never sent anywhere.
-- When the browser shows its own sign-in prompt (HTTP authentication) for a site with a saved account, the extension answers it for you.
+- When the browser shows its own sign-in prompt (HTTP authentication) for a site with a saved account, the extension answers it for you, unless autofill is turned off for that site.
 - In Firefox private windows it does nothing: no autofill and no offer to save. Nothing from private browsing is ever stored.
 
 ## Clipboard
@@ -88,7 +88,7 @@ Open an issue on the [GitHub project](https://github.com/Mukula1221/PasswordKeep
 
 ## 保存するデータと保存場所
 
-- 保存を選んだ、または自分で追加したユーザー名、パスワード、サイト、メモ。拡張機能の設定とバックアップの記録。ログイン時にメニューを選んで回答を入力するサイト（秘密の質問など）では、選んだ項目と回答も保存します。
+- 保存を選んだ、または自分で追加したユーザー名、パスワード、サイト、メモ。拡張機能の設定とバックアップの記録。ログイン時にメニューを選んで回答を入力するサイト（秘密の質問など）では、選んだ項目と回答も保存します。ログインに 3 つ以上の入力欄があるサイトでは、会社コードや ID 番号などの他の入力欄も保存します。
 - これらのデータはこのパソコンのブラウザーにだけ保存されます。どのサーバーにもアップロードされず、開発者もアクセスできません。
 - 拡張機能を削除すると、ブラウザーがこれらのデータも削除します。自分でエクスポートしたバックアップや、自動バックアップで「ダウンロード」フォルダーに保存されたファイルは削除されません。
 
@@ -97,7 +97,7 @@ Open an issue on the [GitHub project](https://github.com/Mukula1221/PasswordKeep
 - Web ページのログイン欄と、近くのボタン、見出し、URL を読み取り、ログインか登録かを見分けます。ログイン後に保存するか確認し、次にログインページを開いたときに自動入力します。
 - 登録やパスワード変更のときは、パスワード欄の設定と近くの説明文を読み取り、サイトの制限に合うパスワードを生成します。読み取った内容はそのときだけ使い、保存しません。
 - 入力するのは、開いているサイトに保存されたアカウントだけです。ページの内容はどこにも送信しません。
-- サイトに保存済みのアカウントがある場合、ブラウザーが表示する認証ダイアログ（HTTP 認証）に代わりに応答します。
+- サイトに保存済みのアカウントがある場合、ブラウザーが表示する認証ダイアログ（HTTP 認証）に代わりに応答します。自動入力をオフにしたサイトには応答しません。
 - Firefox のプライベートウィンドウでは何もしません。自動入力も保存の確認も行わず、プライベートブラウジングのデータは一切保存しません。
 
 ## クリップボード

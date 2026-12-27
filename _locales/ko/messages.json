@@ -856,7 +856,7 @@
   },
   "opt_health_weak_personal": {
     "message": "약함: 사용자 이름이나 사이트 이름에 몇 글자만 더함",
-    "description": "For example, the username edison with the password edison0101."
+    "description": "For example, the username wendell with the password wendell0101."
   },
   "opt_health_weak_pattern": {
     "message": "약함: 대부분 연속되거나 반복된 문자, 또는 날짜",
@@ -3393,5 +3393,65 @@
   "wel_open_manager": {
     "message": "관리 페이지 열기",
     "description": "Button on the last page that opens the manager page."
+  },
+  "cs_banner_form_title": {
+    "message": "이 계정의 다른 입력란도 기억할까요?",
+    "description": "Title of the card shown after signing in, when the password is already saved but the sign-in form had other fields (such as a company code) that are new or different."
+  },
+  "cs_banner_also": {
+    "message": "함께 저장: $1",
+    "description": "Second line of the same card, listing the other sign-in fields that will be saved too. $1 is a list of field names taken from the web page, such as \"Company code\"."
+  },
+  "cs_other_field": {
+    "message": "다른 입력란",
+    "description": "Used instead of a field name when the web page gives none."
+  },
+  "cs_form_saved": {
+    "message": "다른 입력란을 저장했습니다",
+    "description": "Shown after those other fields are saved."
+  },
+  "cs_form_changed": {
+    "message": "이 페이지의 입력란이 바뀌었습니다. 사용자 이름 입력란을 클릭한 뒤 ‘잘못 입력됐나요?’를 눌러 조정하세요",
+    "description": "Shown when a saved sign-in form no longer matches the web page, so not every field was filled in. The quoted text is the button cs_wrong_fill."
+  },
+  "cs_wrong_fill": {
+    "message": "잘못 입력됐나요?",
+    "description": "Last item in the account list on a web page. It lets the user choose which saved value goes into which field."
+  },
+  "cs_labels_title": {
+    "message": "각 입력란에 무엇을 넣을까요?",
+    "description": "Title of the bar shown while choosing what goes into each field of a sign-in form."
+  },
+  "cs_labels_hint": {
+    "message": "입력란 옆의 라벨을 클릭하면 바꿀 수 있습니다",
+    "description": "Hint in the same bar. A small label sits beside each field on the page."
+  },
+  "cs_labels_save": {
+    "message": "기억하기",
+    "description": "Button in the same bar that saves the choices."
+  },
+  "cs_labels_typed": {
+    "message": "입력한 내용 저장",
+    "description": "Choice for a field: save whatever the user has typed in it."
+  },
+  "cs_labels_none": {
+    "message": "입력하지 않음",
+    "description": "Choice for a field: leave it empty."
+  },
+  "cs_labels_saved": {
+    "message": "저장했습니다. 다음부터 이대로 입력합니다",
+    "description": "Shown after the choices are saved."
+  },
+  "opt_confirm_remove_field": {
+    "message": "‘$1’을(를) 제거할까요? 앞으로 이 입력란은 직접 입력해야 합니다.",
+    "description": "Asked before removing one saved sign-in field (such as a company code) from an account. $1 is the field name."
+  },
+  "opt_confirm_update_existing": {
+    "message": "$1의 '$2' 계정은 이미 저장되어 있습니다. 업데이트할까요? 지금 비밀번호는 '이전 비밀번호'에 남습니다.",
+    "description": "Asked when adding an account that is already saved. $1 is the site, $2 is the username. The quoted text at the end is opt_history_toggle without the number."
+  },
+  "pop_search_more": {
+    "message": "$2개 중 $1개 표시",
+    "description": "Shown below the search results in the popup when there are more matches than listed. $1 is how many are listed, $2 is how many match."
   }
 }

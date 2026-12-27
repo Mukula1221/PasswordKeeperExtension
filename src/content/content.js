@@ -6,7 +6,7 @@
 // 4. 點帳號或密碼欄時跳出帳號清單讓使用者選（可以用鍵盤操作）
 // 5. 設新密碼的表單裡提供「產生強密碼」
 // 6. 讓使用者選一顆按鈕，之後開到那一頁就自動點（自動點選）
-// 所有畫面都畫在 shadow DOM 裡，網頁本身的 CSS 和 JS 碰不到（見 ui.js）。找欄位在 fields.js，自動點選找按鈕在 click-target.js，分辨按的是不是登入在 login-press.js，記住使用者打的帳密在 typed-login.js，看網站對新密碼的限制在 password-limits.js，分辨註冊頁和登入頁在 signup-form.js，選了下拉選單才出現的欄位在 extra-field.js。
+// 所有畫面都畫在 shadow DOM 裡，網頁本身的 CSS 和 JS 碰不到（見 ui.js）。找欄位在 fields.js，自動點選找按鈕在 click-target.js，分辨按的是不是登入在 login-press.js，記住使用者打的帳密在 typed-login.js，看網站對新密碼的限制在 password-limits.js，分辨註冊頁和登入頁在 signup-form.js，選了下拉選單才出現的欄位在 extra-field.js，三欄以上的登入框在 login-form.js，填錯時欄位旁邊的標籤在 field-labels.js。
 (() => {
   const PK = (globalThis.PK ??= {});
   // 同一個環境載入第二次時不要重複掛事件
@@ -15,12 +15,13 @@
   const { t, uiLocale, useLocale } = PK.i18n;
   const { baseDomain, rulePathMatches } = PK.domain;
   const { el, hiddenFromUser, logoMark, refreshShadowStyle, setTheme, toast, ui, unsearchable, watchSeen } = PK.contentUi;
-  const { attrText, canFill, clearFilledPasswords, detectGroups, formKey, hasEmptyCode, isCodeField, isCodeStep, isPasswordField, isTextInput, isUsable, isVisible, markCodeStep, notePassword, seenByUser, setValue, typeChanged, usableInputs } = PK.contentFields;
+  const { attrText, canFill, clearFilled, clearFilledPasswords, detectGroups, fillSecret, formKey, hasEmptyCode, isCodeField, isCodeStep, isPasswordField, isTextInput, isUsable, isVisible, markCodeStep, notePassword, seenByUser, setValue, typeChanged, usableInputs } = PK.contentFields;
   const { CLICKABLE, clickableOf, elementText, findClickTarget, fireClick, selectorFor } = PK.clickTarget;
   const { AUTO_SUBMIT_WORDS, pressKind, submitCounts } = PK.loginPress;
-  const { forget: forgetPressed, forgetField, remember, valuesFor } = PK.typedLogin;
+  const { forget: forgetPressed, forgetField, forgetValue, remember, valuesFor } = PK.typedLogin;
   const { fieldLimits, limitsFor, shorter } = PK.passwordLimits;
   const { loginButton, marksNew, setsNewPassword, submitKind } = PK.signupForm;
+  const { MAX_FIELDS, MIN_FIELDS, assign, describe, fieldsIn, find, match, partly } = PK.loginForm;
   const { extraFilled, fillExtra, forgetExtra, isFillingExtra, readExtra, undoExtra } = PK.extraField;
 
   const HOST = location.hostname.toLowerCase();
@@ -50,6 +51,18 @@
       bannerUpdateExtraTitle: t('cs_banner_update_extra_title'),
       bannerSaveExtraTitle: t('cs_banner_save_extra_title'),
       bannerExtraTitle: t('cs_banner_extra_title'),
+      bannerFormTitle: t('cs_banner_form_title'),
+      bannerAlso: t('cs_banner_also', '$1'),
+      otherField: t('cs_other_field'),
+      formSaved: t('cs_form_saved'),
+      formChanged: t('cs_form_changed'),
+      wrongFill: t('cs_wrong_fill'),
+      labelsTitle: t('cs_labels_title'),
+      labelsHint: t('cs_labels_hint'),
+      labelsSave: t('cs_labels_save'),
+      labelsTyped: t('cs_labels_typed'),
+      labelsNone: t('cs_labels_none'),
+      labelsSaved: t('cs_labels_saved'),
       bannerUsername: t('cs_banner_username'),
       bannerPassword: t('cs_banner_password'),
       bannerShow: t('cs_banner_show'),
@@ -220,8 +233,40 @@
     setValue(field, value);
   }
 
-  function fillGroup(group, entry, force) {
+  // 每個登入框最後填的是哪個帳號，值是帳號的 id
+  const filledFrom = new WeakMap();
+
+  // 填三欄以上的其他欄位。這個帳號沒記的那幾欄，拿掉前一個帳號填的
+  function fillOthers(box, form, force) {
     let did = false;
+    box.els.forEach((el, i) => {
+      const field = form && form.fields[i];
+      if (!el || el === box.user || el === box.pass) return;
+      if (!field || field.fill !== 'value') {
+        clearFilled(el);
+        return;
+      }
+      // 跟密碼一樣，看不見的、原本遮起來現在卻沒遮的，不自動填
+      if (!force && (!seenByUser(el) || (field.secret && el.type !== 'password'))) return;
+      if (!canFill(el, force)) return;
+      forgetPressed();
+      fillSecret(el, field.value);
+      did = true;
+    });
+    return did;
+  }
+
+  function fillGroup(box, entry, force) {
+    const known = entry.form && withForm(box, [entry.form]);
+    // 有兩個以上遮起來的欄位，又對不上記住的，不知道哪一欄才是密碼
+    if (entry.form && !known && box.kind === 'signup') {
+      if (force) toast(TEXT.formChanged);
+      return false;
+    }
+    // 看不見的、原本遮起來現在卻沒遮的，跟其他欄位一樣不自動填
+    const hideUser = known && known.user && !force && (!seenByUser(known.user) || (entry.form.hideUsername && known.user.type !== 'password'));
+    const group = known ? { ...known, user: hideUser ? null : known.user } : box;
+    let did = known ? fillOthers(known, entry.form, force) : box.els ? fillOthers(box, null, force) : false;
     if (group.user && entry.username && canFill(group.user, force)) {
       fillField(group.user, entry.username);
       did = true;
@@ -235,7 +280,10 @@
       if (entry.extra) fillExtra(group, entry.extra, { force, allowed: () => before === lockCount }).catch((err) => console.warn(TAG, err));
       else undoExtra(group.container);
     }
-    if (did && entry.id) send({ type: 'entries.touch', id: entry.id });
+    if (did && entry.id) {
+      filledFrom.set(box.container, entry.id);
+      send({ type: 'entries.touch', id: entry.id });
+    }
     return did;
   }
 
@@ -244,6 +292,8 @@
   let cache = null;
   // 收到 locked 就加一。等背景程式回覆的中間鎖上了，回來的帳密不能用，也不能存進 cache
   let lockCount = 0;
+  // 這個網站的帳號記住的登入框，getEntries() 問到時更新。null 是還沒問過
+  let savedForms = null;
   async function getEntries(fresh) {
     if (!fresh && cache && Date.now() - cache.at < 5000) return cache;
     const before = lockCount;
@@ -251,11 +301,40 @@
     if (before !== lockCount) return { entries: [], autoFillEntry: null, autoFill: false, autoSubmit: false, locked: true };
     if (!res.ok) {
       console.warn(TAG, res.error);
+      savedForms = savedForms || [];
       return { entries: [], autoFillEntry: null, autoFill: false, autoSubmit: false, locked: false };
     }
     // res.data：entries、autoFillEntry、autoFill、autoSubmit、lastForm、locked
     cache = { at: Date.now(), ...res.data };
+    savedForms = cache.entries.filter((e) => e.form).map((e) => e.form);
     return cache;
+  }
+
+  // 登入框跟記住的（見 login-form.js）對得上，就照記住的認帳號欄和密碼欄。對不上回傳 null。
+  // 只記哪一欄是哪一個元素，不記內容
+  function withForm(g, forms) {
+    if (!g.pass) return null;
+    const inputs = fieldsIn(g.container);
+    if (inputs.length < MIN_FIELDS) return null;
+    const fields = inputs.map((el) => describe(el));
+    for (const form of forms) {
+      const at = match(form, fields);
+      if (!at) continue;
+      const els = at.map((i) => inputs[i] || null);
+      const [user, pass] = ['user', 'pass'].map((fill) => els[form.fields.findIndex((f) => f.fill === fill)] || null);
+      const blank = els.filter((el, i) => el && form.fields[i].fill === 'none' && !form.fields[i].wait);
+      return { ...g, kind: 'login', user, pass, passList: [pass], els, blank };
+    }
+    return null;
+  }
+
+  const findGroups = () => detectGroups().map((g) => withForm(g, savedForms || []) || g);
+
+  // 有三欄以上的登入框，要先問過這個網站記住的，才分得出是登入還是註冊。回傳有沒有問，問過要重找
+  async function knowForms(found) {
+    if (savedForms || !found.some((g) => g.pass && fieldsIn(g.container).length >= MIN_FIELDS)) return false;
+    await getEntries();
+    return true;
   }
 
   // ---- 擋點擊劫持（clickjacking）----
@@ -294,16 +373,33 @@
     clearPickBox();
   }
 
+  // 遮起來的輸入框，右邊多一顆「顯示」
+  function withEye(input) {
+    const wrap = el('div', 'pwwrap');
+    const eye = el('button', null, TEXT.bannerShow);
+    eye.type = 'button';
+    eye.addEventListener('click', () => {
+      const show = input.type === 'password';
+      input.type = show ? 'text' : 'password';
+      eye.textContent = show ? TEXT.bannerHide : TEXT.bannerShow;
+    });
+    wrap.appendChild(input);
+    wrap.appendChild(eye);
+    return wrap;
+  }
+
   // 畫面上方正中間的細長橫條。帳號、密碼欄位收在「修改內容」裡，大部分人直接按「儲存」。
-  function showSaveBanner({ pending, mode, existingId, existingUsername, withExtra, onlyExtra }) {
+  function showSaveBanner({ pending, mode, existingId, existingUsername, withExtra, withForm, onlyExtra, also, hideUsername }) {
     const root = ui();
     closeBanner();
     const updateTitle = withExtra ? TEXT.bannerUpdateExtraTitle : TEXT.bannerUpdateTitle;
     const saveTitle = withExtra ? TEXT.bannerSaveExtraTitle : TEXT.bannerSaveTitle;
-    const title = onlyExtra ? TEXT.bannerExtraTitle : mode === 'update' ? updateTitle : saveTitle;
+    const onlyTitle = withForm ? TEXT.bannerFormTitle : TEXT.bannerExtraTitle;
+    const title = onlyExtra ? onlyTitle : mode === 'update' ? updateTitle : saveTitle;
     // 改密碼表單沒有帳號欄時，pending.username 是空的，就顯示背景程式對到的那個帳號
     const shownUser = pending.username || existingUsername || '';
-    const whoText = shownUser ? pending.host + ' · ' + shownUser : pending.host;
+    const whoUser = hideUsername ? PK.accountName.mask(shownUser) : shownUser;
+    const whoText = whoUser ? pending.host + ' · ' + whoUser : pending.host;
     const box = el('div', 'banner bar');
     box.setAttribute('role', 'dialog');
     box.setAttribute('aria-label', title + ' ' + whoText);
@@ -326,6 +422,10 @@
     edit.setAttribute('aria-expanded', 'false');
     sub.appendChild(edit);
     text.appendChild(sub);
+    if (also && also.length) {
+      const names = also.map((name) => name || TEXT.otherField);
+      text.appendChild(el('div', 'bar-also', formatText(TEXT.bannerAlso, new Intl.ListFormat(uiLocale().replace('_', '-')).format(names))));
+    }
     top.appendChild(text);
 
     const actions = el('div', 'bar-actions');
@@ -343,9 +443,10 @@
     const userField = el('div');
     const userLabel = el('label', null, TEXT.bannerUsername);
     const userInput = el('input');
-    userInput.type = 'text';
+    // 網站遮起來的帳號，這裡也先遮起來
+    userInput.type = hideUsername ? 'password' : 'text';
     userInput.value = shownUser;
-    userLabel.appendChild(userInput);
+    userLabel.appendChild(hideUsername ? withEye(userInput) : userInput);
     userField.appendChild(userLabel);
     form.appendChild(userField);
 
@@ -357,20 +458,10 @@
       pwField.appendChild(el('div', 'bar-note', TEXT.bannerPasswordKept));
     } else {
       const pwLabel = el('label', null, TEXT.bannerPassword);
-      const wrap = el('div', 'pwwrap');
       pwInput = el('input');
       pwInput.type = 'password';
       pwInput.value = pending.password;
-      const eye = el('button', null, TEXT.bannerShow);
-      eye.type = 'button';
-      eye.addEventListener('click', () => {
-        const show = pwInput.type === 'password';
-        pwInput.type = show ? 'text' : 'password';
-        eye.textContent = show ? TEXT.bannerHide : TEXT.bannerShow;
-      });
-      wrap.appendChild(pwInput);
-      wrap.appendChild(eye);
-      pwLabel.appendChild(wrap);
+      pwLabel.appendChild(withEye(pwInput));
       pwField.appendChild(pwLabel);
     }
     form.appendChild(pwField);
@@ -425,8 +516,9 @@
       }
       await send({ type: 'pending.clear' });
       cache = null;
+      savedForms = null;
       closeBanner();
-      const updated = onlyExtra ? TEXT.extraSaved : TEXT.passwordUpdated;
+      const updated = !onlyExtra ? TEXT.passwordUpdated : withForm ? TEXT.formSaved : TEXT.extraSaved;
       toast(res.data.action === 'updated' ? updated : TEXT.passwordSaved);
     });
 
@@ -448,10 +540,16 @@
     // 暫存的帳密留著，改對之後跳到別頁才問。
     // 副作用：登入成功後，同一個登入框還留在畫面上的網站會變成不問，那種網站要用小視窗手動新增。
     const samePage = p.submitUrl && p.submitUrl === location.origin + location.pathname;
-    const failed = (g) => g.kind === 'login' && !isCodeStep(g, p.form) && (samePage || (loaded && formKey(g) === p.form && seenByUser(g.pass)));
-    if (detectGroups().some(failed)) return;
+    // 三欄以上的還沒記住之前會被認成註冊，要看是不是剛送出的那一個
+    if (res.data.manyFields) await knowForms(findGroups());
+    if (before !== lockCount) return;
+    const isLogin = (g) => g.kind === 'login' || (res.data.manyFields && formKey(g) === p.form);
+    const found = findGroups();
+    const stillThere = samePage && !(boxCount(found) < p.boxes);
+    const failed = (g) => isLogin(g) && !isCodeStep(g, p.form) && (stillThere || (loaded && formKey(g) === p.form && seenByUser(g.pass)));
+    if (found.some(failed)) return;
     // 重畫的話「儲存」要重新等一下才按得下去，在「修改內容」改到一半的也會不見
-    const asking = JSON.stringify([res.data.mode, p.host, p.origin, p.username, p.password, res.data.withExtra]);
+    const asking = JSON.stringify([res.data.mode, p.host, p.origin, p.username, p.password, res.data.withExtra, res.data.withForm]);
     if (bannerFor === asking) return;
     showSaveBanner(res.data);
     bannerFor = asking;
@@ -484,6 +582,8 @@
 
   // 註冊、改密碼的表單，清單裡要給「產生強密碼」，送出後跳到登入頁也要問要不要儲存
   function isNewPasswordGroup(g) {
+    // 對得上記住的登入框，一定是登入
+    if (g.els) return hasGenerated(g);
     return g.kind === 'signup' || (!!g.pass && (hasGenerated(g) || setsNewPassword(g)));
   }
 
@@ -544,6 +644,17 @@
     dropdown.items.forEach((it, i) => it.classList.toggle('active', i === dropdown.index));
   }
 
+  // 用方向鍵選到的要捲到看得見。不用 scrollIntoView，網頁會跟著捲，清單就收起來了
+  function showHighlighted() {
+    const item = dropdown.items[dropdown.index];
+    const list = item && item.closest('.accounts');
+    if (!list) return;
+    const outer = list.getBoundingClientRect();
+    const r = item.getBoundingClientRect();
+    if (r.top < outer.top) list.scrollTop -= outer.top - r.top;
+    else if (r.bottom > outer.bottom) list.scrollTop += r.bottom - outer.bottom;
+  }
+
   // 用鍵盤選的：按 Enter 跟滑鼠點一樣，要先確認清單看得見
   function activateHighlighted(e) {
     if (!dropdown || dropdown.index < 0) return false;
@@ -583,6 +694,11 @@
     dd.appendChild(el('div', warn ? 'head warn' : 'head', head));
     const items = [];
     const picks = [];
+    // 帳號放在可以捲的這一塊，「產生強密碼」「填錯了？」固定在上面和下面。
+    // 高度見 ui.js：8 個剛好放得下，再多就露出半個，看得出下面還有
+    const accounts = el('div', 'accounts');
+    // 按到捲軸時，欄位不能失去焦點，不然清單會收起來
+    accounts.addEventListener('mousedown', (e) => e.preventDefault());
     for (const choice of choices) {
       const item = el('div', choice.className ? 'item ' + choice.className : 'item');
       item.setAttribute('role', 'button');
@@ -604,7 +720,8 @@
       });
       items.push(item);
       picks.push(choice.onPick);
-      dd.appendChild(item);
+      if (!choice.className && !accounts.parentNode) dd.appendChild(accounts);
+      (choice.className ? dd : accounts).appendChild(item);
     }
     placeDropdown(dd, anchor);
     dropdown = { el: dd, anchor, items, picks, index: -1, shownAt: Date.now(), seen: watchSeen(dd, ARM_MS) };
@@ -646,6 +763,80 @@
     return plain ? TEXT.dropdownLimitPlain : TEXT.dropdownGenerateHint;
   }
 
+  // 清單最下面的「填錯了？」。三欄以上才有得換，要先看得出是在調整哪個帳號
+  function wrongFillChoice(group, entries) {
+    const count = group.pass ? fieldsIn(group.container).length : 0;
+    if (count < MIN_FIELDS || count > MAX_FIELDS) return [];
+    const id = filledFrom.get(group.container);
+    const entry = entries.find((e) => e.id === id) || (entries.length === 1 ? entries[0] : null);
+    return entry ? [{ className: 'more', label: TEXT.wrongFill, onPick: () => openLabels(group, entry) }] : [];
+  }
+
+  // 欄位旁邊標出填了什麼，讓使用者換。按「記住」才存，按「取消」恢復原樣
+  function openLabels(group, entry) {
+    const inputs = fieldsIn(group.container);
+    const pageFields = inputs.map((input) => describe(input));
+    const saved = entry.form ? entry.form.fields : [];
+    const dots = '••••••••';
+    const choices = [
+      { key: 'user', label: TEXT.bannerUsername, hint: PK.accountName.of(entry) },
+      { key: 'pass', label: TEXT.bannerPassword, hint: dots },
+      ...saved.flatMap((f, i) => (f.fill === 'value' ? [{ key: 'value' + i, label: f.label || TEXT.otherField, hint: dots }] : [])),
+      { key: 'typed', label: TEXT.labelsTyped },
+      { key: 'none', label: TEXT.labelsNone },
+    ];
+    const chosen = inputs.map(() => 'none');
+    if (entry.form) find(entry.form, pageFields).forEach((at, i) => at >= 0 && (chosen[at] = saved[i].fill === 'value' ? 'value' + i : saved[i].fill));
+    for (const [key, input] of [['user', group.user], ['pass', group.pass]]) {
+      const at = inputs.indexOf(input);
+      if (at >= 0 && !chosen.includes(key) && chosen[at] === 'none') chosen[at] = key;
+    }
+    // 存的時候空著也登入得了的，才可以一直空著。其他選「不要填」的，自動登入不能空著按
+    const canBlank = inputs.map((_, i) => chosen[i] === 'none');
+    if (entry.form) find(entry.form, pageFields).forEach((at, i) => at >= 0 && saved[i].wait && (canBlank[at] = false));
+    const before = inputs.map((input) => input.value);
+    const valueOf = (key) => (key === 'user' ? entry.username : key === 'pass' ? entry.password : saved[Number(key.slice(5))].value);
+
+    PK.fieldLabels.open({
+      inputs,
+      names: pageFields.map((f) => f.label),
+      choices,
+      chosen,
+      texts: { title: TEXT.labelsTitle, hint: TEXT.labelsHint, cancel: TEXT.cancel, save: TEXT.labelsSave },
+      armMs: ARM_MS,
+      meant: (e, box, shownAt, seen) => userMeant(e, box, shownAt, PK.fieldLabels.cancel, seen),
+      onChange(now, changed) {
+        forgetPressed();
+        for (const i of changed) {
+          fillSecret(inputs[i], now[i] === 'typed' || now[i] === 'none' ? '' : valueOf(now[i]));
+          if (now[i] === 'typed') inputs[i].focus();
+        }
+      },
+      async onSave(now) {
+        const fields = pageFields.map(({ value, ...f }, i) => {
+          if (now[i] === 'user' || now[i] === 'pass') return { ...f, fill: now[i] };
+          const text = now[i] === 'typed' ? inputs[i].value.trim() : now[i] === 'none' ? '' : valueOf(now[i]);
+          if (text) return { ...f, fill: 'value', value: text };
+          return canBlank[i] ? { ...f, fill: 'none' } : { ...f, fill: 'none', once: true };
+        });
+        const res = await send({ type: 'entries.saveForm', id: entry.id, form: { fields } });
+        if (!res.ok) {
+          toast(formatText(TEXT.saveFailed, res.error));
+          return;
+        }
+        PK.fieldLabels.close();
+        cache = null;
+        savedForms = null;
+        toast(TEXT.labelsSaved);
+      },
+      onCancel() {
+        inputs.forEach((input, i) => {
+          if (input.isConnected && input.value !== before[i]) setValue(input, before[i]);
+        });
+      },
+    });
+  }
+
   function showGenerateList(anchor, group, accounts) {
     const limits = limitsFor(newPasswordFields(group), group.container);
     const length = shorter(limits).max;
@@ -658,15 +849,17 @@
   }
 
   function showDropdown(anchor, group, entries, newPassword) {
-    const accounts = entries.slice(0, 8).map((entry) => ({
-      label: entry.username || TEXT.dropdownNoUsername,
+    const accounts = entries.map((entry) => ({
+      label: PK.accountName.of(entry) || TEXT.dropdownNoUsername,
       // 用 Array.from 拆字，emoji 這種兩個字元的字才不會被切一半
       initial: Array.from(entry.username || entry.host || '?')[0],
       onPick: () => pickEntry(anchor, group, entry),
     }));
     // 只有一個密碼欄的可能把登入頁認成註冊頁，所以存過的帳號也列出來
-    if (newPassword) showGenerateList(anchor, group, group.kind === 'signup' ? [] : accounts);
-    else if (accounts.length) showList(anchor, TEXT.dropdownChooseAccount, accounts);
+    const wrongFill = wrongFillChoice(group, entries);
+    // 記過三欄登入框的網站改版之後會認成註冊頁，也要調整得到
+    if (newPassword) showGenerateList(anchor, group, group.kind === 'signup' ? (entries.some((e) => e.form) ? wrongFill : []) : [...accounts, ...wrongFill]);
+    else if (accounts.length) showList(anchor, TEXT.dropdownChooseAccount, [...accounts, ...wrongFill]);
   }
 
   // ---- 帳號欄位右邊的小鎖頭：游標在欄位裡、這個網站有存帳號時出現 ----
@@ -708,10 +901,14 @@
   window.addEventListener('scroll', placeFieldIcon, { capture: true, passive: true });
   window.addEventListener('resize', placeFieldIcon);
 
-  async function onFieldFocus(field, group) {
-    const newPassword = isNewPasswordGroup(group);
+  async function onFieldFocus(field, seen) {
+    // 正在調整每一欄填什麼，清單會蓋住標籤
+    if (PK.fieldLabels.isOpen()) return;
     const { entries, locked } = await getEntries();
-    if (document.activeElement !== field) return;
+    if (document.activeElement !== field || PK.fieldLabels.isOpen()) return;
+    // 掛事件的時候可能還不知道這個網站記住的登入框
+    const group = withForm(seen, savedForms || []) || seen;
+    const newPassword = isNewPasswordGroup(group);
     // 掛事件的時候還不知道是一次性密碼欄，或是同一個欄位後來才換成一次性密碼欄
     if (isCodeField(field)) return;
     if (locked) {
@@ -741,12 +938,12 @@
   let groups = [];
   // 隔這麼近又要交同一組帳密，就不重送
   const RESEND_GAP_MS = 1500;
-  let lastSent = { key: '', at: 0, signup: false };
+  let lastSent = { key: '', at: 0, signup: false, form: '' };
   let watchTimer = null;
 
   // 帳密在物件裡，capture() 的計時器也拿著同一個物件，所以清裡面的，不換一個新的
   function forgetSent() {
-    Object.assign(lastSent, { key: '', at: 0, signup: false });
+    Object.assign(lastSent, { key: '', at: 0, signup: false, form: '' });
   }
 
   function groupContaining(node) {
@@ -765,7 +962,26 @@
   }
 
   function readGroup(g) {
-    return { username: g.user ? g.user.value.trim() : '', password: readPassword(g), extra: readExtra(g.container, g.user) };
+    const values = readValues(g);
+    return { username: g.user ? g.user.value.trim() : '', password: readPassword(g), extra: readExtra(g.container, g.user), ...(values ? { values } : {}) };
+  }
+
+  // 三欄以上的，每一欄現在的內容。只有兩欄的回傳 null
+  function readValues(g) {
+    const inputs = g.pass ? fieldsIn(g.container) : [];
+    if (inputs.length < MIN_FIELDS) return null;
+    return new Map(inputs.map((input) => [input, isPasswordField(input) ? input.value : input.value.trim()]));
+  }
+
+  // 三欄以上的登入，每一欄是什麼。不是的話回傳 null，照只有帳號和密碼的方式
+  function readManyFields(g, { values, extra }) {
+    if (!values || hasGenerated(g) || g.passList.some(marksNew)) return null;
+    // 選單的答案另外記
+    const inputs = [...values.keys()].filter((input) => !extra || (input.name || input.id) !== extra.field);
+    const fields = inputs.map((input) => describe(input, values.get(input)));
+    // 只有一個密碼欄的註冊頁也常常有好幾欄
+    if (fields.filter((f) => f.secret).length < 2 && wasNewPassword(g)) return null;
+    return assign(fields, inputs.indexOf(g.user));
   }
 
   // 有選單答案要填的，先記下填好的帳密，沒有就是 null。
@@ -822,12 +1038,14 @@
     if (!g) return;
     // 沒人碰過的 iframe（例如廣告）不會有人在裡面登入，是網頁自己用程式送的，不能換掉使用者剛登入的那組
     if (!IS_TOP && !navigator.userActivation.hasBeenActive) return;
-    const { username, password, extra } = valuesOf(g);
+    const typed = valuesOf(g);
+    const many = readManyFields(g, typed);
+    const { username, password } = many || typed;
     if (!password && !(g.kind === 'useronly' && username)) return;
-    const key = username + '\u0000' + password;
+    const key = [username, password, ...(many ? many.fields.map((f) => f.value || '') : [])].join('\u0000');
     if (lastSent.key === key && Date.now() - lastSent.at < RESEND_GAP_MS) return;
-    const signup = wasNewPassword(g);
-    const sent = { key, at: Date.now(), signup };
+    const signup = !many && wasNewPassword(g);
+    const sent = { key, at: Date.now(), signup, form: formKey(g) };
     lastSent = sent;
     // 接下來可能原地換成打一次性密碼的畫面，要重新問背景程式才知道剛登入過
     cache = null;
@@ -844,8 +1062,10 @@
       submitUrl: location.origin + location.pathname,
       signup,
       form: password ? formKey(g) : null,
+      boxes: password ? Math.min(boxCount(groups), boxesAtFirst) : null,
       afterLogin: !g.user && afterLogin.has(g.pass),
-      extra: password && !signup ? extra : null,
+      extra: password && !signup ? typed.extra : null,
+      fields: many && { fields: many.fields },
     }).then((res) => {
       if (!res.ok) {
         console.warn(TAG, res.error);
@@ -874,18 +1094,39 @@
     }, 500);
   }
 
+  // 看得到幾個登入框，用來分辨登入成功還是失敗：首頁有兩個登入框時，成功後另一個還在，數量會變少
+  const boxCount = (found) => found.filter((g) => g.pass && seenByUser(g.pass)).length;
+
+  // 使用者動手之前看得到幾個。按了才彈出來的不算，不然登入失敗、彈出的關掉了，數量也會變少
+  let boxesAtFirst = 0;
+  let touched = false;
+  for (const name of ['pointerdown', 'keydown']) {
+    document.addEventListener(
+      name,
+      (e) => {
+        if (e.isTrusted) touched = true;
+      },
+      { capture: true, passive: true }
+    );
+  }
+
+  function noteBoxesAtFirst() {
+    if (!touched) boxesAtFirst = Math.max(boxesAtFirst, boxCount(groups));
+  }
+
   // 使用者不登入了。登入框還看得到，剛才那次多半沒有登入成功，叫背景程式丟掉從這一頁送出的那組。
   // 註冊、改密碼的不丟：成功後表單常常留在原地，旁邊也可能另外有登入框，到下一頁還是要問，所以也繼續盯著有沒有換頁。
   function leaveLogin() {
     if (lastSent.signup) return;
-    const boxes = detectGroups().filter((g) => g.kind === 'login' && seenByUser(g.pass));
+    const found = findGroups();
+    const boxes = found.filter((g) => (g.kind === 'login' || (g.pass && formKey(g) === lastSent.form)) && seenByUser(g.pass));
     if (!boxes.length) return;
     clearInterval(watchTimer);
     // 網站晚一點還是可能送出剛才那組，那時要重新交給背景程式，不能當成剛交過的跳過
     forgetSent();
     // 兩段式登入的第二步沒有帳號欄，帳號是第一步記的。只丟密碼，使用者回來重打時才接得起來
     const keepUsername = boxes.every((g) => !g.user);
-    send({ type: 'pending.clear', page: location.origin + location.pathname, forms: boxes.map(formKey), keepUsername }).then((res) => {
+    send({ type: 'pending.clear', page: location.origin + location.pathname, forms: boxes.map(formKey), boxes: boxCount(found), keepUsername }).then((res) => {
       if (!res.ok) console.warn(TAG, res.error);
     });
   }
@@ -935,6 +1176,17 @@
     true
   );
 
+  // 有些網頁一按下滑鼠、或游標一離開密碼欄就把密碼換掉，等到點擊才記會來不及
+  document.addEventListener(
+    'pointerdown',
+    (e) => {
+      if (!e.isTrusted || !groups.length || !(e.target instanceof Element)) return;
+      const press = pressKind(e.target, loginFormOf);
+      if (press && press.kind === 'login') rememberPressed(press.node);
+    },
+    true
+  );
+
   // 又打了帳號或密碼，按下去那一刻記的就過時了。
   // 只作廢打字的那一欄：帳號打錯時只會改帳號，密碼欄裡這時可能是網頁換掉後的字串。
   // 在別的欄位打字不算：有些網站按了登入才要驗證碼，打完才把密碼換掉送出。
@@ -943,8 +1195,11 @@
     (e) => {
       if (!e.isTrusted) return;
       const g = groupForField(e.target);
-      if (g) forgetField(g.container, e.target === g.user ? 'username' : 'password');
+      const box = groupContaining(e.target);
+      if (g) forgetField(g.container, e.target === g.user ? 'username' : 'password', e.target);
+      else if (box && box.els) forgetValue(box.container, e.target);
       else if (isPasswordField(e.target)) forgetPressed();
+      else if (box) forgetValue(box.container, e.target);
     },
     true
   );
@@ -967,7 +1222,8 @@
       if (dropdown) {
         if (!e.isTrusted) return;
         if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-          setHighlight(dropdown.index + (e.key === 'ArrowDown' ? 1 : -1));
+          setHighlight(dropdown.index < 0 && e.key === 'ArrowUp' ? -1 : dropdown.index + (e.key === 'ArrowDown' ? 1 : -1));
+          showHighlighted();
           e.preventDefault();
           e.stopPropagation();
           return;
@@ -1062,6 +1318,8 @@
       if (fieldIcon && fieldIcon.field === field) hideFieldIcon();
     });
     field.addEventListener('blur', () => setTimeout(() => {
+      // 馬上又點回來的，清單是新開的，不能收
+      if (document.hasFocus() && document.activeElement === field) return;
       if (dropdown && dropdown.anchor === field && PK.contentUi.root() && !PK.contentUi.root().activeElement) closeDropdown();
     }, 150));
   }
@@ -1083,7 +1341,7 @@
       if (isCodeStep(g, lastForm)) markCodeStep(g);
       else if (g.pass && hadUsername) afterLogin.add(g.pass);
     }
-    groups = detectGroups();
+    groups = findGroups();
   }
 
   async function scan() {
@@ -1093,13 +1351,17 @@
       clickRulesPromise = null;
       anyAutoClick = false;
       clickStopOrder = Infinity;
+      boxesAtFirst = 0;
+      touched = false;
       armPageClicks().catch((err) => console.warn(TAG, err));
     }
-    groups = detectGroups();
+    groups = findGroups();
+    noteBoxesAtFirst();
+    if (await knowForms(groups)) groups = findGroups();
     const fresh = [];
     for (const g of groups) {
-      // 確認密碼欄也要掛，點它才會跳「產生強密碼」
-      const newFields = [g.user, ...g.passList].filter((f) => f && !handled.has(f));
+      // 確認密碼欄也要掛，點它才會跳「產生強密碼」。記住的登入框每一欄都掛
+      const newFields = [g.user, ...g.passList, ...(g.els || [])].filter((f) => f && !handled.has(f));
       if (!newFields.length) continue;
       for (const f of newFields) attachHandlers(f, g);
       fresh.push(g);
@@ -1131,6 +1393,8 @@
     // 問規則的中間鎖上了，locked 的處理已經清過密碼欄，這裡再填就把清掉的填回去
     if (before !== lockCount) return;
     for (const g of targets) {
+      // 網站改版，記住的欄位只認得出一部分
+      if (g.pass && !g.els && autoFillEntry.form && partly(autoFillEntry.form, fieldsIn(g.container).map((el) => describe(el)))) toast(TEXT.formChanged);
       if (g.kind === 'signup') continue;
       // 切成明碼的密碼欄不自動填，存著的密碼不能自己顯示在畫面上。使用者從清單選的照樣填
       if (g.pass && g.pass.type !== 'password') continue;
@@ -1143,7 +1407,7 @@
         continue;
       }
       // 密碼欄看得見、帳號欄看不見時，只填密碼欄
-      fillGroup(g.pass && g.user && !seenByUser(g.user) ? { ...g, user: null } : g, autoFillEntry, false);
+      fillGroup(g.pass && g.user && !g.els && !seenByUser(g.user) ? { ...g, user: null } : g, autoFillEntry, false);
       const wanted = g.pass ? autoFillEntry.password : autoFillEntry.username;
       if (keyField.value !== wanted) continue;
       // 使用者選過這一頁要點哪顆按鈕，就點那顆，不用猜。「頁面一打開就點」的規則自己會點，這裡也不能再按一次。
@@ -1154,7 +1418,9 @@
       // 設定裡勾了「這個網站自動填完就按登入」才按。一頁只按一次、只在最上層頁面、頁面上只有一個登入表單、而且值真的填進去了。
       // 同一頁還要打一次性密碼的，打好了由使用者自己按。
       // 按鈕寫註冊的不按，按下去等於替使用者同意條款。
-      if (autoSubmit && IS_TOP && !autoSubmitted && groups.length === 1 && !hasEmptyCode(g) && submitKind(g) !== 'signup') {
+      // 照記住的登入框填好之後還有空的，多半是圖形驗證碼，按了只會多錯一次。存的時候就空著的不算
+      const left = g.els && hasEmptyField(g, g.blank);
+      if (autoSubmit && IS_TOP && !autoSubmitted && groups.length === 1 && !hasEmptyCode(g) && !left && submitKind(g) !== 'signup') {
         autoSubmitted = true;
         const filled = filledBeforeAnswer(g);
         setTimeout(async () => {
@@ -1299,10 +1565,10 @@
   }
 
   // 表單裡還有空欄位（多半是驗證碼），帳密填好也送不過，點了只會多錯一次
-  function hasEmptyField(g) {
+  function hasEmptyField(g, ignore = []) {
     if (hasEmptyCode(g)) return true;
     return usableInputs(g.container).some(
-      (x) => (isTextInput(x) || isPasswordField(x)) && isUsable(x) && !x.value && !/search|query|keyword/i.test(attrText(x))
+      (x) => !ignore.includes(x) && (isTextInput(x) || isPasswordField(x)) && isUsable(x) && !x.value && !/search|query|keyword/i.test(attrText(x))
     );
   }
 
@@ -1527,7 +1793,7 @@
     const selector = selectorFor(target);
     const text = elementText(target);
     const path = currentRoute();
-    let when = detectGroups().some((g) => g.kind !== 'signup') ? 'afterFill' : 'onLoad';
+    let when = findGroups().some((g) => g.kind !== 'signup') ? 'afterFill' : 'onLoad';
     const { entries, autoFill } = await getEntries(true);
 
     const box = el('div', 'banner');
@@ -1618,8 +1884,10 @@
   function forgetAfterLock() {
     lockCount++;
     cache = null;
+    savedForms = null;
     closeDropdown();
     closeBanner();
+    PK.fieldLabels.close();
     forgetPressed();
     forgetSent();
     forgetExtra();
@@ -1638,7 +1906,8 @@
 
   // 小視窗的「填入」「填入頁面」和快捷鍵。背景程式只給代號，帳密要拿代號去領，見 pages.js
   async function claimAndFill(token) {
-    if (!detectGroups().length) return { ok: false, error: TEXT.fillNoFields };
+    await knowForms(findGroups());
+    if (!findGroups().length) return { ok: false, error: TEXT.fillNoFields };
     const before = lockCount;
     const res = await send({ type: 'fill.claim', token });
     // 領的中間鎖上了，跟 getEntries() 一樣不能用
@@ -1648,7 +1917,7 @@
   // 領到的是 { entry } 或 { generatedPassword }。
   // noPassword 是沒填到密碼欄，背景程式會再問 iframe，見 pages.js
   function fillFromBackground({ entry, generatedPassword }) {
-    const targets = detectGroups();
+    const targets = findGroups();
     if (!targets.length) return { ok: false, error: TEXT.fillNoFields };
     let did = false;
     let noPassword = false;
@@ -1661,7 +1930,7 @@
       if (generatedPassword.length > max) return { ok: false, error: formatText(TEXT.generateTooLong, max) };
       did = group ? fillGenerated(group, generatedPassword) : false;
     } else if (entry) {
-      const { pass } = targets[0];
+      const { pass } = (entry.form && withForm(targets[0], [entry.form])) || targets[0];
       did = fillGroup(targets[0], entry, true);
       noPassword = !pass || pass.value !== entry.password;
     }
@@ -1674,8 +1943,14 @@
       cache = null;
       clickRulesPromise = null;
       closeDropdown();
-      groups = detectGroups();
-      autofill(groups).catch((err) => console.warn(TAG, err));
+      savedForms = null;
+      groups = findGroups();
+      knowForms(groups)
+        .then((asked) => {
+          if (asked) groups = findGroups();
+          return autofill(groups);
+        })
+        .catch((err) => console.warn(TAG, err));
       armPageClicks().catch((err) => console.warn(TAG, err));
       sendResponse({ ok: true });
       return false;

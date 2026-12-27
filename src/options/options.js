@@ -10,6 +10,8 @@
   const { $, el, fromBackground, newPasswordError } = PK.page;
   const { send, toast } = PK.page.pageHelpers({ noResponse: () => t('opt_no_response'), toastMs: 2500 });
 
+  const nameOf = (entry) => PK.accountName.of(entry) || t('opt_no_username');
+
   let entries = [];
   // 檢查新版的狀態，版本分頁和關於分頁都用
   let updateInfo = null;
@@ -225,7 +227,7 @@
       open.appendChild(initialOf(e.host));
       const texts = el('span', 'texts');
       texts.appendChild(el('span', 'host', e.host));
-      texts.appendChild(el('span', 'user', e.username || t('opt_no_username')));
+      texts.appendChild(el('span', 'user', nameOf(e)));
       open.appendChild(texts);
       const kinds = [...new Set((issuesById.get(e.id) || []).map((i) => i.kind))];
       if (kinds.length) {
@@ -267,12 +269,12 @@
     return btn;
   }
 
-  // 密碼先遮起來，按「顯示」才看得到
-  function maskToggle(valueEl, secret) {
+  // 密碼先遮起來，按「顯示」才看得到。masked 是遮起來的樣子
+  function maskToggle(valueEl, secret, masked = MASK) {
     let shown = false;
     const btn = linkButton(t('opt_show'), () => {
       shown = !shown;
-      valueEl.textContent = shown ? secret : MASK;
+      valueEl.textContent = shown ? secret : masked;
       btn.textContent = shown ? t('opt_hide') : t('opt_show');
     });
     return btn;
@@ -341,7 +343,7 @@
     del.title = t('opt_move_to_trash');
     del.setAttribute('aria-label', t('opt_move_to_trash'));
     del.addEventListener('click', async () => {
-      if (!confirm(t('opt_confirm_delete', e.host, e.username || t('opt_no_username')))) return;
+      if (!confirm(t('opt_confirm_delete', e.host, nameOf(e)))) return;
       const res = await send({ type: 'entries.delete', id: e.id });
       if (!res.ok) {
         toast(t('opt_delete_failed', res.error));
@@ -365,13 +367,26 @@
     }
 
     const fields = el('div', 'card fields');
-    const user = fieldRow(t('opt_col_username'), e.username || t('opt_no_username'));
+    const user = fieldRow(t('opt_col_username'), nameOf(e));
+    if (PK.accountName.isHidden(e)) user.ops.appendChild(maskToggle(user.value, e.username, nameOf(e)));
     if (e.username) user.ops.appendChild(linkButton(t('opt_copy'), () => copyText(e.username)));
     fields.appendChild(user.row);
     const pw = fieldRow(t('opt_col_password'), MASK, 'mono');
     pw.ops.appendChild(maskToggle(pw.value, e.password));
     pw.ops.appendChild(linkButton(t('opt_copy'), () => copyPassword(e.password)));
     fields.appendChild(pw.row);
+    // 登入框的其他欄位，例如公司代碼、身分證字號
+    if (e.form) {
+      e.form.fields.forEach((f, i) => {
+        if (f.fill !== 'value') return;
+        const label = f.label || t('cs_other_field');
+        const row = fieldRow(label, MASK, 'mono');
+        row.ops.appendChild(maskToggle(row.value, f.value));
+        row.ops.appendChild(linkButton(t('opt_copy'), () => copyPassword(f.value)));
+        row.ops.appendChild(linkButton(t('opt_remove'), () => removeField(e, i, label)));
+        fields.appendChild(row.row);
+      });
+    }
     if (e.extra) {
       const menu = fieldRow(t('opt_field_menu'), e.extra.label || e.extra.value);
       menu.ops.appendChild(linkButton(t('opt_remove'), () => removeExtra(e)));
@@ -421,6 +436,16 @@
     if (!master) switches.appendChild(el('div', 'help', t('opt_site_master_off')));
     box.appendChild(switches);
     pane.appendChild(box);
+  }
+
+  async function removeField(e, index, label) {
+    if (!confirm(t('opt_confirm_remove_field', label))) return;
+    const res = await send({ type: 'entries.removeField', id: e.id, index });
+    if (!res.ok) {
+      toast(t('opt_delete_failed', res.error));
+      return;
+    }
+    await load();
   }
 
   async function removeExtra(e) {
@@ -689,7 +714,7 @@
   }
 
   function accountLabel(item) {
-    return t('opt_account_label', item.host, item.username || t('opt_no_username'));
+    return t('opt_account_label', item.host, nameOf(item));
   }
 
   async function renderTrash() {
@@ -741,7 +766,7 @@
       texts.appendChild(el('div', 'host', item.host));
       const age = ageDays(item.deletedAt);
       const when = age ? tn('opt_trash_deleted_ago', age) : t('opt_trash_deleted_today');
-      texts.appendChild(el('div', 'muted', t('opt_trash_row_info', item.username || t('opt_no_username'), when)));
+      texts.appendChild(el('div', 'muted', t('opt_trash_row_info', nameOf(item), when)));
       const restore = el('button', 'small', t('opt_restore'));
       restore.addEventListener('click', async () => {
         const r = await send({ type: 'trash.restore', id: item.id });
@@ -757,7 +782,7 @@
       purge.title = t('opt_purge');
       purge.setAttribute('aria-label', t('opt_purge'));
       purge.addEventListener('click', async () => {
-        if (!confirm(t('opt_confirm_purge', item.host, item.username || t('opt_no_username')))) return;
+        if (!confirm(t('opt_confirm_purge', item.host, nameOf(item)))) return;
         const r = await send({ type: 'trash.purge', id: item.id });
         if (!r.ok) {
           toast(r.error);
@@ -1805,7 +1830,12 @@
       $('fError').textContent = t('opt_password_empty');
       return;
     }
-    const res = await send({ type: 'entries.save', entry, id: editingId || undefined });
+    const save = (ask) => send({ type: 'entries.save', entry, id: editingId || undefined, ask });
+    let res = await save(true);
+    if (res.ok && res.data.action === 'exists') {
+      if (!confirm(t('opt_confirm_update_existing', res.data.entry.host, nameOf(res.data.entry)))) return;
+      res = await save(false);
+    }
     if (!res.ok) {
       $('fError').textContent = res.error;
       return;

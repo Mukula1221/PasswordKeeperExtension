@@ -13,6 +13,7 @@ importScripts('display.js');
 importScripts('settings.js');
 importScripts('key-store.js');
 importScripts('vault.js');
+importScripts('entry-form.js');
 importScripts('entries.js');
 importScripts('clipboard.js');
 importScripts('pages.js');

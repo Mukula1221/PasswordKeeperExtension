@@ -19,7 +19,7 @@
   ];
   const looksEncrypted = (text) => ENCRYPTED.some((re) => re.test(text));
 
-  // 最近一次按的：{ at, buttons, boxes: Map<登入框, { username, password, extra }> }。又打了字的那一欄作廢，就沒有值
+  // 最近一次按的：{ at, buttons, boxes: Map<登入框, { username, password, extra, values }> }。又打了字的那一欄作廢，就沒有值
   // buttons 是這一次按過的按鈕，Enter 和小管家自己按的記成 undefined
   let last = null;
   let expireTimer = null;
@@ -29,13 +29,20 @@
     last = null;
   }
 
-  // 使用者在 box 的 field（username 或 password）又打了字，那一欄先記的就過時了，另一欄照舊
-  function forgetField(box, field) {
+  // 使用者在 box 的 field（username 或 password）又打了字，那一欄先記的就過時了，另一欄照舊。input 是那個欄位
+  function forgetField(box, field, input) {
     const kept = last && last.boxes.get(box);
     if (!kept) return forget();
     // 同一頁別的登入框整個作廢。網頁自己按框外面的登入鈕時，content.js 挑第一個有密碼的框，留著會挑到剛才登入失敗的那個
     last.boxes = new Map([[box, kept]]);
     delete kept[field];
+    forgetValue(box, input);
+  }
+
+  // 三欄以上的登入框，在帳號、密碼以外的欄位又打了字
+  function forgetValue(box, input) {
+    const kept = last && last.boxes.get(box);
+    if (kept && kept.values) kept.values.delete(input);
   }
 
   // 網頁上的小鍵盤一顆一顆都是按鈕，按一下多一個字或少一個字，而且沒有真人的 input 事件。
@@ -52,10 +59,18 @@
     return before && looksEncrypted(now) && !looksEncrypted(before) ? before : now;
   }
 
-  // extra 是選單和答案（見 extra-field.js），大部分登入框沒有
+  // 三欄以上的登入框每一欄的內容，鍵是欄位。規則跟帳號密碼一樣
+  function pickValues(pick, kept, now) {
+    const keys = new Set([...(kept || new Map()).keys(), ...(now || new Map()).keys()]);
+    return new Map(Array.from(keys, (key) => [key, pick(kept && kept.get(key), now && now.get(key))]));
+  }
+
+  // extra 是選單和答案（見 extra-field.js），values 是三欄以上每一欄的內容，大部分登入框沒有
   function pickEach(pick, kept, now, extra) {
     const picked = { username: pick(kept.username, now.username), password: pick(kept.password, now.password) };
-    return extra ? { ...picked, extra } : picked;
+    if (extra) picked.extra = extra;
+    if (kept.values || now.values) picked.values = pickValues(pick, kept.values, now.values);
+    return picked;
   }
 
   // 要交給背景程式的帳密。now 是現在欄位裡的值。
@@ -74,7 +89,7 @@
     return last.buttons.has(button) || (last.buttons.size === 1 && last.buttons.has(undefined));
   }
 
-  // 使用者按下去那一刻叫，這時網頁自己的程式還沒跑。now 是現在每個登入框的 Map<登入框, { username, password, extra }>。
+  // 使用者按下去那一刻叫，這時網頁自己的程式還沒跑。now 是現在每個登入框的 Map<登入框, { username, password, extra, values }>。
   // button 是按的那顆，按 Enter 和小管家自己按的沒有。
   function remember(now, button) {
     const same = isSamePress(button);
@@ -95,5 +110,5 @@
     expireTimer = setTimeout(forget, PRESSED_FOR_MS);
   }
 
-  PK.typedLogin = { forget, forgetField, remember, valuesFor };
+  PK.typedLogin = { forget, forgetField, forgetValue, remember, valuesFor };
 })();

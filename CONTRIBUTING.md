@@ -51,6 +51,7 @@ test/                測試頁、單元測試和 e2e 測試
 | `src/background/messages.js` | 收各畫面送來的訊息，檢查是誰送的、鎖住時能不能做，再交給對應的處理函式。 |
 | `src/background/vault.js` | 讀寫加密的密碼庫，所有寫入都排進同一個佇列。 |
 | `src/background/` 的其他檔 | 背景程式照功能分的檔，例如工具鎖定 `lock.js`、自動備份 `auto-backup.js`、檢查新版 `update.js`。每個檔開頭第一句寫它負責什麼。 |
+| `src/background/entry-form.js` | 帳號記住的登入框：檢查網頁和備份檔給的內容，決定要不要再問一次。 |
 | `src/background/crypto.js` | 加解密的工具函式。 |
 | `src/content/content.js` | 注入到每個網頁的腳本，負責跳儲存提示、自動填入、帳號清單和自動點選。 |
 | `src/content/ui.js` | 網頁上的畫面都畫在一個 closed shadow DOM 裡，這個檔負責建它和建元素的小工具。 |
@@ -62,6 +63,8 @@ test/                測試頁、單元測試和 e2e 測試
 | `src/content/password-limits.js` | 看網站對新密碼的長度和字元限制，從密碼欄的設定、旁邊的說明和錯誤訊息讀。網頁上的「產生強密碼」照它產生。 |
 | `src/content/signup-form.js` | 只有一個密碼欄的表單，分辨是註冊還是登入。自動登入要按哪一顆按鈕也在這裡挑。 |
 | `src/content/extra-field.js` | 登入時選了下拉選單才出現的欄位，例如安全提問的答案。看出是哪一欄，下次照樣選好、填好。 |
+| `src/content/login-form.js` | 三欄以上的登入框，看哪一欄是帳號、密碼、其他欄位，下次打開對不對得上。 |
+| `src/content/field-labels.js` | 「填錯了？」的畫面：欄位旁邊的標籤和選單。 |
 | `src/popup/` | 工具列圖示點開的小視窗，含搜尋、產生密碼、備份提醒和解鎖。 |
 | `src/unlock/` | 從小視窗按「用 Windows Hello 解鎖」開出來的獨立解鎖視窗。 |
 | `src/welcome/` | 第一次安裝時自動打開的引導頁，分兩步設自動備份和保護方式。什麼時候打開由 `src/background/welcome.js` 決定。 |
@@ -75,6 +78,7 @@ test/                測試頁、單元測試和 e2e 測試
 | `src/shared/page.js` | 小視窗、管理頁、引導頁共用的小工具：叫背景程式、跳提示、建元素、檢查新密碼。 |
 | `src/shared/webauthn-client.js` | 管理頁、小視窗、解鎖視窗共用，負責叫 Windows Hello 這類系統驗證。 |
 | `src/shared/hello-setup.js` | 管理頁和引導頁共用，設定系統驗證加密時跳兩次驗證、中間倒數的步驟。 |
+| `src/shared/account-name.js` | 帳號顯示成什麼。網站把帳號遮起來的只露頭尾，所有顯示帳號的地方都用這個。 |
 | `src/shared/tip.js` | 管理頁和小視窗共用，顯示欄位旁邊「?」的說明。 |
 | `src/shared/ui.css` | 小視窗、管理頁、解鎖視窗、引導頁共用的樣式。 |
 | `platforms/firefox/manifest.json` | Firefox 版的 manifest 跟共用的不一樣的地方，打包時蓋上去。 |
@@ -291,10 +295,11 @@ node test/e2e/run.js
    git push origin main --tags
    ```
 
-7. 推標籤之後，GitHub Actions 分三段跑，前一段過了才跑下一段：
+7. 推標籤之後，GitHub Actions 分四段跑，前一段過了才跑下一段：
    1. 檢查：確認標籤跟 `manifest.json` 的版本一樣，再跑單元測試。
    2. 整套 Edge 的 e2e。
    3. 打包並建立標題是 `v1.14.0` 的 Release，附上 `password-keeper-1.14.0.zip`、`password-keeper-1.14.0-chromium-store.zip`、`password-keeper-1.14.0-firefox.zip` 和各自的 `.sha256`。Release 頁面上 GitHub 自己加的「Source code (zip)」是原始碼，不能直接載入，要下載的是 `password-keeper-版本號.zip`。
+   4. 替三個 zip 加上建置來源證明，驗證的指令在 `README.md` 的「下載安裝」。這一段失敗時 Release 已經有了，到 Actions 頁面按「Re-run failed jobs」只會重做證明。
 
    整個大約要等 20 分鐘，幾乎都是 e2e 的時間（2026-12-26 量的）。
 

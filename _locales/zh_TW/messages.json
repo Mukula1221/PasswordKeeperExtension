@@ -856,7 +856,7 @@
   },
   "opt_health_weak_personal": {
     "message": "太弱：帳號或網站名稱，只多加幾個字",
-    "description": "For example, the username edison with the password edison0101."
+    "description": "For example, the username wendell with the password wendell0101."
   },
   "opt_health_weak_pattern": {
     "message": "太弱：幾乎都是連續、重複的字或日期",
@@ -3393,5 +3393,65 @@
   "wel_open_manager": {
     "message": "打開管理頁",
     "description": "Button on the last page that opens the manager page."
+  },
+  "cs_banner_form_title": {
+    "message": "要記住這個帳號的其他欄位嗎？",
+    "description": "Title of the card shown after signing in, when the password is already saved but the sign-in form had other fields (such as a company code) that are new or different."
+  },
+  "cs_banner_also": {
+    "message": "也會記住：$1",
+    "description": "Second line of the same card, listing the other sign-in fields that will be saved too. $1 is a list of field names taken from the web page, such as \"Company code\"."
+  },
+  "cs_other_field": {
+    "message": "其他欄位",
+    "description": "Used instead of a field name when the web page gives none."
+  },
+  "cs_form_saved": {
+    "message": "已記住其他欄位",
+    "description": "Shown after those other fields are saved."
+  },
+  "cs_form_changed": {
+    "message": "這一頁的欄位變了。點帳號欄，按「填錯了？」調整",
+    "description": "Shown when a saved sign-in form no longer matches the web page, so not every field was filled in. The quoted text is the button cs_wrong_fill."
+  },
+  "cs_wrong_fill": {
+    "message": "填錯了？",
+    "description": "Last item in the account list on a web page. It lets the user choose which saved value goes into which field."
+  },
+  "cs_labels_title": {
+    "message": "每一欄要填什麼？",
+    "description": "Title of the bar shown while choosing what goes into each field of a sign-in form."
+  },
+  "cs_labels_hint": {
+    "message": "點欄位旁邊的標籤就能換",
+    "description": "Hint in the same bar. A small label sits beside each field on the page."
+  },
+  "cs_labels_save": {
+    "message": "記住",
+    "description": "Button in the same bar that saves the choices."
+  },
+  "cs_labels_typed": {
+    "message": "記住我打的",
+    "description": "Choice for a field: save whatever the user has typed in it."
+  },
+  "cs_labels_none": {
+    "message": "不要填",
+    "description": "Choice for a field: leave it empty."
+  },
+  "cs_labels_saved": {
+    "message": "記住了，下次照這樣填",
+    "description": "Shown after the choices are saved."
+  },
+  "opt_confirm_remove_field": {
+    "message": "要移除「$1」嗎？之後這一欄要自己打。",
+    "description": "Asked before removing one saved sign-in field (such as a company code) from an account. $1 is the field name."
+  },
+  "opt_confirm_update_existing": {
+    "message": "$1 的「$2」已經存過，要更新嗎？原本的密碼會留在「舊密碼」。",
+    "description": "Asked when adding an account that is already saved. $1 is the site, $2 is the username. The quoted text at the end is opt_history_toggle without the number."
+  },
+  "pop_search_more": {
+    "message": "共 $2 筆，只列前 $1 筆",
+    "description": "Shown below the search results in the popup when there are more matches than listed. $1 is how many are listed, $2 is how many match."
   }
 }

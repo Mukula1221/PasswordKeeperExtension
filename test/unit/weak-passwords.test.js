@@ -36,14 +36,14 @@ test('常見密碼清單裡的，大小寫、結尾多加的數字和符號不�
 
 test('用了帳號或網站名稱', () => {
   assert.deepEqual(wrong([
-    ['edison0101', 'edison'],
-    ['Edison891221!', 'edison891221@example.test'],
+    ['wendell0101', 'wendell'],
+    ['Wendell840317!', 'wendell840317@example.test'],
     ['wang.ming99', 'wang.ming'],
     ['Shopee#2024', 'someone', 'www.shopee.tw'],
     ['gitlab@88', 'someone', 'gitlab.example.test'],
   ], 'personal'), []);
   // 剩下的夠長就算了
-  assert.equal(reasonOf('edisonKx8#mQ2z', 'edison'), '');
+  assert.equal(reasonOf('wendellKx8#mQ2z', 'wendell'), '');
   // 帳號太短的不看
   assert.equal(reasonOf('ab#Kx8mQ', 'ab', '192.168.1.1'), '');
 });

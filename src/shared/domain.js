@@ -73,8 +73,26 @@
     return /^http:/i.test(pageUrl || '') && /^https:/i.test(savedOrigin || '');
   }
 
+  // * 代表任意字元，大小寫不分。
+  // 不用正規表示式：好幾個 * 又對不上時，要試的組合多到網頁會卡住
+  function globMatches(pattern, text) {
+    const target = text.toLowerCase();
+    const parts = pattern.toLowerCase().split('*');
+    const first = parts.shift();
+    if (!parts.length) return target === first;
+    const last = parts.pop();
+    const end = target.length - last.length;
+    if (end < first.length || !target.startsWith(first) || !target.endsWith(last)) return false;
+    let at = first.length;
+    for (const part of parts) {
+      const found = target.indexOf(part, at);
+      if (found < 0 || found + part.length > end) return false;
+      at = found + part.length;
+    }
+    return true;
+  }
+
   // 規則的網址比對，* 代表任意字元。沒寫 ? 或 # 就只比路徑，因為查詢字串常常每次都不一樣（像 ?returnUrl=...）。
-  // content.js 有一份一樣的，content script 不能 import。
   function rulePathMatches(pattern, url) {
     let u;
     try {
@@ -85,11 +103,7 @@
     let target = u.pathname;
     if (pattern.includes('?')) target += u.search + u.hash;
     else if (pattern.includes('#')) target += u.hash.split('?')[0];
-    const body = pattern
-      .split('*')
-      .map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&'))
-      .join('.*');
-    return new RegExp('^' + body + '$', 'i').test(target);
+    return globMatches(pattern, target);
   }
 
   PK.domain = { baseDomain, hostFromUrl, insecureFill, originFromUrl, rulePathMatches };

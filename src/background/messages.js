@@ -31,6 +31,7 @@
     ping: { from: 'any', whenLocked: true },
     'entries.save': { from: 'any' },
     'entries.touch': { from: 'any' },
+    'entries.saveForm': { from: 'any' },
     'neverSave.add': { from: 'any' },
     'clickRules.save': { from: 'any' },
 
@@ -59,6 +60,7 @@
     'entries.deleteAll': { from: 'extension' },
     'entries.deleteMany': { from: 'extension' },
     'entries.removeExtra': { from: 'extension' },
+    'entries.removeField': { from: 'extension' },
     'entries.import': { from: 'extension' },
     'trash.list': { from: 'extension' },
     'trash.restore': { from: 'extension' },
@@ -382,8 +384,9 @@
       return entries;
     },
 
-    // 網頁上的「要儲存嗎？」只能存 contentSaveSites 列的網站，origin 也用那裡記的，不收網頁給的
-    async 'entries.save'({ entry, id }, sender) {
+    // 網頁上的「要儲存嗎？」只能存 contentSaveSites 列的網站，origin 也用那裡記的，不收網頁給的。
+    // ask 是管理頁的「新增」：已經存過就先不改，回報 exists 讓管理頁問使用者
+    async 'entries.save'({ entry, id, ask }, sender) {
       let raw = entry || {};
       const fromPage = !PK.callers.fromExtensionPage(sender);
       const sites = fromPage ? await PK.callers.contentSaveSites(sender) : null;
@@ -392,9 +395,14 @@
         const site = sites.find((s) => s.host === host);
         if (!site) throw PK.callers.siteNotAllowed();
         // 網頁只能送網站、帳號、密碼。不同來源的網頁送來的密碼不理，用背景程式記著的。
-        raw = { host, username: raw.username, password: site.password || raw.password, origin: site.origin, extra: site.extra };
+        raw = { host, username: raw.username, password: site.password || raw.password, origin: site.origin, extra: site.extra, form: site.form };
         // 暫存不見了（過期、被換掉）時，不能存成空密碼，也不能把存著的密碼換成空的
         if (!raw.password) throw PK.callers.siteNotAllowed();
+      }
+      if (ask && !fromPage && !id) {
+        const { host: newHost, username } = PK.entries.normalizeInput(raw);
+        const existing = PK.entries.findExisting(await PK.vault.loadEntries(), newHost, username);
+        if (existing) return { action: 'exists', entry: existing };
       }
       const result = await PK.vault.modifyEntries((entries) => {
         // 用 id 更新時，那一筆原本也要是同一個網站的，不然網頁可以拿 id 改掉別的網站的帳號
@@ -414,6 +422,31 @@
         const entry = entries.find((e) => e.id === id);
         if (!entry || !entry.extra) return false;
         delete entry.extra;
+        entry.updatedAt = Date.now();
+        return true;
+      });
+    },
+
+    // 在網頁上按「填錯了？」調整的結果。只能改這個網頁拿得到的帳號，只收每一欄填什麼，帳號密碼不收
+    async 'entries.saveForm'({ id, form }, sender) {
+      const data = PK.entryForm.normalizeForm(form);
+      const host = PK.callers.callerHost(null, sender);
+      await PK.vault.modifyEntries((entries) => {
+        const entry = PK.entries.rankEntries(entries, host).find((e) => e.id === id);
+        if (!data || !entry || insecureFill(sender.url, entry.origin)) throw PK.callers.siteNotAllowed();
+        entry.form = data;
+        entry.updatedAt = Date.now();
+        return true;
+      });
+      return true;
+    },
+
+    // 不再記其中一欄，那一欄以後自己打
+    async 'entries.removeField'({ id, index }) {
+      return PK.vault.modifyEntries((entries) => {
+        const entry = entries.find((e) => e.id === id);
+        if (!entry || !entry.form) return false;
+        entry.form = PK.entryForm.withoutValue(entry.form, [index]);
         entry.updatedAt = Date.now();
         return true;
       });
@@ -508,7 +541,7 @@
           if (i < 0) continue;
           const t = vault.trash[i];
           if (vault.entries.some((e) => e.host === t.host && e.username === t.username)) {
-            out.skipped.push({ host: t.host, username: t.username });
+            out.skipped.push({ host: t.host, username: t.username, form: t.form });
             continue;
           }
           vault.trash.splice(i, 1);
@@ -716,8 +749,10 @@
         submitUrl: data.submitUrl,
         signup: data.signup === true,
         form: data.form,
+        boxes: Number.isInteger(data.boxes) ? data.boxes : null,
         afterLogin: data.afterLogin === true,
         extra: PK.entries.normalizeExtra(data.extra),
+        fields: PK.entryForm.normalizeForm(data.fields),
       });
       // 合併後的帳密不回給呼叫的網頁，同來源的 iframe 也不行
       return !!merged;
@@ -746,12 +781,14 @@
     // 註冊、改密碼送出的不丟。註冊成功的網頁上常常另外有登入框，看起來跟登入失敗被退回來一樣。
     // 兩段式登入的第二步沒有帳號欄，content.js 會帶 keepUsername。帳號也丟掉的話，使用者回來打對密碼，存到的就沒有帳號。
     // forms 是那一頁看得到的登入框。登入失敗頁的網址常常跟登入頁不一樣，要靠登入框認。
-    async 'pending.clear'({ page, forms, keepUsername }, sender) {
+    async 'pending.clear'({ page, forms, boxes, keepUsername }, sender) {
       if (!sender.tab) return true;
       if (page == null) return PK.callers.fromTopFrame(sender) ? PK.pending.finishPendingIf(sender.tab.id, () => true) : false;
       const askerOrigin = originFromUrl(sender.url);
       const sameForm = (p) => !!p.form && Array.isArray(forms) && forms.includes(p.form);
-      const fromHere = (p) => !p.signup && (p.submitUrl === page || sameForm(p)) && !!askerOrigin && askerOrigin === p.origin;
+      // 回到同一頁但登入框變少了，是登入成功，見 content.js 的 boxCount()
+      const stillThere = (p) => p.submitUrl === page && !(boxes < p.boxes);
+      const fromHere = (p) => !p.signup && (stillThere(p) || sameForm(p)) && !!askerOrigin && askerOrigin === p.origin;
       return PK.pending.clearPendingIf(sender.tab.id, fromHere, keepUsername === true);
     },
 

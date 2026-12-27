@@ -117,6 +117,7 @@
     button.link { background: transparent; color: ${c.muted}; margin-right: auto; padding-left: 0; font-size: 12px; }
     button:focus-visible { outline: 2px solid ${c.primary}; outline-offset: 2px; }
     .bar { left: 50%; right: auto; transform: translateX(-50%); width: min(640px, calc(100vw - 24px)); max-width: none; padding: 10px 12px 10px 14px; background: ${c.barBg}; border-color: ${c.barBorder}; }
+    .bar.low { top: auto; bottom: 12px; }
     .bar * { color: ${c.barText}; }
     .bar .logo, .bar .logo * { color: ${c.logoFg}; }
     .bar-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
@@ -125,8 +126,9 @@
     .bar-sub { display: flex; align-items: baseline; gap: 6px; font-size: 12px; }
     .bar-sub .who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: ${c.barMuted}; font-size: 12px; }
     .bar-sub .who span { color: inherit; font-size: inherit; }
+    .bar-also { margin-top: 2px; color: ${c.barMuted}; font-size: 12px; overflow-wrap: anywhere; }
     .bar-sub button { flex: none; margin: 0; padding: 0; background: transparent; color: ${c.barLink}; font-size: 12px; text-decoration: underline; }
-    .bar-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+    .bar-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-left: auto; }
     .bar-actions button { height: 34px; padding: 0 14px; border: 1px solid ${c.barButtonBorder}; background: transparent; color: ${c.barText}; }
     .bar-actions button:hover { background: ${c.barHover}; }
     .bar-actions button.link { margin: 0; padding: 0 6px; border: 0; color: ${c.barMuted}; font-size: 13px; }
@@ -141,6 +143,7 @@
     .dropdown { position: fixed; background: ${c.card}; border: 1px solid ${c.border}; border-radius: 10px; box-shadow: 0 10px 26px ${c.shadow}; min-width: 220px; max-width: 360px; overflow: hidden; }
     .dropdown .head { padding: 6px 12px; font-size: 11px; color: ${c.muted}; border-bottom: 1px solid ${c.divider}; }
     .dropdown .head.warn { padding: 8px 12px; font-size: 12px; color: ${c.warnText}; background: ${c.warnBg}; }
+    .dropdown .accounts { max-height: min(357px, calc(100vh - 120px)); overflow-y: auto; overscroll-behavior: contain; }
     .dropdown .item { display: flex; align-items: center; gap: 10px; padding: 8px 12px; cursor: pointer; }
     .dropdown .item:hover, .dropdown .item.active { background: ${c.selected}; }
     .dropdown .item .initial { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 7px; background: ${c.soft}; color: ${c.softText}; font-size: 12px; font-weight: 700; text-transform: uppercase; }
@@ -149,12 +152,23 @@
     .dropdown .item .key { flex: none; font-size: 11px; color: ${c.muted}; visibility: hidden; }
     .dropdown .item.active .key { visibility: visible; }
     .dropdown .item.gen { border-bottom: 1px solid ${c.divider}; }
-    .dropdown .item.gen .u { color: ${c.link}; }
+    .dropdown .item.gen .u, .dropdown .item.more .u { color: ${c.link}; }
+    .dropdown .item.more { border-top: 1px solid ${c.divider}; }
     .dropdown .item.locked { color: ${c.warnText}; background: ${c.warnBg}; cursor: default; font-size: 13px; }
     .dropdown .item .u { font-weight: 600; word-break: break-all; }
     .dropdown .item .h { font-size: 11px; color: ${c.muted}; }
     .field-icon { position: fixed; display: flex; align-items: center; justify-content: center; padding: 4px; border-radius: 6px; background: ${c.soft}; color: ${c.softText}; pointer-events: none; }
     .field-icon * { color: inherit; }
+    .field-chip { position: fixed; display: inline-flex; align-items: center; gap: 6px; height: 30px; max-width: 200px; padding: 0 10px; border: 1px solid ${c.primary}; border-radius: 999px; background: ${c.soft}; color: ${c.softText}; font-weight: 600; box-shadow: 0 2px 8px ${c.shadow}; }
+    .field-chip:hover { background: ${c.selected}; }
+    .field-chip span { overflow: hidden; color: inherit; font-size: 13px; text-overflow: ellipsis; }
+    .field-chip::after { content: "" / ""; flex: none; width: 5px; height: 5px; margin-top: -3px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+    .field-menu { position: fixed; min-width: 190px; max-width: min(320px, calc(100vw - 16px)); padding: 4px 0; border: 1px solid ${c.border}; border-radius: 10px; background: ${c.card}; box-shadow: 0 10px 26px ${c.shadow}; }
+    .field-menu button { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; width: 100%; padding: 8px 12px; border-radius: 0; background: transparent; color: ${c.text}; text-align: left; white-space: normal; }
+    .field-menu button:hover, .field-menu button.on { background: ${c.selected}; }
+    .field-menu button:focus-visible { outline-offset: -2px; }
+    .field-menu .h { color: ${c.muted}; font-size: 12px; white-space: nowrap; }
+    .bar-actions button:disabled { opacity: 0.5; cursor: default; }
     .toast { position: fixed; top: 12px; right: 12px; background: ${c.toastBg}; color: ${c.toastText}; padding: 10px 14px; border-radius: 8px; font-size: 13px; box-shadow: 0 6px 18px ${c.shadow}; }
     .pick-box { position: fixed; border: 3px solid #f97316; background: rgba(249,115,22,.25); box-shadow: 0 0 0 1px #fff; border-radius: 4px; pointer-events: none; }
     .pick-hint { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); background: ${c.toastBg}; color: ${c.toastText}; padding: 8px 14px; border-radius: 8px; font-size: 13px; box-shadow: 0 6px 18px ${c.shadow}; pointer-events: none; }

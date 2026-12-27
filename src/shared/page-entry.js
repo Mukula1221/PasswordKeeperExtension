@@ -12,6 +12,8 @@
       insecure: entry.insecure === true,
       // 登入時要選的下拉選單和答案，大部分帳號沒有
       ...(entry.extra ? { extra: entry.extra } : {}),
+      // 三欄以上的登入框每一欄填什麼，見 background/entry-form.js
+      ...(entry.form ? { form: PK.entryForm.forPage(entry.form) } : {}),
     };
   }
 

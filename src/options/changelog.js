@@ -9,6 +9,68 @@
   const PK = (globalThis.PK ??= {});
   PK.changelog = [
     {
+      version: '1.29.0',
+      date: '2026-12-27',
+      items: {
+        zh_TW: [
+          '登入要打三欄以上的網站，例如人資系統的公司代碼、網路銀行的身分證字號，每一欄都會跟帳號一起存，下次一起填好。',
+          '三欄的網站填錯時，點帳號欄，按「填錯了？」。每一欄旁邊會標出填了什麼，點標籤就能換，按「記住」之後都照這樣填。',
+          '網路銀行的登入頁不會再被當成註冊頁，密碼也不會再存錯。以前存錯的，登入一次按「更新」就會改對。',
+          '網站把帳號遮起來的，清單、小視窗和管理頁只露頭尾，例如「de••••er」。',
+          '有些網站在你按登入的前一刻，就把密碼換成加密後的字串。現在存的是你打的密碼。',
+          '同一頁有兩個登入框的網站，登入成功後也會問要不要儲存。',
+          '自動點選的網址寫了好幾個「*」時，網頁不會再卡住。',
+          '離開帳號欄又馬上點回來，帳號清單不會再自己收起來。',
+          '同一個網站存了超過 8 個帳號時，帳號清單全部都會列出來。小視窗搜尋的結果太多時，會寫共有幾筆。',
+          '在管理頁新增已經存過的帳號，會先問要不要更新，備註也不會再不見。',
+          '關掉自動填入的網站，瀏覽器自己跳的帳密視窗也不會再自動回答。',
+        ],
+        en: [
+          'On sites where signing in takes three or more fields, such as a company code or a national ID number for online banking, every field is now saved with the account and filled in next time.',
+          'If those fields are filled in wrong, click the username field, then "Wrong fields?". A label next to each field shows what went in. Click a label to change it, then click "Remember" to use your choices from then on.',
+          'Online banking sign-in pages with several hidden fields are no longer mistaken for sign-up pages, and the right field is saved as the password. For an account that was saved wrong, sign in once and click "Update" to fix it.',
+          'When a site hides the username as you type, the account list, popup, and manager page now show only its first and last characters, such as "de••••er".',
+          'Some sites replace your password with an encrypted string just before you click "Sign in". The password you typed is now the one that\'s saved.',
+          'On pages with two sign-in forms, you\'re now asked to save the password after signing in with one of them.',
+          'A page no longer freezes when an auto-click address contains several "*".',
+          'The account list no longer closes by itself when you leave a field and click right back into it.',
+          'When a site has more than 8 saved accounts, the account list now shows all of them. When a popup search finds too many matches to list, it now says how many there are.',
+          'Adding an account that\'s already saved on the manager page now asks before updating it, and no longer clears its note.',
+          'With autofill turned off for a site, the browser\'s own sign-in prompt is no longer answered automatically either.',
+        ],
+        ja: [
+          '会社コードやネットバンキングの ID 番号など、ログインに 3 つ以上の入力欄があるサイトで、すべての欄をアカウントと一緒に保存し、次回まとめて入力するようになりました。',
+          '間違って入力されたときは、ユーザー名の欄をクリックし、「入力先が違う？」をクリックします。各欄の横に入力した内容の種類が表示されます。ラベルをクリックして変更し、「記憶する」をクリックすると、次からそのとおりに入力します。',
+          '伏せ字の欄が複数あるネットバンキングのログインページを、登録ページと間違えなくなりました。パスワードも正しい欄を保存します。以前に間違えて保存したものは、一度ログインして「更新」をクリックすると直ります。',
+          'サイトがユーザー名を伏せ字にしている場合、一覧、ポップアップ、管理ページでは「de••••er」のように最初と最後だけを表示します。',
+          'ログインをクリックする直前に、パスワードを暗号化した文字列に置き換えるサイトでも、入力したパスワードを保存するようになりました。',
+          'ログイン欄が 2 つあるページでも、ログイン後にパスワードを保存するか確認するようになりました。',
+          '自動クリックのアドレスに「*」がいくつもあるとき、ページが固まることがなくなりました。',
+          '入力欄から離れてすぐにクリックし直しても、アカウントの一覧が閉じなくなりました。',
+          '1 つのサイトに 8 個を超えるアカウントがあるとき、一覧にすべて表示するようになりました。ポップアップの検索結果が多いときは、全部で何件あるかを表示します。',
+          '管理ページで保存済みのアカウントを追加しようとすると、更新するか確認するようになりました。メモも消えなくなりました。',
+          '自動入力をオフにしたサイトでは、ブラウザーが表示するログイン画面にも自動で応答しなくなりました。',
+        ],
+      },
+      notes: {
+        zh_TW: [
+          '圖形驗證碼每次都不一樣，要自己打。有些網站看不出哪一欄是驗證碼，第一次會問要不要記，登入幾次之後就不再記。開了「自動填完按登入」的網站，驗證碼還空著時不會按。',
+          '第一次打開網路銀行、還沒存過時，點密碼欄還是會有「產生強密碼」，存過一次之後就不會。',
+          '其他欄位會放進加密備份，匯出的 CSV 裡沒有。',
+        ],
+        en: [
+          'Image codes change every time, so you still type them yourself. On some sites a code field can\'t be recognized at first, so you may be asked to save it once. It\'s dropped after a few sign-ins. On sites with "Sign in after autofill" turned on, nothing is clicked while the code is empty.',
+          'The first time you open an online banking page, before anything is saved, clicking the password field still offers "Generate a strong password". It stops once the account is saved.',
+          'The other fields are included in encrypted backups, but not in exported CSV files.',
+        ],
+        ja: [
+          '画像認証は毎回変わるため、自分で入力します。画像認証の欄だと分からないサイトでは、最初に保存するか確認することがありますが、何度かログインすると保存しなくなります。「自動入力後にログイン」をオンにしたサイトでも、画像認証が空のうちはクリックしません。',
+          'ネットバンキングを初めて開いて、まだ保存していないときは、パスワード欄をクリックすると「強力なパスワードを生成」が表示されます。一度保存すると表示されなくなります。',
+          '他の入力欄は暗号化バックアップに含まれますが、エクスポートした CSV には含まれません。',
+        ],
+      },
+    },
+    {
       version: '1.28.0',
       date: '2026-12-27',
       items: {

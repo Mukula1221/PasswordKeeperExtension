@@ -856,7 +856,7 @@
   },
   "opt_health_weak_personal": {
     "message": "ไม่รัดกุม: ชื่อผู้ใช้หรือชื่อเว็บไซต์ที่เติมเพียงไม่กี่ตัว",
-    "description": "For example, the username edison with the password edison0101."
+    "description": "For example, the username wendell with the password wendell0101."
   },
   "opt_health_weak_pattern": {
     "message": "ไม่รัดกุม: ส่วนใหญ่เป็นตัวที่เรียงกัน ตัวซ้ำ หรือวันที่",
@@ -3393,5 +3393,65 @@
   "wel_open_manager": {
     "message": "เปิดหน้าจัดการ",
     "description": "Button on the last page that opens the manager page."
+  },
+  "cs_banner_form_title": {
+    "message": "จำช่องอื่นของบัญชีนี้ด้วยไหม",
+    "description": "Title of the card shown after signing in, when the password is already saved but the sign-in form had other fields (such as a company code) that are new or different."
+  },
+  "cs_banner_also": {
+    "message": "จะบันทึกด้วย: $1",
+    "description": "Second line of the same card, listing the other sign-in fields that will be saved too. $1 is a list of field names taken from the web page, such as \"Company code\"."
+  },
+  "cs_other_field": {
+    "message": "ช่องอื่น",
+    "description": "Used instead of a field name when the web page gives none."
+  },
+  "cs_form_saved": {
+    "message": "บันทึกช่องอื่นแล้ว",
+    "description": "Shown after those other fields are saved."
+  },
+  "cs_form_changed": {
+    "message": "ช่องกรอกในหน้านี้เปลี่ยนไป คลิกช่องชื่อผู้ใช้แล้วกด “กรอกผิดช่อง?” เพื่อปรับ",
+    "description": "Shown when a saved sign-in form no longer matches the web page, so not every field was filled in. The quoted text is the button cs_wrong_fill."
+  },
+  "cs_wrong_fill": {
+    "message": "กรอกผิดช่อง?",
+    "description": "Last item in the account list on a web page. It lets the user choose which saved value goes into which field."
+  },
+  "cs_labels_title": {
+    "message": "แต่ละช่องให้กรอกอะไร",
+    "description": "Title of the bar shown while choosing what goes into each field of a sign-in form."
+  },
+  "cs_labels_hint": {
+    "message": "คลิกป้ายข้างช่องเพื่อเปลี่ยน",
+    "description": "Hint in the same bar. A small label sits beside each field on the page."
+  },
+  "cs_labels_save": {
+    "message": "จำไว้",
+    "description": "Button in the same bar that saves the choices."
+  },
+  "cs_labels_typed": {
+    "message": "บันทึกที่ฉันพิมพ์",
+    "description": "Choice for a field: save whatever the user has typed in it."
+  },
+  "cs_labels_none": {
+    "message": "ไม่ต้องกรอก",
+    "description": "Choice for a field: leave it empty."
+  },
+  "cs_labels_saved": {
+    "message": "บันทึกแล้ว ครั้งหน้าจะกรอกแบบนี้",
+    "description": "Shown after the choices are saved."
+  },
+  "opt_confirm_remove_field": {
+    "message": "นำ “$1” ออกไหม ต่อไปต้องพิมพ์ช่องนี้เอง",
+    "description": "Asked before removing one saved sign-in field (such as a company code) from an account. $1 is the field name."
+  },
+  "opt_confirm_update_existing": {
+    "message": "บันทึก \"$2\" ของ $1 ไว้แล้ว ต้องการอัปเดตไหม รหัสผ่านเดิมจะยังอยู่ใน \"รหัสผ่านเก่า\"",
+    "description": "Asked when adding an account that is already saved. $1 is the site, $2 is the username. The quoted text at the end is opt_history_toggle without the number."
+  },
+  "pop_search_more": {
+    "message": "แสดง $1 จาก $2 รายการ",
+    "description": "Shown below the search results in the popup when there are more matches than listed. $1 is how many are listed, $2 is how many match."
   }
 }
