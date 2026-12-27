@@ -434,7 +434,7 @@
       await PK.vault.modifyEntries((entries) => {
         const entry = PK.entries.rankEntries(entries, host).find((e) => e.id === id);
         if (!data || !entry || insecureFill(sender.url, entry.origin)) throw PK.callers.siteNotAllowed();
-        entry.form = data;
+        entry.form = PK.entryForm.keepUnsure(entry.form, data);
         entry.updatedAt = Date.now();
         return true;
       });
