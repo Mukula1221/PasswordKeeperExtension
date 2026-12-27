@@ -6865,6 +6865,32 @@ test('找登入欄位：同一個表單有幾百個帳號欄時，每一欄只�
   await closePage(page);
 });
 
+test('帳號清單：捲軸跟著色系，深色的不能是白的', async () => {
+  await w.eval(`handlers['entries.import']({ rows: Array.from({ length: 12 }, (_, i) => ({ url: '${ORIGIN}', username: 'user' + i, password: 'Pw-' + i })) }, ${fromOptions}).then(() => true)`);
+  await w.eval(`handlers['theme.set']({ theme: 'dark' }).then(() => true)`);
+  const page = await open(ORIGIN + '/question', 1000);
+  await page.click('#u');
+  check(await listShown(page, 'user3'), '要有清單');
+  const list = (await page.shadowNodes()).find((n) => classOf(n).includes('accounts'));
+  await page.send('CSS.enable');
+  const { computedStyle } = await page.send('CSS.getComputedStyleForNode', { nodeId: list.nodeId });
+  const color = (computedStyle.find((p) => p.name === 'scrollbar-color') || {}).value;
+  check(color === 'rgb(62, 72, 85) rgb(22, 27, 34)', '捲軸要用深色的框線色和底色：' + color);
+  await closePage(page);
+});
+
+test('管理頁：視窗矮又不寬時（放大到 200%），帳號清單用到視窗最下面，整頁不多一條捲軸', async () => {
+  await w.eval(`handlers['entries.import']({ rows: Array.from({ length: 30 }, (_, i) => ({ url: 'https://s' + i + '.example', username: 'u' + i, password: 'Pw-' + i })) }, ${fromOptions}).then(() => true)`);
+  const page = await open('chrome-extension://' + extId + '/src/options/options.html#passwords', 1200);
+  for (const [width, height] of [[683, 384], [880, 700], [600, 700]]) {
+    await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    await sleep(300);
+    const v = await page.eval("({ bottom: Math.round(document.querySelector('.entry-scroll').getBoundingClientRect().bottom), page: document.documentElement.scrollHeight })");
+    check(Math.abs(v.bottom - height) <= 1 && v.page <= height, width + '×' + height + '：' + JSON.stringify(v));
+  }
+  await closePage(page);
+});
+
 // 有些網頁一按下滑鼠、或游標一離開密碼欄，就把密碼換成別的，等到點擊已經來不及。odd 是看不出加密過的字串
 function earlySwapPage(url) {
   const [on, kind] = url.searchParams.get('mode').split('-');
