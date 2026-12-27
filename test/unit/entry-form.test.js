@@ -212,3 +212,40 @@ test('加密備份匯出再匯入，登入框一樣；這邊沒有的補上，�
   await restore(empty, row(bankForm('ID-old')));
   assert.equal((await entries(empty))[0].form.fields[0].value, 'ID-old', '這邊沒有的補上');
 });
+
+test('密碼跟帳號或公司代碼一樣的，改了密碼之後登入照樣問要不要更新', async () => {
+  const hr = (company) => ({ fields: [field('company', 'value', company), field('id', 'user', '', { secret: false }), field('pw', 'pass')] });
+  for (const [what, company, first] of [['預設密碼就是員工編號', 'CO-1', 'E12345'], ['密碼跟公司代碼一樣', 'CO-1', 'CO-1'], ['都不一樣', 'CO-1', 'Test-Only-first']]) {
+    const bg = await fresh();
+    await doLogin(bg, { username: 'E12345', password: first, fields: hr(company) });
+    await save(bg, await ask(bg));
+    await doLogin(bg, { username: 'E12345', password: 'Test-Only-changed', fields: hr(company) });
+    const decision = await ask(bg);
+    assert.equal(decision.mode, 'update', what);
+    await save(bg, decision);
+    const [e, ...more] = await entries(bg);
+    assert.deepEqual([e.password, e.history.map((h) => h.password), more.length], ['Test-Only-changed', [first], 0], what);
+  }
+});
+
+test('1.28.0 就存好、密碼跟帳號一樣的：不算存錯，換密碼時舊的要留著', async () => {
+  const bg = await fresh();
+  await seed(bg, { username: 'E12345', password: 'E12345' });
+  await doLogin(bg, { username: 'E12345', password: 'Test-Only-changed', fields: { fields: [field('company', 'value', 'CO-1'), field('id', 'user', '', { secret: false }), field('pw', 'pass')] } });
+  await save(bg, await ask(bg));
+  const [e] = await entries(bg);
+  assert.deepEqual([e.password, e.history.map((h) => h.password)], ['Test-Only-changed', ['E12345']]);
+});
+
+test('1.28.0 存錯的網銀帳號，登入後跳到另一個子網域，按「更新」也只有一筆', async () => {
+  const bg = await fresh();
+  await seed(bg, { username: 'ID-1', password: 'code-1' });
+  await doLogin(bg);
+  const other = page('https://www.' + HOST + '/home');
+  const decision = plain((await bg.send({ type: 'pending.get' }, other)).data);
+  assert.deepEqual([decision.mode, decision.existingId, decision.pending.password], ['update', undefined, undefined]);
+  const res = await bg.send({ type: 'entries.save', entry: { host: HOST, username: decision.pending.username } }, other);
+  assert.equal(res.data.action, 'updated', JSON.stringify(res));
+  const list = await entries(bg);
+  assert.deepEqual(list.map((e) => [e.username, e.password, e.history.length]), [['code-1', 'Test-Only-pw', 0]]);
+});

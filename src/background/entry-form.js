@@ -51,15 +51,19 @@
   }
 
   // 改密碼頁沒有「再輸入一次」的，看起來跟網銀登入一樣，前面會打現在的密碼。
-  // 只看記過登入框的帳號：1.28.0 以前存錯的網銀帳號，存的「密碼」就是使用者代號，也會符合
+  // 只看記過登入框的帳號：1.28.0 以前存錯的網銀帳號，存的「密碼」就是使用者代號，也會符合。
+  // 帳號欄打的是存過的帳號，就是登入。預設密碼常常就是員工編號，只比密碼的話，改了密碼也不會問要不要更新
   function isPasswordChange(entries, data) {
+    const known = entries.filter((e) => e.host === data.host && e.form);
+    const names = [data.username, asSaved(entries, data).username];
+    if (known.some((e) => e.username && names.includes(e.username))) return false;
     const before = [data.username, ...data.fields.fields.map((f) => f.value)].filter(Boolean);
-    return entries.some((e) => e.host === data.host && e.form && before.includes(e.password));
+    return known.some((e) => before.includes(e.password));
   }
 
-  // 1.28.0 以前把前面的欄位（使用者代號、身分證字號）存成密碼的
+  // 1.28.0 以前把前面的欄位（使用者代號、身分證字號）存成密碼的。存錯的帳號也是錯的，帳號對的就不是
   function misread(entry, username, form) {
-    return !entry.form && !!form && [username, ...form.fields.map((f) => f.value)].filter(Boolean).includes(entry.password);
+    return !entry.form && !!form && entry.username !== username && [username, ...form.fields.map((f) => f.value)].filter(Boolean).includes(entry.password);
   }
 
   // 其中一欄這次打了 now，記住的是 old。回傳要記成什麼。

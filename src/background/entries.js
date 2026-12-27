@@ -92,8 +92,11 @@
       update(target, rest, password, now);
       return { entry: target, action: 'updated' };
     }
-    target = entries.find((e) => e.host === data.host && e.username === data.username);
+    // 登入後跳到別的來源的網頁不知道是哪一筆，存錯的網銀帳號要在這裡找，不然會多一筆
+    target = findExisting(entries, data.host, data.username) || entries.find((e) => e.host === data.host && PK.entryForm.misread(e, data.username, data.form));
     if (target) {
+      // 新增時備註留空，不是要清掉原本的
+      if (!rest.note) delete rest.note;
       update(target, { ...rest, lastUsedAt: now }, password, now);
       return { entry: target, action: 'updated' };
     }

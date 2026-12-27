@@ -384,8 +384,9 @@
       return entries;
     },
 
-    // 網頁上的「要儲存嗎？」只能存 contentSaveSites 列的網站，origin 也用那裡記的，不收網頁給的
-    async 'entries.save'({ entry, id }, sender) {
+    // 網頁上的「要儲存嗎？」只能存 contentSaveSites 列的網站，origin 也用那裡記的，不收網頁給的。
+    // ask 是管理頁的「新增」：已經存過就先不改，回報 exists 讓管理頁問使用者
+    async 'entries.save'({ entry, id, ask }, sender) {
       let raw = entry || {};
       const fromPage = !PK.callers.fromExtensionPage(sender);
       const sites = fromPage ? await PK.callers.contentSaveSites(sender) : null;
@@ -397,6 +398,11 @@
         raw = { host, username: raw.username, password: site.password || raw.password, origin: site.origin, extra: site.extra, form: site.form };
         // 暫存不見了（過期、被換掉）時，不能存成空密碼，也不能把存著的密碼換成空的
         if (!raw.password) throw PK.callers.siteNotAllowed();
+      }
+      if (ask && !fromPage && !id) {
+        const { host: newHost, username } = PK.entries.normalizeInput(raw);
+        const existing = PK.entries.findExisting(await PK.vault.loadEntries(), newHost, username);
+        if (existing) return { action: 'exists', entry: existing };
       }
       const result = await PK.vault.modifyEntries((entries) => {
         // 用 id 更新時，那一筆原本也要是同一個網站的，不然網頁可以拿 id 改掉別的網站的帳號
