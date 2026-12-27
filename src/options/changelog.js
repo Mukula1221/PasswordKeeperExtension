@@ -9,6 +9,29 @@
   const PK = (globalThis.PK ??= {});
   PK.changelog = [
     {
+      version: '1.28.0',
+      date: '2026-12-27',
+      items: {
+        zh_TW: [
+          '第一次安裝會自動打開一頁引導，分兩步：先設定自動備份，再選保護方式。每一步都可以跳過，之後在管理頁也能設。',
+          '引導的最後一頁可以直接去匯入密碼，把瀏覽器或舊電腦的密碼搬過來。',
+        ],
+        en: [
+          'The first time you install the extension, a setup page opens with two steps: turn on auto backup, then choose a protection method. You can skip either step and set it later on the manager page.',
+          'The last page of the setup takes you straight to importing, so you can bring over passwords from your browser or an old computer.',
+        ],
+        ja: [
+          '初めてインストールすると、設定ページが自動で開くようになりました。先に自動バックアップを設定し、次に保護方法を選びます。どちらもスキップでき、あとから管理ページで設定できます。',
+          '設定の最後のページから、そのままパスワードのインポートに進めます。ブラウザーや古いパソコンのパスワードを移せます。',
+        ],
+      },
+      notes: {
+        zh_TW: ['已經在用的人更新到這一版，不會看到引導頁。'],
+        en: ['If you already use the extension, updating to this version doesn\'t open the setup page.'],
+        ja: ['すでに使っている場合は、このバージョンに更新しても設定ページは開きません。'],
+      },
+    },
+    {
       version: '1.27.1',
       date: '2026-12-27',
       items: {

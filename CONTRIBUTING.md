@@ -34,6 +34,7 @@ src/
   popup/             工具列圖示點開的小視窗
   options/           管理頁
   unlock/            獨立的解鎖視窗
+  welcome/           第一次安裝的引導頁
   shared/            好幾個畫面共用的程式和樣式
 _locales/            介面文字，一種語言一個資料夾
 icons/               工具列圖示
@@ -63,6 +64,7 @@ test/                測試頁、單元測試和 e2e 測試
 | `src/content/extra-field.js` | 登入時選了下拉選單才出現的欄位，例如安全提問的答案。看出是哪一欄，下次照樣選好、填好。 |
 | `src/popup/` | 工具列圖示點開的小視窗，含搜尋、產生密碼、備份提醒和解鎖。 |
 | `src/unlock/` | 從小視窗按「用 Windows Hello 解鎖」開出來的獨立解鎖視窗。 |
+| `src/welcome/` | 第一次安裝時自動打開的引導頁，分兩步設自動備份和保護方式。什麼時候打開由 `src/background/welcome.js` 決定。 |
 | `src/options/options.html`、`options.js` | 管理頁，含備份和設定。 |
 | `src/options/weak-passwords.js` | 健檢判斷密碼是不是太弱的規則。 |
 | `src/options/common-passwords.js` | 健檢用的常見密碼清單，由 `tools/common-passwords.js` 產生，不要手改。 |
@@ -70,10 +72,11 @@ test/                測試頁、單元測試和 e2e 測試
 | `src/shared/platform.js` | 各瀏覽器、作業系統不一樣的地方都集中在這裡，所有畫面和背景程式最先載入它。 |
 | `src/shared/i18n.js` | 所有畫面共用，照瀏覽器的介面語言拿文字。 |
 | `src/shared/domain.js` | 網域和網址比對，背景程式和網頁裡的腳本共用。 |
-| `src/shared/page.js` | 小視窗和管理頁共用的小工具：叫背景程式、跳提示、建元素。 |
+| `src/shared/page.js` | 小視窗、管理頁、引導頁共用的小工具：叫背景程式、跳提示、建元素、檢查新密碼。 |
 | `src/shared/webauthn-client.js` | 管理頁、小視窗、解鎖視窗共用，負責叫 Windows Hello 這類系統驗證。 |
+| `src/shared/hello-setup.js` | 管理頁和引導頁共用，設定系統驗證加密時跳兩次驗證、中間倒數的步驟。 |
 | `src/shared/tip.js` | 管理頁和小視窗共用，顯示欄位旁邊「?」的說明。 |
-| `src/shared/ui.css` | 小視窗和管理頁共用的樣式。 |
+| `src/shared/ui.css` | 小視窗、管理頁、解鎖視窗、引導頁共用的樣式。 |
 | `platforms/firefox/manifest.json` | Firefox 版的 manifest 跟共用的不一樣的地方，打包時蓋上去。 |
 | `_locales/` | 介面文字，一種語言一個資料夾：繁體中文 `zh_TW`、台語 `nan_TW`、英文 `en`、日文 `ja`、韓文 `ko`、德文 `de`、俄文 `ru`、泰文 `th`。 |
 | `icons/` | 工具列圖示。 |

@@ -33,6 +33,7 @@ Passwords are stored only in this computer's browser and are never uploaded anyw
 4. Turn on "Developer mode". In Edge it's at the bottom left; in Chrome it's at the top right.
 5. Click "Load unpacked" and pick the folder you just extracted, the one that contains `manifest.json`.
 6. A blue lock icon appears in the toolbar. Click the puzzle icon in the toolbar to pin it.
+7. The first time you install it, a setup page opens with two steps: turning on auto backup and choosing a protection method. You can skip either one and set it later in the "Backup" and "Settings" tabs on the manager page.
 
 Tabs that were already open before you installed need to be refreshed once before the extension works in them.
 
