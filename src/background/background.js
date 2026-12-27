@@ -26,6 +26,7 @@ importScripts('backup-extras.js');
 importScripts('backup.js');
 importScripts('backup-files.js');
 importScripts('auto-backup.js');
+importScripts('welcome.js');
 importScripts('update.js');
 importScripts('breach.js');
 importScripts('badge.js');
