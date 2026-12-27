@@ -3927,7 +3927,7 @@ test('系統驗證加密：虛擬驗證器給 PRF 秘密值，瀏覽器重開後
   })()`);
   const pickHello = (answer, waitSeconds) =>
     page.eval(`(window.__answer = ${JSON.stringify(answer)}, window.__steps = [], window.__waTimes = {},
-      PK.options.helloWaitSeconds = ${waitSeconds},
+      PK.helloSetup.waitSeconds = ${waitSeconds},
       renderLock().then(() => changeLockMode('hello')).then((r) => r, (e) => 'error: ' + e.message))`);
   const label = await page.eval('PK.webauthnClient.label()');
   const waitText = await msgOf('unl_wait_title', label);

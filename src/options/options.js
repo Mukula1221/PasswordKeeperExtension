@@ -7,7 +7,7 @@
   const { tipIcon } = PK.tip;
   const CHANGELOG = PK.changelog;
 
-  const { $, el, fromBackground } = PK.page;
+  const { $, el, fromBackground, newPasswordError } = PK.page;
   const { send, toast } = PK.page.pageHelpers({ noResponse: () => t('opt_no_response'), toastMs: 2500 });
 
   let entries = [];
@@ -1596,68 +1596,6 @@
     return 'ok';
   }
 
-  // 設定系統驗證加密時，卡片下面 stepper 的兩個圓圈在各階段的狀態。
-  // 會跳兩次系統驗證，最後存設定也要等一下，畫面要看得出在第幾次、是不是在處理，使用者才不會以為卡住或第一次沒成功
-  const HELLO_STEPS = {
-    create: ['active', 'todo'],
-    between: ['done', 'busy'],
-    verify: ['done', 'active'],
-    saving: ['done', 'done'],
-  };
-
-  // Windows 剛建好鑰匙後，等這麼久再自動跳第 2 次，選單才會直接列出新鑰匙（見 webauthn-client.js 的 setupHello）。
-  // 實測 30 秒不夠、40 秒和 58 秒可以，多抓一點。e2e 會改短
-  let helloWaitSeconds = 45;
-
-  // opts.seconds：等待中還剩幾秒。opts.hint：第 2 次要不要加「選擇其他金鑰」的提示
-  function showHelloStep(phase, opts = {}) {
-    const name = pkWebAuthn.label();
-    const states = HELLO_STEPS[phase];
-    $('lockStep').querySelectorAll('.step').forEach((li, i) => {
-      li.dataset.state = states[i];
-      if (states[i] === 'active') li.setAttribute('aria-current', 'step');
-      else li.removeAttribute('aria-current');
-    });
-    $('lockStepText').textContent =
-      phase === 'between'
-        ? t('opt_hello_step_wait', opts.seconds, name)
-        : phase === 'saving'
-          ? t('opt_hello_step_saving')
-          : t('unl_wait_title', name);
-    $('lockStepHint').textContent = opts.hint ? t('opt_hello_step_hint', pkWebAuthn.keyUserName) : '';
-    $('lockStepHint').hidden = !opts.hint;
-    $('lockStep').hidden = false;
-  }
-
-  // 第 1 次系統驗證完成後倒數，時間到自動跳第 2 次，使用者也可以按「直接開始」提早跳。
-  // 回傳 'auto'（等完）、'early'（提早按）或 null（按取消）。
-  function waitHelloVerify() {
-    const go = $('lockStepGo');
-    const cancel = $('lockStepCancel');
-    let left = helloWaitSeconds;
-    let timer = null;
-    showHelloStep('between', { seconds: left });
-    go.textContent = t('opt_hello_step_go', pkWebAuthn.label());
-    $('lockStepActions').hidden = false;
-    go.focus();
-    return new Promise((resolve) => {
-      const finish = (value) => {
-        clearInterval(timer);
-        go.onclick = null;
-        cancel.onclick = null;
-        $('lockStepActions').hidden = true;
-        resolve(value);
-      };
-      timer = setInterval(() => {
-        left -= 1;
-        if (left > 0) showHelloStep('between', { seconds: left });
-        else finish('auto');
-      }, 1000);
-      go.onclick = () => finish('early');
-      cancel.onclick = () => finish(null);
-    });
-  }
-
   // 換保護方式。回傳 cancelled（使用者取消）或 done。
   async function changeLockMode(target) {
     const st = lockSt;
@@ -1685,29 +1623,15 @@
     }
     try {
       if (target === 'hello') {
-        let early = false;
-        const setup = await pkWebAuthn.setupHello({
-          // 沒等完就開始第 2 次時，選單可能還沒有新鑰匙，要告訴使用者怎麼找
-          onStep: (phase) => showHelloStep(phase, { hint: phase === 'verify' && early }),
-          // 只有 Windows 的金鑰清單會慢，其他系統照舊馬上跳第 2 次
-          confirmVerify:
-            PK.platform.osName() === 'windows'
-              ? async () => {
-                  const how = await waitHelloVerify();
-                  early = how === 'early';
-                  return how !== null;
-                }
-              : undefined,
-        });
+        const setup = await PK.helloSetup.run();
         if (!setup) return 'cancelled';
         Object.assign(msg.setup, setup);
-        showHelloStep('saving');
       }
       const res = await send(msg);
       if (!res.ok) throw new Error(res.error);
       return 'done';
     } finally {
-      $('lockStep').hidden = true;
+      PK.helloSetup.hide();
     }
   }
 
@@ -2124,16 +2048,9 @@
       let finish = null;
       const onOk = () => {
         const a = $('pw1').value;
-        if (!a) {
-          $('pwError').textContent = t('opt_pw_required');
-          return;
-        }
-        if (confirm && a.length < min) {
-          $('pwError').textContent = tn('opt_pw_too_short', min);
-          return;
-        }
-        if (confirm && a !== $('pw2').value) {
-          $('pwError').textContent = t('opt_pw_mismatch');
+        const error = confirm ? newPasswordError(a, $('pw2').value, min) : a ? '' : t('opt_pw_required');
+        if (error) {
+          $('pwError').textContent = error;
           return;
         }
         finish(a);
@@ -3322,13 +3239,6 @@
     renderClickRules,
     renderLock,
     showTab,
-    // 設定系統驗證加密時，兩次驗證中間要等幾秒。e2e 改短，不用真的等
-    get helloWaitSeconds() {
-      return helloWaitSeconds;
-    },
-    set helloWaitSeconds(v) {
-      helloWaitSeconds = v;
-    },
     // 右邊顯示這一筆，窄的視窗會整頁換成詳細資料
     showEntry(id) {
       currentId = id;
