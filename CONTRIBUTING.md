@@ -75,7 +75,7 @@ test/                測試頁、單元測試和 e2e 測試
 | `src/shared/platform.js` | 各瀏覽器、作業系統不一樣的地方都集中在這裡，所有畫面和背景程式最先載入它。 |
 | `src/shared/i18n.js` | 所有畫面共用，照瀏覽器的介面語言拿文字。 |
 | `src/shared/domain.js` | 網域和網址比對，背景程式和網頁裡的腳本共用。 |
-| `src/shared/page.js` | 小視窗、管理頁、引導頁共用的小工具：叫背景程式、跳提示、建元素、檢查新密碼。 |
+| `src/shared/page.js` | 小視窗、管理頁、引導頁共用的小工具：叫背景程式、跳提示、建元素、檢查新密碼、按 Enter 送出、處理中停用按鈕。 |
 | `src/shared/webauthn-client.js` | 管理頁、小視窗、解鎖視窗共用，負責叫 Windows Hello 這類系統驗證。 |
 | `src/shared/hello-setup.js` | 管理頁和引導頁共用，設定系統驗證加密時跳兩次驗證、中間倒數的步驟。 |
 | `src/shared/account-name.js` | 帳號顯示成什麼。網站把帳號遮起來的只露頭尾，所有顯示帳號的地方都用這個。 |
