@@ -856,7 +856,7 @@
   },
   "opt_health_weak_personal": {
     "message": "弱い：ユーザー名かサイト名に数文字足しただけです",
-    "description": "For example, the username edison with the password edison0101."
+    "description": "For example, the username wendell with the password wendell0101."
   },
   "opt_health_weak_pattern": {
     "message": "弱い：ほとんどが連続や繰り返しの文字、または日付です",

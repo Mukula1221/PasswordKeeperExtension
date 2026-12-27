@@ -856,7 +856,7 @@
   },
   "opt_health_weak_personal": {
     "message": "Schwach: Benutzername oder Website-Name mit wenig Zusatz",
-    "description": "For example, the username edison with the password edison0101."
+    "description": "For example, the username wendell with the password wendell0101."
   },
   "opt_health_weak_pattern": {
     "message": "Schwach: überwiegend Folgen, Wiederholungen oder ein Datum",

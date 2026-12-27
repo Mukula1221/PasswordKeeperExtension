@@ -1014,7 +1014,7 @@
   },
   "opt_health_weak_personal": {
     "message": "Слабый: имя пользователя или название сайта с небольшим дополнением",
-    "description": "For example, the username edison with the password edison0101."
+    "description": "For example, the username wendell with the password wendell0101."
   },
   "opt_health_weak_pattern": {
     "message": "Слабый: почти целиком из последовательностей, повторов или даты",

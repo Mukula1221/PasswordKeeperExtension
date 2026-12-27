@@ -856,7 +856,7 @@
   },
   "opt_health_weak_personal": {
     "message": "太弱：帳號或網站名稱，只多加幾個字",
-    "description": "For example, the username edison with the password edison0101."
+    "description": "For example, the username wendell with the password wendell0101."
   },
   "opt_health_weak_pattern": {
     "message": "太弱：幾乎都是連續、重複的字或日期",

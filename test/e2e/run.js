@@ -5906,7 +5906,7 @@ test('健檢：列出還在用 HTTP 的網址和只差 www 的重複項目，點
 test('健檢：很多人用的密碼、單字加數字、連續的字、帳號加幾個字都算太弱，每筆寫出原因', async () => {
   const weak = [
     ['common.example', 'someone', 'a1b2c3d4', '太弱：很多人用的密碼'],
-    ['name.example', 'edison', 'edison0101', '太弱：帳號或網站名稱，只多加幾個字'],
+    ['name.example', 'wendell', 'wendell0101', '太弱：帳號或網站名稱，只多加幾個字'],
     ['pattern.example', 'someone', 'Zx!123456', '太弱：幾乎都是連續、重複的字或日期'],
     ['short.example', 'someone', 'Ab1!', '太弱：只有 4 個字'],
     ['word.example', 'someone', 'Taiwan2024', '太弱：常見的單字，只加了數字或符號'],

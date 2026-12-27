@@ -856,7 +856,7 @@
   },
   "opt_health_weak_personal": {
     "message": "약함: 사용자 이름이나 사이트 이름에 몇 글자만 더함",
-    "description": "For example, the username edison with the password edison0101."
+    "description": "For example, the username wendell with the password wendell0101."
   },
   "opt_health_weak_pattern": {
     "message": "약함: 대부분 연속되거나 반복된 문자, 또는 날짜",

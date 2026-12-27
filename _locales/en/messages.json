@@ -856,7 +856,7 @@
   },
   "opt_health_weak_personal": {
     "message": "Weak: the username or site name with little else",
-    "description": "For example, the username edison with the password edison0101."
+    "description": "For example, the username wendell with the password wendell0101."
   },
   "opt_health_weak_pattern": {
     "message": "Weak: mostly sequences, repeats, or a date",

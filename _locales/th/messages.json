@@ -856,7 +856,7 @@
   },
   "opt_health_weak_personal": {
     "message": "ไม่รัดกุม: ชื่อผู้ใช้หรือชื่อเว็บไซต์ที่เติมเพียงไม่กี่ตัว",
-    "description": "For example, the username edison with the password edison0101."
+    "description": "For example, the username wendell with the password wendell0101."
   },
   "opt_health_weak_pattern": {
     "message": "ไม่รัดกุม: ส่วนใหญ่เป็นตัวที่เรียงกัน ตัวซ้ำ หรือวันที่",
