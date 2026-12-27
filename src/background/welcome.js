@@ -12,7 +12,8 @@
   }
 
   async function openIfNew() {
-    if (!(await neverUsed())) return false;
+    const { inPrivateContext, privateBlocked } = PK.platform;
+    if (privateBlocked(inPrivateContext()) || !(await neverUsed())) return false;
     await chrome.tabs.create({ url: chrome.runtime.getURL('src/welcome/welcome.html') });
     return true;
   }

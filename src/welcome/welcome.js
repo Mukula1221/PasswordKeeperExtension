@@ -69,6 +69,10 @@
     $('weekday').hidden = backup.every !== 'week';
     $('time').value = backup.time;
     $('folder').value = backup.folder;
+    clearBackupFields();
+  }
+
+  function clearBackupFields() {
     for (const id of ['backup1', 'backup2']) $(id).value = '';
   }
 
@@ -89,6 +93,7 @@
     }
     if (!$('schedule').hidden) Object.assign(patch, { every: $('every').value, weekday: $('weekday').value, time: $('time').value, folder: $('folder').value });
     if (Object.keys(patch).length) backup = await ask({ type: 'autoBackup.set', ...patch });
+    clearBackupFields();
   }
 
   $('change').addEventListener('click', () => {

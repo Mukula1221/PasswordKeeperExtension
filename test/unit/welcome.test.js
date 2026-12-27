@@ -7,8 +7,8 @@ const { loadBackground, OPTIONS } = require('./load-background');
 const MASTER = 'Test-Only-master';
 
 // 裝好的背景程式，opened 是 tabs.create 開過的網址
-async function fresh() {
-  const bg = loadBackground();
+async function fresh(options) {
+  const bg = loadBackground(options);
   const opened = [];
   bg.chrome.tabs.create = async ({ url }) => (opened.push(url), { id: 99, url });
   await bg.settle();
@@ -57,4 +57,11 @@ test('已經選過加密，而且鎖著：不開，也不能丟錯誤', async ()
   await bg.run('setLocked(true)');
   assert.deepEqual(await installed('install'), []);
   assert.equal(await bg.run('openIfNew()'), false);
+});
+
+test('Firefox 設成永遠使用私密瀏覽，小管家不能用：不開', async () => {
+  const { installed } = await fresh({ origin: 'moz-extension://unit-test', alwaysPrivate: true });
+  assert.deepEqual(await installed('install'), []);
+  const normal = await fresh({ origin: 'moz-extension://unit-test' });
+  assert.equal((await normal.installed('install')).length, 1, '一般的 Firefox 要開');
 });

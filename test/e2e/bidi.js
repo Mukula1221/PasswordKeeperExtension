@@ -156,4 +156,11 @@ async function openTab(bidi, url, waitMs) {
   return tab;
 }
 
-module.exports = { launchFirefox, openTab };
+// 已經開著的分頁，沒有就回傳 null
+async function findTab(bidi, url) {
+  const { contexts } = await bidi.send('browsingContext.getTree', {});
+  const found = contexts.find((c) => c.url === url);
+  return found ? new Tab(bidi, found.context) : null;
+}
+
+module.exports = { findTab, launchFirefox, openTab };

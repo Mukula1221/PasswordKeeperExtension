@@ -7,7 +7,7 @@ const fs = require('fs');
 const http = require('http');
 const path = require('path');
 const { findBrowser, startServer, sleep, until, within, reportFailure, WORK } = require('./lib');
-const { launchFirefox, openTab } = require('./bidi');
+const { findTab, launchFirefox, openTab } = require('./bidi');
 const PACKAGE_FILES = require('../../tools/files');
 const { targetManifest, build } = require('../../tools/build');
 
@@ -95,6 +95,8 @@ function startAuthServer(realm = 'pk-e2e') {
 
 let fx;
 let options;
+// 裝好之後自動打開的引導頁上，看得到哪一步、有哪幾種保護方式。沒打開是 null
+let welcome = null;
 let caseNo = 0;
 
 // 電腦閒置時背景程式會自己把工具鎖上，跑到一半的案例就解不開或讀不到帳號。換成背景程式自己的 isLocked（只讀，沒有副作用）。
@@ -120,6 +122,12 @@ test('裝得起來：背景程式收得到訊息，認得出是 Firefox、暫時
   check(up.ok && up.data.channel === 'firefox', '暫時載入的要算 Firefox 版：' + JSON.stringify(up));
   const title = await options.eval(`document.querySelector('[data-tab="passwords"] span').textContent`);
   check(title === (await t('opt_tab_passwords')), '管理頁要套上介面文字：' + title);
+});
+
+test('引導頁：第一次安裝會自動打開，沒有系統驗證加密', async () => {
+  check(welcome, '裝好要自動打開引導頁');
+  check(welcome.step === 'stepBackup', '先看到第 1 步：' + welcome.step);
+  check(welcome.modes === 'off,password', '只能選關閉和自訂密碼加密：' + welcome.modes);
 });
 
 test('網站權限：安裝時就給了所有網站', async () => {
@@ -426,6 +434,10 @@ privateTest('擴充功能有在私密視窗跑，管理頁照常能用', async (
   check(saved.ok, '管理頁要能存帳號：' + JSON.stringify(saved));
 });
 
+privateTest('不打開引導頁', async () => {
+  check(welcome === null, '私密視窗不能用，不要打開引導頁：' + JSON.stringify(welcome));
+});
+
 privateTest('小視窗只顯示不能用的提示', async () => {
   const popup = await openTab(fx.bidi, EXT + 'src/popup/popup.html', 1200);
   try {
@@ -503,6 +515,24 @@ clipboardTest('時間到清掉小管家複製的密碼，使用者後來複製�
   check((await read()) === 'something the user copied later', '使用者後來複製的不應該清，實際 ' + JSON.stringify(await read()));
 });
 
+// 記下自動打開的引導頁長什麼樣子，關掉才不會搶走焦點
+async function takeWelcome() {
+  const find = () => findTab(fx.bidi, EXT + 'src/welcome/welcome.html');
+  const tab = await until(find, 5000);
+  welcome = null;
+  if (!tab) return;
+  const look = `(() => {
+    const step = ['stepBackup', 'stepLock', 'stepDone'].find((id) => !document.getElementById(id).hidden);
+    const cards = Array.from(document.querySelectorAll('.lock-card')).filter((c) => !c.hidden);
+    return step ? { step, modes: cards.map((c) => c.querySelector('input').value).join() } : null;
+  })()`;
+  welcome = await until(() => tab.eval(look), 5000);
+  await tab.close();
+  // 還沒關完就開新分頁，Firefox 會回「分頁不存在」
+  await until(async () => !(await find()), 5000);
+  await sleep(500);
+}
+
 // 開一個 Firefox 裝好擴充功能，跑完一組案例就關掉。回傳沒過的數量。
 async function runSuite(firefoxPath, extDir, { prefs: extraPrefs = {}, files = {} }, list) {
   const geckoId = targetManifest('firefox').browser_specific_settings.gecko.id;
@@ -526,6 +556,7 @@ async function runSuite(firefoxPath, extDir, { prefs: extraPrefs = {}, files = {
     const { extension } = await fx.bidi.send('webExtension.install', { extensionData: { type: 'path', path: extDir } });
     console.log('Firefox，擴充功能 ' + extension);
     await sleep(1500);
+    await takeWelcome();
     options = await openTab(fx.bidi, EXT + 'src/options/options.html', 1500);
     for (const c of list) {
       const start = Date.now();
