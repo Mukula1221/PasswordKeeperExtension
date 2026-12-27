@@ -3144,6 +3144,10 @@
     "message": "Обновить пароль для этого аккаунта?",
     "description": "Title of the same card when the site already has this account saved with a different password."
   },
+  "cs_banner_update_extra_title": {
+    "message": "Обновить пароль и ответ к списку для этого аккаунта?",
+    "description": "Title of the same card when the account is already saved, and both its password and its drop-down choice or answer are different."
+  },
   "cs_banner_save_extra_title": {
     "message": "Сохранить этот пароль и ответ к списку?",
     "description": "Title of the card that asks to save a new account, when the sign-in form also needed a drop-down choice and an answer (for example a security question). Both are saved with the password."

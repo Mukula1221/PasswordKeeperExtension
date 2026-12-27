@@ -1,5 +1,5 @@
 'use strict';
-// 記住使用者按登入那一刻，每個登入框裡打的帳號和密碼。網頁自己的程式接著可能清空密碼欄，或換成加密後的字串，晚一點才讀會讀錯。
+// 記住使用者按登入那一刻，每個登入框裡打的帳號、密碼和選單的答案。網頁自己的程式接著可能清空密碼欄，或換成加密後的字串，晚一點才讀會讀錯。
 // 記下來的帳密只放在記憶體，最多 30 秒，從最後一次按下去算起。只管記下來的值，不碰網頁，不跟背景程式溝通。
 (() => {
   const PK = (globalThis.PK ??= {});
@@ -19,7 +19,7 @@
   ];
   const looksEncrypted = (text) => ENCRYPTED.some((re) => re.test(text));
 
-  // 最近一次按的：{ at, buttons, boxes: Map<登入框, { username, password }> }。又打了字的那一欄作廢，就沒有值
+  // 最近一次按的：{ at, buttons, boxes: Map<登入框, { username, password, extra }> }。又打了字的那一欄作廢，就沒有值
   // buttons 是這一次按過的按鈕，Enter 和小管家自己按的記成 undefined
   let last = null;
   let expireTimer = null;
@@ -52,13 +52,18 @@
     return before && looksEncrypted(now) && !looksEncrypted(before) ? before : now;
   }
 
-  const pickEach = (pick, kept, now) => ({ username: pick(kept.username, now.username), password: pick(kept.password, now.password) });
+  // extra 是選單和答案（見 extra-field.js），大部分登入框沒有
+  function pickEach(pick, kept, now, extra) {
+    const picked = { username: pick(kept.username, now.username), password: pick(kept.password, now.password) };
+    return extra ? { ...picked, extra } : picked;
+  }
 
   // 要交給背景程式的帳密。now 是現在欄位裡的值。
   // 按下去那一刻是空的就用現在的：有些網站按了才把值組好。
+  // 選單的答案現在讀得到就用現在的。有些網站一按就把欄位鎖起來，讀不到才用先記的
   function valuesFor(box, now) {
     const kept = last && last.boxes.get(box);
-    return kept ? pickEach(typedValue, kept, now) : now;
+    return kept ? pickEach(typedValue, kept, now, now.extra || kept.extra) : now;
   }
 
   // 這一次按過的，1 秒內再按到都算同一次，Enter 也算一個。
@@ -69,14 +74,16 @@
     return last.buttons.has(button) || (last.buttons.size === 1 && last.buttons.has(undefined));
   }
 
-  // 使用者按下去那一刻叫，這時網頁自己的程式還沒跑。now 是現在每個登入框的 Map<登入框, { username, password }>。
+  // 使用者按下去那一刻叫，這時網頁自己的程式還沒跑。now 是現在每個登入框的 Map<登入框, { username, password, extra }>。
   // button 是按的那顆，按 Enter 和小管家自己按的沒有。
   function remember(now, button) {
     const same = isSamePress(button);
     const boxes = new Map();
     for (const [box, value] of now) {
       const kept = last && last.boxes.get(box);
-      boxes.set(box, kept ? pickEach(same ? typedValue : valueNextTime, kept, value) : value);
+      // 新的一次沒有答案，是使用者改成不選問題，不留前一次的
+      const extra = value.extra || (same && kept ? kept.extra : null);
+      boxes.set(box, kept ? pickEach(same ? typedValue : valueNextTime, kept, value, extra) : value);
     }
     if (same) {
       last.buttons.add(button);

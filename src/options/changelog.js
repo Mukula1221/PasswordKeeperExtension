@@ -9,6 +9,35 @@
   const PK = (globalThis.PK ??= {});
   PK.changelog = [
     {
+      version: '1.27.1',
+      date: '2026-12-27',
+      items: {
+        zh_TW: [
+          '有國碼選單、按了下一步才出現密碼欄的登入頁，1.27.0 會把密碼當成選單的答案存起來，之後改了密碼還是填到舊的。現在不會存錯，填的一定是現在的密碼。選了登入方式才出現帳號欄的網站也一樣。',
+          '有些網站一按登入就把欄位鎖起來，1.27.0 記不住選單的答案，現在記得住了。',
+          '自動登入等答案欄出現的時候，你改了帳號或密碼，就不會替你按登入。',
+          '密碼換了、又有新的選單答案時，提示會說兩個都要更新。',
+        ],
+        en: [
+          'On sign-in pages with a country code menu, where the password field appears only after you click "Next", 1.27.0 saved the password as a menu answer. After you changed your password, the old one was still filled in. This no longer happens, and your current password is always used. The same goes for sites that show the username field only after you pick how to sign in.',
+          'Some sites lock the fields as soon as you click "Sign in". 1.27.0 couldn\'t remember the menu answer there, and now it can.',
+          'If you change the username or password while automatic sign-in is waiting for the answer field to appear, "Sign in" is no longer clicked for you.',
+          'When both the password and the menu answer are new, the prompt now says that both will be updated.',
+        ],
+        ja: [
+          '国番号のメニューがあり、「次へ」をクリックするとパスワード欄が表示されるログインページで、1.27.0 はパスワードをメニューの回答として保存していました。そのため、パスワードを変更しても古いものが入力されていました。今後は間違えて保存せず、常に現在のパスワードを入力します。ログイン方法を選ぶとユーザー名の欄が表示されるサイトも同じです。',
+          'ログインをクリックするとすぐに入力欄をロックするサイトで、1.27.0 はメニューの回答を記憶できませんでした。記憶できるようになりました。',
+          '自動ログインが回答欄の表示を待っている間にユーザー名やパスワードを変更すると、ログインを自動でクリックしなくなりました。',
+          'パスワードとメニューの回答の両方が新しいときは、両方を更新することを確認画面に表示するようになりました。',
+        ],
+      },
+      notes: {
+        zh_TW: ['1.27.0 存錯的答案不會再拿來填，但是在管理頁的帳號詳細資料還看得到。按「移除」就能拿掉，不影響帳號和密碼。'],
+        en: ['Answers that 1.27.0 saved by mistake are no longer filled in, but they still show in the account details on the manager page. Click "Remove" to get rid of them. Your username and password aren\'t affected.'],
+        ja: ['1.27.0 が間違えて保存した回答は、入力には使われませんが、管理ページのアカウントの詳細には残っています。「削除」をクリックすると取り除けます。ユーザー名とパスワードには影響しません。'],
+      },
+    },
+    {
       version: '1.27.0',
       date: '2026-12-27',
       items: {

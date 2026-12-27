@@ -73,6 +73,30 @@ test('按下去之後值變了：只差最後一個字用現在的，其他用�
   }
 });
 
+test('選單的答案：按下去之後讀不到就用先記的，讀得到用現在的', (t) => {
+  const p = setup(t, { username: 'alice', password: X, extra: { answer: 'first' } });
+  p.press('登入');
+  p.field.extra = null;
+  assert.deepEqual(p.values().extra, { answer: 'first' }, '欄位被鎖起來');
+  p.field.extra = { answer: 'second' };
+  assert.deepEqual(p.values().extra, { answer: 'second' });
+  p.field.extra = null;
+  p.forget();
+  assert.equal(p.values().extra, null, '作廢之後');
+});
+
+test('選單的答案：又按一次時沒有答案，不留前一次的，算同一次的照舊', (t) => {
+  const p = setup(t, { username: 'alice', password: X, extra: { answer: 'first' } });
+  p.press('登入');
+  p.field.extra = null;
+  p.wait(500);
+  p.press('登入');
+  assert.deepEqual(p.values().extra, { answer: 'first' }, '1 秒內同一顆按鈕');
+  p.wait(1500);
+  p.press('登入');
+  assert.ok(!p.values().extra, '使用者改成不選問題再登入');
+});
+
 // ---- 算同一次 ----
 
 test('1 秒內又按同一顆按鈕：算同一次，網頁換掉的不收，用先記的', (t) => {
