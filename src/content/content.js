@@ -1135,6 +1135,17 @@
     true
   );
 
+  // 有些網頁一按下滑鼠、或游標一離開密碼欄就把密碼換掉，等到點擊才記會來不及
+  document.addEventListener(
+    'pointerdown',
+    (e) => {
+      if (!e.isTrusted || !groups.length || !(e.target instanceof Element)) return;
+      const press = pressKind(e.target, loginFormOf);
+      if (press && press.kind === 'login') rememberPressed(press.node);
+    },
+    true
+  );
+
   // 又打了帳號或密碼，按下去那一刻記的就過時了。
   // 只作廢打字的那一欄：帳號打錯時只會改帳號，密碼欄裡這時可能是網頁換掉後的字串。
   // 在別的欄位打字不算：有些網站按了登入才要驗證碼，打完才把密碼換掉送出。

@@ -6537,6 +6537,55 @@ test('儲存提示：瀏覽器預先載入的下一頁，打開後照樣跳', as
   await closePage(next);
 });
 
+// 有些網頁一按下滑鼠、或游標一離開密碼欄，就把密碼換成別的，等到點擊已經來不及。odd 是看不出加密過的字串
+function earlySwapPage(url) {
+  const [on, kind] = url.searchParams.get('mode').split('-');
+  const swapped = kind === 'odd' ? 'HASHED-0123456789' : '0123456789abcdef0123456789abcdef';
+  const target = on === 'blur' ? "document.getElementById('p')" : "document.querySelector('button')";
+  return `<!doctype html><meta charset="utf-8"><title>early</title><link rel="icon" href="data:,"><form action="/question/home"><input id="u" name="username"><input id="p" name="password" type="password"><button>登入</button></form>
+<script>${target}.addEventListener('${on}', () => { document.getElementById('p').value = '${swapped}'; });</script>`;
+}
+
+for (const mode of ['pointerdown-md5', 'mousedown-odd', 'blur-md5', 'blur-odd']) {
+  test('儲存提示：按登入之前就把密碼換掉的網站（' + mode + '），存的是使用者打的', async () => {
+    const page = await open(ORIGIN + '/early-swap?mode=' + mode, 800);
+    await typeInto(page, '#u', 'alice');
+    await typeInto(page, '#p', 'Test-Only-Early');
+    await page.press('Escape', 'Escape', 27);
+    await page.click('button');
+    check(await promptShown(page), '要問要不要儲存');
+    const pending = await pendingNow();
+    check(pending && pending.password === 'Test-Only-Early', '要記使用者打的：' + JSON.stringify(pending));
+    await closePage(page);
+  });
+}
+
+test('儲存提示：德文、俄文、窄視窗，按鈕不超出橫條', async () => {
+  for (const lang of ['de', 'ru', 'zh_TW']) {
+    await reset();
+    await w.eval(`handlers['language.set']({ language: '${lang}' }).then(() => true)`);
+    const page = await open(ORIGIN + '/early-swap?mode=none-odd', 800);
+    await typeInto(page, '#u', 'alice');
+    await typeInto(page, '#p', 'Test-Only-Narrow');
+    await page.press('Escape', 'Escape', 27);
+    await page.click('button');
+    const barOf = async () => (await page.shadowNodes()).find((n) => n.attrs.includes('banner bar'));
+    check(await until(barOf, 8000), lang + ' 要問要不要儲存');
+    for (const width of [360, 320]) {
+      await page.send('Emulation.setDeviceMetricsOverride', { width, height: 700, deviceScaleFactor: 1, mobile: false });
+      await sleep(400);
+      const edges = async (node) => { const { model } = await page.send('DOM.getBoxModel', { nodeId: node.nodeId }); return [model.border[0], model.border[2]]; };
+      const [left, right] = await edges(await barOf());
+      const nodes = (await page.shadowNodes()).filter((n) => n.name === 'BUTTON' && n.text.trim());
+      const boxes = [];
+      for (const n of nodes) boxes.push([n.text.trim(), ...(await edges(n).catch(() => [left, right]))]);
+      const out = boxes.filter(([, l, r]) => l < left || r > right);
+      check(!out.length, lang + ' 寬 ' + width + '，超出橫條的按鈕：' + JSON.stringify({ left, right, out }));
+    }
+    await closePage(page);
+  }
+});
+
 // ---- 1.22.3：按過「顯示密碼」的欄位照樣算密碼欄 ----
 
 // 欄位已經有字時接著打。點的位置不一定在最後面，要把游標移到最後再打
@@ -8637,6 +8686,7 @@ const ROUTES = {
   '/back-next': () => keptPage('<h1>next</h1>'),
   // 登入後的網頁叫瀏覽器預先載入 /pre-next。等瀏覽器真的來要了，再過 1.5 秒才跳過去，最多等 20 秒。
   // 慢的電腦上瀏覽器可能很晚才開始預先載入，固定等幾秒的話，跳頁時下一頁還沒開始載入
+  '/early-swap': earlySwapPage,
   '/pre-login': () => {
     preNextHits = 0;
     return '<!doctype html><meta charset="utf-8"><title>pre login</title><link rel="icon" href="data:,"><form method="post" action="/pre-home"><input id="u" name="username" autocomplete="username"><input id="p" name="password" type="password" autocomplete="current-password"><button id="go">登入</button></form>';
