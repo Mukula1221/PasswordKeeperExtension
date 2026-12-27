@@ -7,7 +7,7 @@ const path = require('path');
 const http = require('http');
 const fs = require('fs');
 const { createHash, generateKeyPairSync, randomBytes } = require('crypto');
-const { findBrowser, copyExtension, startServer, launch, findServiceWorker, openPage, attachPage, attachFrame, attachWorker, sleep, until, within, reportFailure, openPages, WAIT_FACTOR, WORK } = require('./lib');
+const { findBrowser, copyExtension, startServer, launch, findServiceWorker, findWelcome, openPage, attachPage, attachFrame, attachWorker, sleep, until, within, reportFailure, openPages, WAIT_FACTOR, WORK } = require('./lib');
 
 const PORT = 8770;
 const ORIGIN = 'http://127.0.0.1:' + PORT;
@@ -3883,6 +3883,181 @@ test('自訂密碼加密：瀏覽器重開還沒解鎖時，自動備份照樣�
   })()`);
   check(r.ran && r.locked, '鎖著也要存得出備份：' + JSON.stringify(r));
   check(sameList(r.hosts, ['127.0.0.1', 'b.example.test']), '備份要帶到鎖之前最後的帳密：' + JSON.stringify(r.hosts));
+});
+
+// ---- 第一次安裝的引導頁 ----
+
+const openWelcome = async (waitMs = 800) => {
+  const page = await openPage(b.cdp, 'about:blank');
+  await page.send('Emulation.setDeviceMetricsOverride', { width: 1100, height: 800, deviceScaleFactor: 1, mobile: false });
+  await page.goto('chrome-extension://' + extId + '/src/welcome/welcome.html', waitMs);
+  return page;
+};
+const welcomeStep = (page) => page.eval(`['stepBackup', 'stepLock', 'stepDone'].filter((id) => document.getElementById(id).checkVisibility()).join()`);
+const onStep = (page, id) => until(async () => (await welcomeStep(page)) === id, 8000);
+const welcomeError = (page) => page.eval(`Array.from(document.querySelectorAll('.error'), (e) => e.textContent).join('')`);
+const backupNow = () => w.eval(`handlers['autoBackup.get']({})`);
+const lockModeNow = () => w.eval('getSettings().then((s) => s.lock.mode)');
+const fillWelcome = async (page, prefix, first, second = first) => {
+  await typeInto(page, '#' + prefix + '1', first);
+  await typeInto(page, '#' + prefix + '2', second);
+};
+const doBackupStep = async (page) => {
+  await fillWelcome(page, 'backup', 'backup-pass-123');
+  await page.click('#stepBackup [type=submit]');
+  check(await onStep(page, 'stepLock'), '設好備份要到第 2 步：' + (await welcomeError(page)));
+};
+
+test('引導頁：第一次安裝會自動打開', async () => {
+  const lb = await launch(browserPath, extDir, { keepWelcome: true });
+  try {
+    const target = await findWelcome(lb.cdp);
+    check(target, '裝好要自動打開引導頁');
+    const page = await attachPage(lb.cdp, target.targetId);
+    check(await onStep(page, 'stepBackup'), '先看到第 1 步：' + (await welcomeStep(page)));
+    check((await page.eval('document.title')) === '開始使用密碼小管家', '分頁標題要翻好：' + (await page.eval('document.title')));
+    const { targetInfos } = await lb.cdp.send('Target.getTargets');
+    check(targetInfos.filter((t) => t.url.endsWith('/welcome.html')).length === 1, '只能開一頁');
+  } finally {
+    await lb.close();
+  }
+});
+
+for (const [button, hash, tab] of [['#managerGo', '', 'tab-passwords'], ['#importGo', '#backup', 'tab-backup']]) {
+  test('引導頁：兩步都跳過，什麼設定都沒動，最後一頁到' + (hash ? '備份分頁' : '管理頁'), async () => {
+    const page = await openWelcome();
+    check((await page.eval(`document.getElementById('summary').textContent`)) === '每天 12:00 存到「下載 \\ password-keeper」。', '要寫存到哪裡：' + (await page.eval(`document.getElementById('summary').textContent`)));
+    await page.click('#skip');
+    check(await onStep(page, 'stepLock'), '跳過要到第 2 步');
+    await page.click('#stepLock [type=submit]');
+    check(await onStep(page, 'stepDone'), '完成要到最後一頁');
+    const ab = await backupNow();
+    check(!ab.hasPassword && !ab.enabled && (await lockModeNow()) === 'off', '跳過不能動到設定：' + JSON.stringify(ab));
+    await page.click(button);
+    check(await until(async () => (await safeUrl(page)).includes('/src/options/options.html' + hash)), '要到管理頁：' + (await safeUrl(page)));
+    check(await until(() => safeEval(page, `document.getElementById('${tab}').checkVisibility()`)), '要看得到對的分頁');
+    await closePage(page);
+  });
+}
+
+test('引導頁：備份密碼太短、兩次不一樣，寫出原因，留在第 1 步', async () => {
+  for (const [first, second, want] of [['', '', 'opt_pw_required'], ['short-1', 'short-1', 'opt_pw_too_short'], ['backup-pass-123', 'backup-pass-124', 'opt_pw_mismatch']]) {
+    const page = await openWelcome();
+    if (first) await fillWelcome(page, 'backup', first, second);
+    await page.click('#stepBackup [type=submit]');
+    const text = await until(() => welcomeError(page));
+    const expected = await page.eval(`${want === 'opt_pw_too_short' ? 'PK.i18n.tn' : 'PK.i18n.t'}('${want}', 8)`);
+    check(text === expected, '原因要對：' + text);
+    check((await welcomeStep(page)) === 'stepBackup', '要留在第 1 步');
+    check(!(await backupNow()).hasPassword, '不能存');
+    check(await page.eval(`!document.querySelector('#stepBackup fieldset').disabled`), '要能再按');
+    await closePage(page);
+  }
+});
+
+test('引導頁：按「更改」改成每週，在密碼欄按 Enter 送出，回到第 1 步看得到已經設好', async () => {
+  const page = await openWelcome();
+  await page.click('#change');
+  await page.eval(`(() => { const e = document.getElementById('every'); e.value = 'week'; e.dispatchEvent(new Event('change', { bubbles: true })); document.getElementById('weekday').value = '5'; })()`);
+  check(await page.eval(`document.getElementById('weekday').checkVisibility()`), '選每週要出現星期');
+  await fillWelcome(page, 'backup', 'backup-pass-123');
+  await page.press('Enter', 'Enter', 13, '\r');
+  check(await onStep(page, 'stepLock'), '按 Enter 要送出：' + (await welcomeError(page)));
+  const ab = await backupNow();
+  check(ab.hasPassword && ab.enabled && ab.every === 'week' && ab.weekday === 5, '備份要打開、照改的存：' + JSON.stringify(ab));
+  await page.click('#back');
+  check(await onStep(page, 'stepBackup'), '按上一步要回第 1 步');
+  check(await page.eval(`document.getElementById('backupReady').checkVisibility() && document.getElementById('backup1').value === ''`), '要寫已經設好，密碼不能留在欄位裡');
+  await page.click('#stepBackup [type=submit]');
+  check(await onStep(page, 'stepLock'), '不用重打也能到下一步：' + (await welcomeError(page)));
+  await closePage(page);
+});
+
+test('引導頁：跳過備份就不能選加密，寫出原因，可以回去設定', async () => {
+  const page = await openWelcome();
+  await page.click('#skip');
+  await onStep(page, 'stepLock');
+  const radios = () => page.eval(`Array.from(document.querySelectorAll('input[name=lockMode]'), (r) => r.value + ':' + r.disabled).join()`);
+  check((await radios()) === 'off:false,password:true,hello:true', '兩種加密不能選：' + (await radios()));
+  check(await page.eval(`document.getElementById('needsBackup').checkVisibility()`), '要寫原因');
+  await page.click('#goBackup');
+  check(await onStep(page, 'stepBackup'), '要回第 1 步');
+  await doBackupStep(page);
+  check((await radios()) === 'off:false,password:false,hello:false', '設好備份就能選：' + (await radios()));
+  check(!(await page.eval(`document.getElementById('needsBackup').checkVisibility()`)), '原因要收起來');
+  await closePage(page);
+});
+
+test('引導頁：選自訂密碼加密，連按兩下只送一次，重新整理直接是最後一頁', async () => {
+  const page = await openWelcome();
+  await doBackupStep(page);
+  check(!(await page.eval(`document.getElementById('master1').checkVisibility()`)), '沒選之前不顯示密碼欄');
+  await page.click('input[value=password]');
+  await fillWelcome(page, 'master', 'short');
+  await page.click('#stepLock [type=submit]');
+  check((await until(() => welcomeError(page))) && (await lockModeNow()) === 'off', '太短不能存');
+  await page.eval(`(() => {
+    for (const id of ['master1', 'master2']) document.getElementById(id).value = 'master-pass-1234';
+    window.__sent = 0;
+    const real = chrome.runtime.sendMessage.bind(chrome.runtime);
+    chrome.runtime.sendMessage = (msg, cb) => { if (msg.type === 'lock.setMode') window.__sent++; return real(msg, cb); };
+    const go = document.querySelector('#stepLock [type=submit]');
+    go.click();
+    go.click();
+  })()`);
+  check(await onStep(page, 'stepDone'), '要到最後一頁：' + (await welcomeError(page)));
+  check((await page.eval('window.__sent')) === 1, '只能送一次');
+  check((await lockModeNow()) === 'password', '保護方式要換好');
+  check(await page.eval(`document.getElementById('master1').value === ''`), '密碼不能留在頁面上');
+  await page.goto('chrome-extension://' + extId + '/src/welcome/welcome.html', 800);
+  check((await welcomeStep(page)) === 'stepDone', '重新整理要直接是最後一頁：' + (await welcomeStep(page)));
+  await closePage(page);
+});
+
+test('引導頁：選系統驗證加密，倒數時取消留在第 2 步，再試一次就設好', async () => {
+  const page = await openWelcome();
+  await page.send('WebAuthn.enable', { enableUI: false });
+  await page.send('WebAuthn.addVirtualAuthenticator', {
+    options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true, hasPrf: true },
+  });
+  // 倒數只有 Windows 有
+  await page.eval(`(PK.platform.osName = () => 'windows', PK.helloSetup.waitSeconds = 60, true)`);
+  await doBackupStep(page);
+  await page.click('input[value=hello]');
+  await page.click('#stepLock [type=submit]');
+  check(await until(() => page.eval(`document.getElementById('lockStepCancel').checkVisibility()`)), '第 1 次驗證後要倒數');
+  await page.screenshot(path.join(SHOTS, 'welcome-hello.png'));
+  await page.click('#lockStepCancel');
+  check(await until(() => page.eval(`!document.querySelector('#stepLock fieldset').disabled`)), '取消後要能再按');
+  check((await welcomeStep(page)) === 'stepLock' && (await lockModeNow()) === 'off', '取消要留在第 2 步，保護方式不變');
+  check(!(await page.eval(`document.getElementById('lockStep').checkVisibility()`)), '取消後步驟要收起來');
+  await page.eval('(PK.helloSetup.waitSeconds = 1, true)');
+  await page.click('#stepLock [type=submit]');
+  check(await onStep(page, 'stepDone'), '再試一次要設好：' + (await welcomeError(page)));
+  check((await lockModeNow()) === 'hello', '保護方式要換好');
+  await closePage(page);
+});
+
+test('引導頁：背景程式回錯誤，寫出原因，留在同一步，可以再按', async () => {
+  const page = await openWelcome();
+  await doBackupStep(page);
+  await page.click('input[value=password]');
+  await fillWelcome(page, 'master', 'master-pass-1234');
+  await page.eval(`(() => {
+    const real = chrome.runtime.sendMessage.bind(chrome.runtime);
+    let failed = false;
+    chrome.runtime.sendMessage = (msg, cb) => {
+      if (msg.type !== 'lock.setMode' || failed) return real(msg, cb);
+      failed = true;
+      cb({ ok: false, error: '測試的錯誤' });
+    };
+  })()`);
+  await page.click('#stepLock [type=submit]');
+  check((await until(() => welcomeError(page))) === '測試的錯誤', '要寫出原因：' + (await welcomeError(page)));
+  check((await welcomeStep(page)) === 'stepLock', '要留在第 2 步');
+  await page.click('#stepLock [type=submit]');
+  check(await onStep(page, 'stepDone'), '再按一次要成功：' + (await welcomeError(page)));
+  await closePage(page);
 });
 
 test('系統驗證加密：虛擬驗證器給 PRF 秘密值，瀏覽器重開後按系統驗證就解得開', async () => {

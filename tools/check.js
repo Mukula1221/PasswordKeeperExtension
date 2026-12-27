@@ -212,7 +212,7 @@ function checkPlatformCode() {
 }
 
 // 擴充功能自己的畫面要在 <head> 先載入 platform.js 和 theme.js，畫面還沒畫就把色系設好，不然打開時會先閃一下別的顏色
-const THEMED_PAGES = ['src/popup/popup.html', 'src/options/options.html', 'src/unlock/unlock.html'];
+const THEMED_PAGES = ['src/popup/popup.html', 'src/options/options.html', 'src/unlock/unlock.html', 'src/welcome/welcome.html'];
 
 function checkThemeScripts() {
   for (const file of THEMED_PAGES) {

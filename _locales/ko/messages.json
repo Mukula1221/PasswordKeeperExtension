@@ -3317,5 +3317,81 @@
   "bg_setting_not_allowed": {
     "message": "이 설정은 여기서 바꿀 수 없습니다: $1",
     "description": "$1 is a setting name. Only shown when a request to change settings was tampered with."
+  },
+  "wel_title": {
+    "message": "비밀번호 지킴이 시작하기",
+    "description": "Browser tab title of the setup page that opens after the extension is installed for the first time."
+  },
+  "wel_backup_title": {
+    "message": "먼저 백업을 남겨 두세요",
+    "description": "Heading of step 1 on the setup page: turning on automatic backup."
+  },
+  "wel_backup_sub": {
+    "message": "비밀번호는 이 컴퓨터에만 저장됩니다. 암호화된 백업을 남겨 두어야 컴퓨터가 고장 나도 되찾을 수 있습니다.",
+    "description": "Text under the step 1 heading, saying why a backup matters."
+  },
+  "wel_backup_hint": {
+    "message": "$1자 이상. 확장 프로그램은 이 비밀번호를 기억하지 않으므로, 잊으면 백업 파일을 열 수 없습니다.",
+    "description": "Hint under the backup password field on the setup page. $1 is the minimum number of characters."
+  },
+  "wel_backup_summary": {
+    "message": "매일 $1에 ‘다운로드 \\ $2’에 저장합니다.",
+    "description": "Shows when and where backups are saved, with a Change button after it. $1 is a time such as 12:00, $2 is a folder name inside the Downloads folder."
+  },
+  "wel_change": {
+    "message": "변경",
+    "description": "Button after the backup schedule text. It shows fields for the time and folder."
+  },
+  "wel_backup_ready": {
+    "message": "백업 비밀번호가 설정되어 있습니다. 바꿀 때만 새로 입력하세요.",
+    "description": "Shown in step 1 when the user comes back after setting the backup password."
+  },
+  "wel_skip": {
+    "message": "건너뛰기",
+    "description": "Button that skips step 1."
+  },
+  "wel_next": {
+    "message": "다음",
+    "description": "Button that saves step 1 and goes to step 2."
+  },
+  "wel_back": {
+    "message": "이전",
+    "description": "Button in step 2 that goes back to step 1."
+  },
+  "wel_lock_title": {
+    "message": "잠금을 사용할까요?",
+    "description": "Heading of step 2 on the setup page: choosing a protection method."
+  },
+  "wel_lock_sub": {
+    "message": "잠그면 잠금을 해제해야 비밀번호를 보거나 입력할 수 있습니다.",
+    "description": "Text under the step 2 heading."
+  },
+  "wel_lock_needs_backup": {
+    "message": "암호화하려면 먼저 백업 비밀번호를 설정해야 합니다. 그래야 잠금을 해제할 수 없게 되어도 되찾을 수 있습니다.",
+    "description": "Shown in step 2 when step 1 was skipped, so the two encryption options are disabled. A button that goes back to step 1 follows."
+  },
+  "wel_go_backup": {
+    "message": "돌아가서 설정",
+    "description": "Button after that text. It goes back to step 1."
+  },
+  "wel_finish": {
+    "message": "완료",
+    "description": "Button that saves step 2 and finishes the setup."
+  },
+  "wel_done_title": {
+    "message": "이제 사용할 수 있습니다",
+    "description": "Heading of the last page of the setup. Also shown when both steps were skipped."
+  },
+  "wel_done_sub": {
+    "message": "사이트에 한 번 로그인하면 화면 위쪽에서 저장할지 물어봅니다.",
+    "description": "Text on the last page, saying how to save the first password."
+  },
+  "wel_import": {
+    "message": "비밀번호 가져오기",
+    "description": "Button on the last page. It opens the Backup tab of the manager page."
+  },
+  "wel_open_manager": {
+    "message": "관리 페이지 열기",
+    "description": "Button on the last page that opens the manager page."
   }
 }

@@ -3715,5 +3715,81 @@
   "bg_setting_not_allowed": {
     "message": "Эту настройку нельзя изменить отсюда: $1",
     "description": "$1 is a setting name. Only shown when a request to change settings was tampered with."
+  },
+  "wel_title": {
+    "message": "Начало работы с «Хранителем паролей»",
+    "description": "Browser tab title of the setup page that opens after the extension is installed for the first time."
+  },
+  "wel_backup_title": {
+    "message": "Сначала сделайте резервную копию",
+    "description": "Heading of step 1 on the setup page: turning on automatic backup."
+  },
+  "wel_backup_sub": {
+    "message": "Пароли хранятся только на этом компьютере. Зашифрованная копия поможет восстановить их, если компьютер сломается.",
+    "description": "Text under the step 1 heading, saying why a backup matters."
+  },
+  "wel_backup_hint": {
+    "message": "Минимум $1 символов. Расширение не хранит этот пароль. Если вы его забудете, файлы копий не откроются.",
+    "description": "Hint under the backup password field on the setup page. $1 is the minimum number of characters."
+  },
+  "wel_backup_summary": {
+    "message": "Копия сохраняется каждый день в $1 в папку «Загрузки \\ $2».",
+    "description": "Shows when and where backups are saved, with a Change button after it. $1 is a time such as 12:00, $2 is a folder name inside the Downloads folder."
+  },
+  "wel_change": {
+    "message": "Изменить",
+    "description": "Button after the backup schedule text. It shows fields for the time and folder."
+  },
+  "wel_backup_ready": {
+    "message": "Пароль резервной копии уже задан. Введите новый, только если хотите его сменить.",
+    "description": "Shown in step 1 when the user comes back after setting the backup password."
+  },
+  "wel_skip": {
+    "message": "Пропустить",
+    "description": "Button that skips step 1."
+  },
+  "wel_next": {
+    "message": "Далее",
+    "description": "Button that saves step 1 and goes to step 2."
+  },
+  "wel_back": {
+    "message": "Назад",
+    "description": "Button in step 2 that goes back to step 1."
+  },
+  "wel_lock_title": {
+    "message": "Включить блокировку?",
+    "description": "Heading of step 2 on the setup page: choosing a protection method."
+  },
+  "wel_lock_sub": {
+    "message": "После блокировки пароли можно посмотреть и подставить только после разблокировки.",
+    "description": "Text under the step 2 heading."
+  },
+  "wel_lock_needs_backup": {
+    "message": "Для шифрования сначала нужен пароль резервной копии. Тогда пароли можно будет восстановить, даже если разблокировать не получится.",
+    "description": "Shown in step 2 when step 1 was skipped, so the two encryption options are disabled. A button that goes back to step 1 follows."
+  },
+  "wel_go_backup": {
+    "message": "Вернуться и задать",
+    "description": "Button after that text. It goes back to step 1."
+  },
+  "wel_finish": {
+    "message": "Готово",
+    "description": "Button that saves step 2 and finishes the setup."
+  },
+  "wel_done_title": {
+    "message": "Можно начинать",
+    "description": "Heading of the last page of the setup. Also shown when both steps were skipped."
+  },
+  "wel_done_sub": {
+    "message": "Войдите на любой сайт один раз, и вверху страницы появится предложение сохранить пароль.",
+    "description": "Text on the last page, saying how to save the first password."
+  },
+  "wel_import": {
+    "message": "Импортировать пароли",
+    "description": "Button on the last page. It opens the Backup tab of the manager page."
+  },
+  "wel_open_manager": {
+    "message": "Открыть страницу управления",
+    "description": "Button on the last page that opens the manager page."
   }
 }
