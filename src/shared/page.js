@@ -1,5 +1,5 @@
 'use strict';
-// 小視窗和管理頁共用的小工具：$ 拿元素、el 建元素、send 叫背景程式、toast 在畫面下方跳提示、fromBackground 認出背景程式送來的訊息。
+// 小視窗、管理頁、引導頁共用的小工具：$ 拿元素、el 建元素、send 叫背景程式、toast 在畫面下方跳提示、fromBackground 認出背景程式送來的訊息、newPasswordError 檢查新密碼。
 (() => {
   const PK = (globalThis.PK ??= {});
   if (PK.page) return;
@@ -11,6 +11,14 @@
     if (className) node.className = className;
     if (text != null) node.textContent = text;
     return node;
+  }
+
+  // 新密碼要打兩次的地方用，回傳要顯示的錯誤，沒問題是空字串
+  function newPasswordError(first, second, min) {
+    const { t, tn } = PK.i18n;
+    if (!first) return t('opt_pw_required');
+    if (first.length < min) return tn('opt_pw_too_short', min);
+    return first === second ? '' : t('opt_pw_mismatch');
   }
 
   // content script 送的訊息，擴充功能自己的頁面也收得到。網頁的執行程序被攻破時，可以冒充 content script 送假的通知。
@@ -42,5 +50,5 @@
     return { send, toast };
   }
 
-  PK.page = { $, el, fromBackground, pageHelpers };
+  PK.page = { $, el, fromBackground, newPasswordError, pageHelpers };
 })();

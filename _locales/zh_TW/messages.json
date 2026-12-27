@@ -3317,5 +3317,81 @@
   "bg_setting_not_allowed": {
     "message": "這個設定不能從這裡改：$1",
     "description": "$1 is a setting name. Only shown when a request to change settings was tampered with."
+  },
+  "wel_title": {
+    "message": "開始使用密碼小管家",
+    "description": "Browser tab title of the setup page that opens after the extension is installed for the first time."
+  },
+  "wel_backup_title": {
+    "message": "先留一份備份",
+    "description": "Heading of step 1 on the setup page: turning on automatic backup."
+  },
+  "wel_backup_sub": {
+    "message": "密碼只存在這台電腦。留一份加密的備份，電腦壞了才救得回來。",
+    "description": "Text under the step 1 heading, saying why a backup matters."
+  },
+  "wel_backup_hint": {
+    "message": "至少 $1 個字。忘了就打不開備份檔，小管家不會幫你記。",
+    "description": "Hint under the backup password field on the setup page. $1 is the minimum number of characters."
+  },
+  "wel_backup_summary": {
+    "message": "每天 $1 存到「下載 \\ $2」。",
+    "description": "Shows when and where backups are saved, with a Change button after it. $1 is a time such as 12:00, $2 is a folder name inside the Downloads folder."
+  },
+  "wel_change": {
+    "message": "更改",
+    "description": "Button after the backup schedule text. It shows fields for the time and folder."
+  },
+  "wel_backup_ready": {
+    "message": "已經設好備份密碼。要換再重新輸入。",
+    "description": "Shown in step 1 when the user comes back after setting the backup password."
+  },
+  "wel_skip": {
+    "message": "先跳過",
+    "description": "Button that skips step 1."
+  },
+  "wel_next": {
+    "message": "下一步",
+    "description": "Button that saves step 1 and goes to step 2."
+  },
+  "wel_back": {
+    "message": "上一步",
+    "description": "Button in step 2 that goes back to step 1."
+  },
+  "wel_lock_title": {
+    "message": "要不要上鎖？",
+    "description": "Heading of step 2 on the setup page: choosing a protection method."
+  },
+  "wel_lock_sub": {
+    "message": "上鎖之後，要先解鎖才能看和填密碼。",
+    "description": "Text under the step 2 heading."
+  },
+  "wel_lock_needs_backup": {
+    "message": "加密要先設備份密碼，忘了怎麼解鎖時才救得回來。",
+    "description": "Shown in step 2 when step 1 was skipped, so the two encryption options are disabled. A button that goes back to step 1 follows."
+  },
+  "wel_go_backup": {
+    "message": "回去設定",
+    "description": "Button after that text. It goes back to step 1."
+  },
+  "wel_finish": {
+    "message": "完成",
+    "description": "Button that saves step 2 and finishes the setup."
+  },
+  "wel_done_title": {
+    "message": "可以開始用了",
+    "description": "Heading of the last page of the setup. Also shown when both steps were skipped."
+  },
+  "wel_done_sub": {
+    "message": "到任何網站登入一次，畫面上方會問你要不要儲存。",
+    "description": "Text on the last page, saying how to save the first password."
+  },
+  "wel_import": {
+    "message": "匯入密碼",
+    "description": "Button on the last page. It opens the Backup tab of the manager page."
+  },
+  "wel_open_manager": {
+    "message": "打開管理頁",
+    "description": "Button on the last page that opens the manager page."
   }
 }

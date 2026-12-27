@@ -245,8 +245,17 @@ class Cdp {
   }
 }
 
+const WELCOME = '/src/welcome/welcome.html';
+
+// 每次開瀏覽器都是第一次安裝，擴充功能會自己打開引導頁。沒打開回傳 null
+async function findWelcome(cdp, timeoutMs = 10000) {
+  const find = async () => (await cdp.send('Target.getTargets')).targetInfos.find((t) => t.type === 'page' && t.url.endsWith(WELCOME));
+  return (await until(find, timeoutMs)) || null;
+}
+
 // lang 是瀏覽器的介面語言，擴充功能的文字跟著它。預設繁體中文，測試檢查的中文字才對得上，在英文系統上跑也一樣。
-async function launch(browserPath, extDir, { lang = 'zh-TW' } = {}) {
+// 自動打開的引導頁會搶走焦點，先關掉。要測引導頁的給 keepWelcome
+async function launch(browserPath, extDir, { lang = 'zh-TW', keepWelcome = false } = {}) {
   cleanOldProfiles();
   const profile = path.join(WORK, 'profile-' + Date.now());
   fs.mkdirSync(profile, { recursive: true });
@@ -272,6 +281,10 @@ async function launch(browserPath, extDir, { lang = 'zh-TW' } = {}) {
   proc.on('exit', (code) => cdp.failAll(new Error('瀏覽器結束了，結束代碼 ' + code)));
   await cdp.send('Extensions.loadUnpacked', { path: extDir });
   await cdp.send('Target.setDiscoverTargets', { discover: true });
+  if (!keepWelcome) {
+    const welcome = await findWelcome(cdp);
+    if (welcome) await cdp.send('Target.closeTarget', { targetId: welcome.targetId });
+  }
   return {
     cdp,
     async close() {
@@ -507,4 +520,4 @@ async function attachWorker(cdp, sw) {
   };
 }
 
-module.exports = { findBrowser, copyExtension, startServer, launch, findServiceWorker, openPage, attachPage, attachFrame, attachWorker, sleep, until, within, reportFailure, removeProfile, cleanOldProfiles, openPages, WAIT_FACTOR, WORK };
+module.exports = { findBrowser, copyExtension, startServer, launch, findServiceWorker, findWelcome, openPage, attachPage, attachFrame, attachWorker, sleep, until, within, reportFailure, removeProfile, cleanOldProfiles, openPages, WAIT_FACTOR, WORK };

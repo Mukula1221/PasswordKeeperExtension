@@ -3317,5 +3317,81 @@
   "bg_setting_not_allowed": {
     "message": "Diese Einstellung kann hier nicht geändert werden: $1",
     "description": "$1 is a setting name. Only shown when a request to change settings was tampered with."
+  },
+  "wel_title": {
+    "message": "Erste Schritte mit Passwort-Hüter",
+    "description": "Browser tab title of the setup page that opens after the extension is installed for the first time."
+  },
+  "wel_backup_title": {
+    "message": "Zuerst eine Sicherung anlegen",
+    "description": "Heading of step 1 on the setup page: turning on automatic backup."
+  },
+  "wel_backup_sub": {
+    "message": "Ihre Passwörter liegen nur auf diesem Computer. Mit einer verschlüsselten Sicherung können Sie sie bei einem Defekt wiederherstellen.",
+    "description": "Text under the step 1 heading, saying why a backup matters."
+  },
+  "wel_backup_hint": {
+    "message": "Mindestens $1 Zeichen. Die Erweiterung speichert dieses Passwort nicht. Wenn Sie es vergessen, lassen sich die Sicherungsdateien nicht öffnen.",
+    "description": "Hint under the backup password field on the setup page. $1 is the minimum number of characters."
+  },
+  "wel_backup_summary": {
+    "message": "Täglich um $1 Uhr wird eine Kopie unter „Downloads \\ $2“ gespeichert.",
+    "description": "Shows when and where backups are saved, with a Change button after it. $1 is a time such as 12:00, $2 is a folder name inside the Downloads folder."
+  },
+  "wel_change": {
+    "message": "Ändern",
+    "description": "Button after the backup schedule text. It shows fields for the time and folder."
+  },
+  "wel_backup_ready": {
+    "message": "Das Sicherungspasswort ist festgelegt. Geben Sie nur dann ein neues ein, wenn Sie es ändern möchten.",
+    "description": "Shown in step 1 when the user comes back after setting the backup password."
+  },
+  "wel_skip": {
+    "message": "Überspringen",
+    "description": "Button that skips step 1."
+  },
+  "wel_next": {
+    "message": "Weiter",
+    "description": "Button that saves step 1 and goes to step 2."
+  },
+  "wel_back": {
+    "message": "Zurück",
+    "description": "Button in step 2 that goes back to step 1."
+  },
+  "wel_lock_title": {
+    "message": "Passwörter sperren?",
+    "description": "Heading of step 2 on the setup page: choosing a protection method."
+  },
+  "wel_lock_sub": {
+    "message": "Nach dem Sperren müssen Sie erst entsperren, um Passwörter zu sehen oder einzufügen.",
+    "description": "Text under the step 2 heading."
+  },
+  "wel_lock_needs_backup": {
+    "message": "Für die Verschlüsselung brauchen Sie zuerst ein Sicherungspasswort. Nur so lassen sich Ihre Passwörter wiederherstellen, wenn das Entsperren nicht mehr klappt.",
+    "description": "Shown in step 2 when step 1 was skipped, so the two encryption options are disabled. A button that goes back to step 1 follows."
+  },
+  "wel_go_backup": {
+    "message": "Jetzt festlegen",
+    "description": "Button after that text. It goes back to step 1."
+  },
+  "wel_finish": {
+    "message": "Fertig",
+    "description": "Button that saves step 2 and finishes the setup."
+  },
+  "wel_done_title": {
+    "message": "Alles bereit",
+    "description": "Heading of the last page of the setup. Also shown when both steps were skipped."
+  },
+  "wel_done_sub": {
+    "message": "Melden Sie sich einmal auf einer Website an, dann werden Sie oben auf der Seite gefragt, ob Sie das Passwort speichern möchten.",
+    "description": "Text on the last page, saying how to save the first password."
+  },
+  "wel_import": {
+    "message": "Passwörter importieren",
+    "description": "Button on the last page. It opens the Backup tab of the manager page."
+  },
+  "wel_open_manager": {
+    "message": "Verwaltungsseite öffnen",
+    "description": "Button on the last page that opens the manager page."
   }
 }

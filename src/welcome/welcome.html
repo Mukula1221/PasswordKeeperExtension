@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width">
+  <title data-i18n="wel_title">開始使用密碼小管家</title>
+  <script src="../shared/platform.js"></script>
+  <script src="../shared/theme.js"></script>
+  <link rel="icon" href="../../icons/icon32.png">
+  <link rel="stylesheet" href="../shared/ui.css">
+  <style>
+    body { min-height: 100vh; padding: 40px 16px; }
+    main { max-width: 520px; margin: 0 auto; }
+    main.wide { max-width: 760px; }
+    .brand { display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 22px; font-size: 16px; font-weight: 700; }
+    #steps { max-width: 320px; margin: 0 auto 20px; }
+    .card { padding: 24px 26px; }
+    h1 { font-size: 20px; outline: none; }
+    .sub { margin: 6px 0 16px; font-size: 13px; }
+    /* fieldset 只用來一次停用整組欄位，不要瀏覽器預設的框 */
+    fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+    .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0 12px; }
+    .pair label { font-size: 13px; color: var(--text); }
+    .hint { margin: 8px 0 0; font-size: 13px; }
+    .ready { margin: 0 0 4px; padding: 8px 12px; border: 1px solid var(--ok-border); border-radius: 8px; background: var(--ok-bg); color: var(--ok-text); font-size: 13px; }
+    .needs { margin: 12px 0 0; padding: 8px 12px; border: 1px solid var(--warn-border); border-radius: 8px; background: var(--warn-bg); color: var(--warn-text); font-size: 13px; }
+    .needs button { color: inherit; text-decoration: underline; }
+    #schedule { display: flex; flex-wrap: wrap; gap: 0 16px; }
+    #schedule label { font-size: 13px; color: var(--text); }
+    #folder { width: 200px; }
+    #masterFields { margin-top: 12px; }
+    .lock-step { margin-inline: auto; }
+    .foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+    .foot button { min-height: 38px; padding: 0 18px; border-radius: 10px; }
+    #stepDone { text-align: center; }
+    #stepDone .foot { justify-content: center; }
+    .check { display: inline-grid; place-items: center; width: 48px; height: 48px; margin-bottom: 10px; border-radius: 50%; background: var(--ok-bg); color: var(--ok-text); font-size: 24px; font-weight: 700; }
+  </style>
+</head>
+<body>
+  <main id="main">
+    <div class="brand"><span class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span><span data-i18n="ext_name">密碼小管家</span></div>
+    <ol id="steps" class="stepper" hidden>
+      <li class="step" data-state="todo"><span class="step-dot" aria-hidden="true"></span><span data-i18n="opt_block_auto_backup">自動備份</span></li>
+      <li class="step" data-state="todo"><span class="step-dot" aria-hidden="true"></span><span data-i18n="opt_lock_mode_title">保護方式</span></li>
+    </ol>
+    <div id="loadError" class="error" role="alert"></div>
+
+    <form id="stepBackup" class="card" novalidate hidden>
+      <h1 tabindex="-1" data-i18n="wel_backup_title">先留一份備份</h1>
+      <p class="muted sub" data-i18n="wel_backup_sub">密碼只存在這台電腦。留一份加密的備份，電腦壞了才救得回來。</p>
+      <fieldset>
+        <p id="backupReady" class="ready" data-i18n="wel_backup_ready" hidden>已經設好備份密碼。要換再重新輸入。</p>
+        <div class="pair">
+          <div><label for="backup1" data-i18n="opt_backup_password">備份密碼</label><input id="backup1" type="password" autocomplete="off" aria-describedby="backupHint"></div>
+          <div><label for="backup2" data-i18n="opt_pw_again">再輸入一次</label><input id="backup2" type="password" autocomplete="off"></div>
+        </div>
+        <p id="backupHint" class="muted hint"></p>
+        <p id="summaryRow" class="muted hint"><span id="summary"></span><button id="change" type="button" class="link small" data-i18n="wel_change">更改</button></p>
+        <div id="schedule" hidden>
+          <div>
+            <label for="every" data-i18n="opt_ab_step_when">多久一次</label>
+            <div class="row">
+              <select id="every"><option value="day" data-i18n="opt_ab_every_day">每天</option><option value="week" data-i18n="opt_ab_every_week">每週</option></select>
+              <select id="weekday" aria-label="每週" data-i18n-aria-label="opt_ab_every_week" hidden>
+                <option value="1" data-i18n="opt_weekday_mon">星期一</option>
+                <option value="2" data-i18n="opt_weekday_tue">星期二</option>
+                <option value="3" data-i18n="opt_weekday_wed">星期三</option>
+                <option value="4" data-i18n="opt_weekday_thu">星期四</option>
+                <option value="5" data-i18n="opt_weekday_fri">星期五</option>
+                <option value="6" data-i18n="opt_weekday_sat">星期六</option>
+                <option value="0" data-i18n="opt_weekday_sun">星期日</option>
+              </select>
+              <input id="time" type="time" aria-label="多久一次" data-i18n-aria-label="opt_ab_step_when">
+            </div>
+          </div>
+          <div>
+            <label for="folder" data-i18n="opt_ab_step_folder">存到</label>
+            <div class="row"><span class="muted" data-i18n="opt_ab_folder_prefix">下載 \</span><input id="folder" type="text"></div>
+          </div>
+        </div>
+        <div class="error" role="alert"></div>
+        <div class="foot">
+          <button id="skip" type="button" data-i18n="wel_skip">先跳過</button>
+          <button type="submit" class="primary" data-i18n="wel_next">下一步</button>
+        </div>
+      </fieldset>
+    </form>
+
+    <form id="stepLock" class="card" novalidate hidden>
+      <h1 tabindex="-1" data-i18n="wel_lock_title">要不要上鎖？</h1>
+      <p class="muted sub" data-i18n="wel_lock_sub">上鎖之後，要先解鎖才能看和填密碼。</p>
+      <fieldset>
+        <div class="lock-modes" role="radiogroup" aria-label="保護方式" data-i18n-aria-label="opt_lock_mode_title">
+          <label class="lock-card">
+            <span class="lock-card-head"><input type="radio" name="lockMode" value="off" checked> <span data-i18n="opt_lock_mode_off">關閉</span></span>
+            <span class="lock-check no"><span data-i18n="opt_lock_guard_peek">防旁人偷看</span><span class="sr-only" data-i18n="opt_lock_guard_no">沒有</span></span>
+            <span class="lock-check no"><span data-i18n="opt_lock_guard_copy">防資料被拷走</span><span class="sr-only" data-i18n="opt_lock_guard_no">沒有</span></span>
+            <span class="lock-card-how" data-i18n="opt_lock_how_off">不用解鎖</span>
+          </label>
+          <label class="lock-card">
+            <span class="lock-card-head"><input type="radio" name="lockMode" value="password"> <span data-i18n="opt_lock_mode_password">自訂密碼加密</span></span>
+            <span class="lock-check"><span data-i18n="opt_lock_guard_peek">防旁人偷看</span><span class="sr-only" data-i18n="opt_lock_guard_yes">有</span></span>
+            <span class="lock-check"><span data-i18n="opt_lock_guard_copy">防資料被拷走</span><span class="sr-only" data-i18n="opt_lock_guard_yes">有</span></span>
+            <span class="lock-card-how" data-i18n="opt_lock_how_password">解鎖都打自訂密碼，要多記一組密碼</span>
+          </label>
+          <label id="helloCard" class="lock-card">
+            <span class="lock-card-head"><input type="radio" name="lockMode" value="hello"> <span id="helloName"></span><span id="helloRecommend" class="lock-badge" data-i18n="opt_lock_recommended" hidden>建議</span></span>
+            <span class="lock-check"><span data-i18n="opt_lock_guard_peek">防旁人偷看</span><span class="sr-only" data-i18n="opt_lock_guard_yes">有</span></span>
+            <span class="lock-check"><span data-i18n="opt_lock_guard_copy">防資料被拷走</span><span class="sr-only" data-i18n="opt_lock_guard_yes">有</span></span>
+            <span id="helloHow" class="lock-card-how"></span>
+          </label>
+        </div>
+        <p id="needsBackup" class="needs" hidden><span data-i18n="wel_lock_needs_backup">加密要先設備份密碼，忘了怎麼解鎖時才救得回來。</span><button id="goBackup" type="button" class="link small" data-i18n="wel_go_backup">回去設定</button></p>
+        <div id="masterFields" hidden>
+          <div class="pair">
+            <div><label for="master1" data-i18n="opt_master_password">自訂密碼</label><input id="master1" type="password" autocomplete="off" aria-describedby="masterHint"></div>
+            <div><label for="master2" data-i18n="opt_pw_again">再輸入一次</label><input id="master2" type="password" autocomplete="off"></div>
+          </div>
+          <p id="masterHint" class="muted hint"></p>
+        </div>
+      </fieldset>
+      <!-- 設定系統驗證加密時的兩次驗證，見 hello-setup.js。放在 fieldset 外面，處理中才按得到「取消」 -->
+      <div id="lockStep" class="lock-step" hidden>
+        <ol class="stepper">
+          <li class="step" data-state="todo"><span class="step-dot" aria-hidden="true"></span><span data-i18n="opt_hello_step_create">設定加密</span></li>
+          <li class="step" data-state="todo"><span class="step-dot" aria-hidden="true"></span><span data-i18n="opt_hello_step_verify">確認之後解得開</span></li>
+        </ol>
+        <div id="lockStepText" class="lock-step-text" role="status"></div>
+        <div id="lockStepHint" class="lock-step-hint" role="status" hidden></div>
+        <div id="lockStepActions" class="row lock-step-actions" hidden>
+          <button id="lockStepCancel" type="button" class="small" data-i18n="opt_cancel">取消</button>
+          <button id="lockStepGo" type="button" class="small primary"></button>
+        </div>
+      </div>
+      <fieldset>
+        <div class="error" role="alert"></div>
+        <div class="foot">
+          <button id="back" type="button" data-i18n="wel_back">上一步</button>
+          <button type="submit" class="primary" data-i18n="wel_finish">完成</button>
+        </div>
+      </fieldset>
+    </form>
+
+    <section id="stepDone" class="card" hidden>
+      <span class="check" aria-hidden="true">✓</span>
+      <h1 tabindex="-1" data-i18n="wel_done_title">可以開始用了</h1>
+      <p class="muted sub" data-i18n="wel_done_sub">到任何網站登入一次，畫面上方會問你要不要儲存。</p>
+      <div class="foot">
+        <button id="importGo" data-i18n="wel_import">匯入密碼</button>
+        <button id="managerGo" class="primary" data-i18n="wel_open_manager">打開管理頁</button>
+      </div>
+    </section>
+  </main>
+  <script src="../shared/i18n.js"></script>
+  <script src="../shared/page.js"></script>
+  <script src="../shared/webauthn-client.js"></script>
+  <script src="../shared/hello-setup.js"></script>
+  <script src="welcome.js"></script>
+</body>
+</html>
