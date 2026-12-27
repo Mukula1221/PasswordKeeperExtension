@@ -20,6 +20,7 @@
           '有些網站在你按登入的前一刻，就把密碼換成加密後的字串。現在存的是你打的密碼。',
           '同一頁有兩個登入框的網站，登入成功後也會問要不要儲存。',
           '自動點選的網址寫了好幾個「*」時，網頁不會再卡住。',
+          '離開帳號欄又馬上點回來，帳號清單不會再自己收起來。',
         ],
         en: [
           'On sites where signing in takes three or more fields, such as a company code or a national ID number for online banking, every field is now saved with the account and filled in next time.',
@@ -29,6 +30,7 @@
           'Some sites replace your password with an encrypted string just before you click "Sign in". The password you typed is now the one that\'s saved.',
           'On pages with two sign-in forms, you\'re now asked to save the password after signing in with one of them.',
           'A page no longer freezes when an auto-click address contains several "*".',
+          'The account list no longer closes by itself when you leave a field and click right back into it.',
         ],
         ja: [
           '会社コードやネットバンキングの ID 番号など、ログインに 3 つ以上の入力欄があるサイトで、すべての欄をアカウントと一緒に保存し、次回まとめて入力するようになりました。',
@@ -38,6 +40,7 @@
           'ログインをクリックする直前に、パスワードを暗号化した文字列に置き換えるサイトでも、入力したパスワードを保存するようになりました。',
           'ログイン欄が 2 つあるページでも、ログイン後にパスワードを保存するか確認するようになりました。',
           '自動クリックのアドレスに「*」がいくつもあるとき、ページが固まることがなくなりました。',
+          '入力欄から離れてすぐにクリックし直しても、アカウントの一覧が閉じなくなりました。',
         ],
       },
       notes: {
