@@ -620,12 +620,14 @@ const MANY = {
 MANY.圖形 = { html: '<input name="username"><input name="password" type="password"><input name="pic">' };
 
 // fail 是登入失敗退回同一頁。swap 是一按登入就把每一欄換成加密後的字串。change 是同一個網站的改密碼頁。
-// renamed 是網站改版換了其中一欄的名稱和提示文字
+// renamed 是網站改版換了其中一欄的名稱和提示文字。unseen 是第一欄看不見，unmasked 是前兩欄本來遮起來、現在沒遮
 function manyPage(url) {
   const { html, div } = MANY[url.searchParams.get('site')];
   const mode = url.searchParams.get('mode');
   let inner = typeof html === 'function' ? html() : html;
   if (mode === 'renamed') inner = inner.replace(/name="inputID" placeholder="員工編號"/, 'name="empNo" placeholder="工號"');
+  if (mode === 'unseen') inner = inner.replace('<input ', '<input style="opacity: 0" ');
+  if (mode === 'unmasked') inner = inner.replace('type="password"', 'type="text"').replace('type="password"', 'type="text"');
   if (mode === 'change') inner = '<input type="password" placeholder="目前密碼"><input type="password" placeholder="新密碼"><input type="password" placeholder="再輸入一次">';
   const next = mode === 'fail' ? 'location.href' : "'/many/home'";
   const swap = mode === 'swap' ? "for (const i of document.querySelectorAll('input')) i.value = '0123456789abcdef0123456789abcdef';" : '';
@@ -739,6 +741,27 @@ test('三欄登入：在管理頁改了密碼，下次填新的；改密碼頁�
   page = await open(manyUrl('台新', 'change'), 2000);
   check((await manyValues(page)).join() === ',,', '改密碼頁不能填：' + (await manyValues(page)));
   check(!(await page.shadowTexts()).some((t) => t.includes('欄位變了')), '改密碼頁不能提示欄位變了');
+  await closePage(page);
+});
+
+test('三欄登入：看不見的、本來遮起來現在沒遮的欄位，不自動填；改密碼頁從小視窗按「填入」也不填', async () => {
+  await seedMany('台新');
+  for (const [mode, want] of [['unseen', ',demo88user,right,'], ['unmasked', ',,right,']]) {
+    const page = await open(manyUrl('台新', mode), 1500);
+    check(await until(async () => (await manyValues(page))[2] === 'right', 4000), mode + ' 密碼要填好，不然什麼都證明不了：' + (await manyValues(page)));
+    await sleep(600);
+    check((await manyValues(page)).join() === want, mode + ' 不能自動填：' + (await manyValues(page)));
+    await closePage(page);
+  }
+  const page = await open(manyUrl('台新', 'change'), 1200);
+  const res = await w.eval(`(async () => {
+    const [tab] = (await chrome.tabs.query({})).filter((t) => (t.url || '').includes('mode=change'));
+    const [entry] = await loadEntries();
+    return handlers['fill.page']({ tabId: tab.id, id: entry.id }).then((r) => JSON.stringify(r), (e) => 'error: ' + e.message);
+  })()`);
+  await sleep(600);
+  check((await manyValues(page)).join() === ',,', '改密碼頁不能填：' + (await manyValues(page)) + ' ' + res);
+  check((await page.shadowTexts()).some((t) => t.includes('欄位變了')), '要說為什麼沒填：' + JSON.stringify(await page.shadowTexts()) + ' ' + res);
   await closePage(page);
 });
 
