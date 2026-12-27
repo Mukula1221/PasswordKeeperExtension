@@ -544,8 +544,10 @@
     if (res.data.manyFields) await knowForms(findGroups());
     if (before !== lockCount) return;
     const isLogin = (g) => g.kind === 'login' || (res.data.manyFields && formKey(g) === p.form);
-    const failed = (g) => isLogin(g) && !isCodeStep(g, p.form) && (samePage || (loaded && formKey(g) === p.form && seenByUser(g.pass)));
-    if (findGroups().some(failed)) return;
+    const found = findGroups();
+    const stillThere = samePage && !(boxCount(found) < p.boxes);
+    const failed = (g) => isLogin(g) && !isCodeStep(g, p.form) && (stillThere || (loaded && formKey(g) === p.form && seenByUser(g.pass)));
+    if (found.some(failed)) return;
     // 重畫的話「儲存」要重新等一下才按得下去，在「修改內容」改到一半的也會不見
     const asking = JSON.stringify([res.data.mode, p.host, p.origin, p.username, p.password, res.data.withExtra, res.data.withForm]);
     if (bannerFor === asking) return;
@@ -1043,6 +1045,7 @@
       submitUrl: location.origin + location.pathname,
       signup,
       form: password ? formKey(g) : null,
+      boxes: password ? boxCount(groups) : null,
       afterLogin: !g.user && afterLogin.has(g.pass),
       extra: password && !signup ? typed.extra : null,
       fields: many && { fields: many.fields },
@@ -1074,6 +1077,9 @@
     }, 500);
   }
 
+  // 看得到幾個登入框，用來分辨登入成功還是失敗：首頁有兩個登入框時，成功後另一個還在，數量會變少
+  const boxCount = (found) => found.filter((g) => g.pass && seenByUser(g.pass)).length;
+
   // 使用者不登入了。登入框還看得到，剛才那次多半沒有登入成功，叫背景程式丟掉從這一頁送出的那組。
   // 註冊、改密碼的不丟：成功後表單常常留在原地，旁邊也可能另外有登入框，到下一頁還是要問，所以也繼續盯著有沒有換頁。
   function leaveLogin() {
@@ -1085,7 +1091,7 @@
     forgetSent();
     // 兩段式登入的第二步沒有帳號欄，帳號是第一步記的。只丟密碼，使用者回來重打時才接得起來
     const keepUsername = boxes.every((g) => !g.user);
-    send({ type: 'pending.clear', page: location.origin + location.pathname, forms: boxes.map(formKey), keepUsername }).then((res) => {
+    send({ type: 'pending.clear', page: location.origin + location.pathname, forms: boxes.map(formKey), boxes: boxCount(boxes), keepUsername }).then((res) => {
       if (!res.ok) console.warn(TAG, res.error);
     });
   }

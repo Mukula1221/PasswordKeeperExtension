@@ -141,7 +141,7 @@
       const merged = { ...(old || {}), at: Date.now() };
       // submitUrl 是按下登入時的網址（不含查詢字串），新頁面用它判斷是不是登入失敗被退回同一頁
       // signup 是註冊、改密碼的表單送出的。false 也要蓋過去，註冊之後又登入一次就算登入
-      for (const k of ['host', 'origin', 'username', 'password', 'submitUrl', 'signup', 'form']) {
+      for (const k of ['host', 'origin', 'username', 'password', 'submitUrl', 'signup', 'form', 'boxes']) {
         if (data[k] != null && data[k] !== '') merged[k] = data[k];
       }
       // 跟著密碼走：這次登入沒選選單的，不能留前一次的

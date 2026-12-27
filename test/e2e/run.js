@@ -6537,6 +6537,41 @@ test('儲存提示：瀏覽器預先載入的下一頁，打開後照樣跳', as
   await closePage(next);
 });
 
+// 首頁有兩個登入框（例如會員和廠商），欄位名稱每次開都換。登入會員成功後回到首頁，只剩廠商的。ok=1 是登入成功
+function twoBoxPage(url) {
+  const r = () => 'f' + Math.random().toString(36).slice(2);
+  const box = (id) => `<form id="${id}" action="/two-boxes"><input name="${r()}" class="u"><input name="${r()}" class="p" type="password"><input type="hidden" name="ok" value="${url.searchParams.get('fail') ? '' : 1}"><button>登入</button></form>`;
+  return '<!doctype html><meta charset="utf-8"><title>首頁</title><link rel="icon" href="data:,">' + (url.searchParams.get('ok') ? '<p>會員您好</p>' : box('member')) + box('vendor') + '<a href="/question/home">關於我們</a>';
+}
+
+test('儲存提示：首頁有兩個登入框，登入成功回到首頁只剩一個，照樣問；登入失敗兩個都還在，不問', async () => {
+  const login = async (query) => {
+    const page = await open(ORIGIN + '/two-boxes' + query, 800);
+    await typeInto(page, '#member .u', 'alice');
+    await typeInto(page, '#member .p', 'Test-Only-Two');
+    await page.press('Escape', 'Escape', 27);
+    await page.click('#member button');
+    await until(async () => (await safeUrl(page)).includes('ok='));
+    return page;
+  };
+  let page = await login('');
+  check(await promptShown(page), '登入成功要問');
+  await closePage(page);
+  // 沒按儲存就點連結離開，下一頁還是要問
+  page = await login('');
+  await sleep(500);
+  await page.click('a');
+  await until(async () => (await safeUrl(page)).includes('/question/home'));
+  check(await promptShown(page), '離開首頁之後還是要問');
+  await closePage(page);
+  page = await login('?fail=1');
+  check(!(await anyPromptShown(page, 2500)), '登入失敗不能問');
+  await page.click('a');
+  await until(async () => (await safeUrl(page)).includes('/question/home'));
+  check(!(await anyPromptShown(page, 2500)), '登入失敗後離開，也不能問');
+  await closePage(page);
+});
+
 // 有些網頁一按下滑鼠、或游標一離開密碼欄，就把密碼換成別的，等到點擊已經來不及。odd 是看不出加密過的字串
 function earlySwapPage(url) {
   const [on, kind] = url.searchParams.get('mode').split('-');
@@ -8687,6 +8722,7 @@ const ROUTES = {
   // 登入後的網頁叫瀏覽器預先載入 /pre-next。等瀏覽器真的來要了，再過 1.5 秒才跳過去，最多等 20 秒。
   // 慢的電腦上瀏覽器可能很晚才開始預先載入，固定等幾秒的話，跳頁時下一頁還沒開始載入
   '/early-swap': earlySwapPage,
+  '/two-boxes': twoBoxPage,
   '/pre-login': () => {
     preNextHits = 0;
     return '<!doctype html><meta charset="utf-8"><title>pre login</title><link rel="icon" href="data:,"><form method="post" action="/pre-home"><input id="u" name="username" autocomplete="username"><input id="p" name="password" type="password" autocomplete="current-password"><button id="go">登入</button></form>';

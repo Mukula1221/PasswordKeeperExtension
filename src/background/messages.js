@@ -743,6 +743,7 @@
         submitUrl: data.submitUrl,
         signup: data.signup === true,
         form: data.form,
+        boxes: Number.isInteger(data.boxes) ? data.boxes : null,
         afterLogin: data.afterLogin === true,
         extra: PK.entries.normalizeExtra(data.extra),
         fields: PK.entryForm.normalizeForm(data.fields),
@@ -774,12 +775,14 @@
     // 註冊、改密碼送出的不丟。註冊成功的網頁上常常另外有登入框，看起來跟登入失敗被退回來一樣。
     // 兩段式登入的第二步沒有帳號欄，content.js 會帶 keepUsername。帳號也丟掉的話，使用者回來打對密碼，存到的就沒有帳號。
     // forms 是那一頁看得到的登入框。登入失敗頁的網址常常跟登入頁不一樣，要靠登入框認。
-    async 'pending.clear'({ page, forms, keepUsername }, sender) {
+    async 'pending.clear'({ page, forms, boxes, keepUsername }, sender) {
       if (!sender.tab) return true;
       if (page == null) return PK.callers.fromTopFrame(sender) ? PK.pending.finishPendingIf(sender.tab.id, () => true) : false;
       const askerOrigin = originFromUrl(sender.url);
       const sameForm = (p) => !!p.form && Array.isArray(forms) && forms.includes(p.form);
-      const fromHere = (p) => !p.signup && (p.submitUrl === page || sameForm(p)) && !!askerOrigin && askerOrigin === p.origin;
+      // 回到同一頁但登入框變少了，是登入成功，見 content.js 的 boxCount()
+      const stillThere = (p) => p.submitUrl === page && !(boxes < p.boxes);
+      const fromHere = (p) => !p.signup && (stillThere(p) || sameForm(p)) && !!askerOrigin && askerOrigin === p.origin;
       return PK.pending.clearPendingIf(sender.tab.id, fromHere, keepUsername === true);
     },
 
