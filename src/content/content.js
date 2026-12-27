@@ -47,6 +47,7 @@
 
       bannerSaveTitle: t('cs_banner_save_title'),
       bannerUpdateTitle: t('cs_banner_update_title'),
+      bannerUpdateExtraTitle: t('cs_banner_update_extra_title'),
       bannerSaveExtraTitle: t('cs_banner_save_extra_title'),
       bannerExtraTitle: t('cs_banner_extra_title'),
       bannerUsername: t('cs_banner_username'),
@@ -231,7 +232,7 @@
     }
     if (group.pass && group.pass.value === entry.password) {
       const before = lockCount;
-      if (entry.extra) fillExtra(group.container, entry.extra, { force, allowed: () => before === lockCount }).catch((err) => console.warn(TAG, err));
+      if (entry.extra) fillExtra(group, entry.extra, { force, allowed: () => before === lockCount }).catch((err) => console.warn(TAG, err));
       else undoExtra(group.container);
     }
     if (did && entry.id) send({ type: 'entries.touch', id: entry.id });
@@ -297,8 +298,9 @@
   function showSaveBanner({ pending, mode, existingId, existingUsername, withExtra, onlyExtra }) {
     const root = ui();
     closeBanner();
+    const updateTitle = withExtra ? TEXT.bannerUpdateExtraTitle : TEXT.bannerUpdateTitle;
     const saveTitle = withExtra ? TEXT.bannerSaveExtraTitle : TEXT.bannerSaveTitle;
-    const title = onlyExtra ? TEXT.bannerExtraTitle : mode === 'update' ? TEXT.bannerUpdateTitle : saveTitle;
+    const title = onlyExtra ? TEXT.bannerExtraTitle : mode === 'update' ? updateTitle : saveTitle;
     // 改密碼表單沒有帳號欄時，pending.username 是空的，就顯示背景程式對到的那個帳號
     const shownUser = pending.username || existingUsername || '';
     const whoText = shownUser ? pending.host + ' · ' + shownUser : pending.host;
@@ -763,7 +765,17 @@
   }
 
   function readGroup(g) {
-    return { username: g.user ? g.user.value.trim() : '', password: readPassword(g) };
+    return { username: g.user ? g.user.value.trim() : '', password: readPassword(g), extra: readExtra(g.container, g.user) };
+  }
+
+  // 有選單答案要填的，先記下填好的帳密，沒有就是 null。
+  // 等答案欄出現要一點時間，這段時間使用者改過帳號密碼的話，就不替使用者按
+  const filledBeforeAnswer = (g) => (g && isFillingExtra(g.container) ? readGroup(g) : null);
+
+  function editedSince(filled, g) {
+    if (!filled) return false;
+    const { username, password } = readGroup(g);
+    return username !== filled.username || password !== filled.password;
   }
 
   // 要交給背景程式的帳密：按下去那一刻記的和現在的，照 typed-login.js 的規則挑
@@ -810,7 +822,7 @@
     if (!g) return;
     // 沒人碰過的 iframe（例如廣告）不會有人在裡面登入，是網頁自己用程式送的，不能換掉使用者剛登入的那組
     if (!IS_TOP && !navigator.userActivation.hasBeenActive) return;
-    const { username, password } = valuesOf(g);
+    const { username, password, extra } = valuesOf(g);
     if (!password && !(g.kind === 'useronly' && username)) return;
     const key = username + '\u0000' + password;
     if (lastSent.key === key && Date.now() - lastSent.at < RESEND_GAP_MS) return;
@@ -833,7 +845,7 @@
       signup,
       form: password ? formKey(g) : null,
       afterLogin: !g.user && afterLogin.has(g.pass),
-      extra: password && !signup ? readExtra(g.container) : null,
+      extra: password && !signup ? extra : null,
     }).then((res) => {
       if (!res.ok) {
         console.warn(TAG, res.error);
@@ -1144,9 +1156,10 @@
       // 按鈕寫註冊的不按，按下去等於替使用者同意條款。
       if (autoSubmit && IS_TOP && !autoSubmitted && groups.length === 1 && !hasEmptyCode(g) && submitKind(g) !== 'signup') {
         autoSubmitted = true;
+        const filled = filledBeforeAnswer(g);
         setTimeout(async () => {
           // 選單和答案沒填好就按，只會多錯一次
-          if (!(await extraFilled(g.container))) return;
+          if (!(await extraFilled(g.container)) || editedSince(filled, g)) return;
           // 頁面重新載入後 autoSubmitted 會歸零，密碼錯被退回來又會再按一次，所以要問背景程式
           if (await claimClick('autoSubmit:' + HOST + ':' + g.kind)) submitGroup(g);
         }, 400);
@@ -1225,12 +1238,13 @@
     if (rule.order > clickStopOrder) return;
     const key = rule.id + ':' + stage;
     const armed = armedClicks.get(key);
+    const filled = filledBeforeAnswer(group);
     // 網站重畫表單時會再填一次，換成新的欄位就好，等待時間不重算
     if (armed) {
-      armed.group = group;
+      Object.assign(armed, { group, filled });
       return;
     }
-    armedClicks.set(key, { key, rule, group, armedAt: Date.now(), deadline: 0 });
+    armedClicks.set(key, { key, rule, group, filled, armedAt: Date.now(), deadline: 0 });
     if (!clickTimer) clickTimer = setInterval(() => clickTick().catch((err) => console.warn(TAG, err)), CLICK_TICK_MS);
   }
 
@@ -1324,6 +1338,10 @@
       if (!clickSettled(item, now)) return;
       if (item.group) {
         if (!groupStillFilled(item.group) || isFillingExtra(item.group.container)) return;
+        if (editedSince(item.filled, item.group)) {
+          giveUpClick(item);
+          continue;
+        }
         if (hasEmptyField(item.group)) {
           toast(TEXT.clickEmptyField);
           giveUpClick(item);
