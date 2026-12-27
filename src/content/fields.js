@@ -241,15 +241,21 @@
       groups.push({ kind: passList.length >= 2 ? 'signup' : 'login', user, pass: passList[0], passList, container });
     }
     if (passFields.length === 0) {
+      // 看過、欄位太多的。整頁包在同一個表單裡的後台，每一欄都重數一次的話，幾百欄就會卡住
+      const crowded = new Set();
       for (const el of usableInputs(document)) {
         if (!isTextInput(el) || !isUsable(el)) continue;
         if (SKIP_HINT.test(attrText(el)) || isCodeField(el)) continue;
         const strong = el.getAttribute('autocomplete') === 'username';
         if (!strong && !looksLikeUsername(el)) continue;
         const container = el.form || el.closest('form') || el.parentElement || document.body;
+        if (crowded.has(container)) continue;
         const texts = usableInputs(container).filter((x) => isTextInput(x) && isUsable(x));
         // 一堆文字欄位的通常是註冊或聯絡表單，不是登入
-        if (texts.length > 2) continue;
+        if (texts.length > 2) {
+          crowded.add(container);
+          continue;
+        }
         groups.push({ kind: 'useronly', user: el, pass: null, passList: [], container, strong });
         break;
       }

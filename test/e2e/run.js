@@ -6848,6 +6848,23 @@ test('產生強密碼：自己打密碼就收起清單，點「確認密碼」�
   await closePage(page);
 });
 
+test('找登入欄位：同一個表單有幾百個帳號欄時，每一欄只看一次', async () => {
+  const page = await open(ORIGIN + '/users-table', 1000);
+  const r = await page.send('Runtime.evaluate', {
+    contextId: [...page.extContexts][0],
+    returnByValue: true,
+    expression: `(() => {
+      const real = globalThis.getComputedStyle;
+      let n = 0;
+      globalThis.getComputedStyle = (...a) => (n++, real(...a));
+      try { PK.contentFields.detectGroups(); } finally { globalThis.getComputedStyle = real; }
+      return n;
+    })()`,
+  });
+  check(r.result.value > 0 && r.result.value <= 300 * 3, '300 個欄位看了 ' + r.result.value + ' 次');
+  await closePage(page);
+});
+
 // 有些網頁一按下滑鼠、或游標一離開密碼欄，就把密碼換成別的，等到點擊已經來不及。odd 是看不出加密過的字串
 function earlySwapPage(url) {
   const [on, kind] = url.searchParams.get('mode').split('-');
@@ -9478,6 +9495,8 @@ ${url.searchParams.has('shift') ? '<div class="item" onclick="hit(this)">A0</div
   '/one/page': onePasswordPage,
   '/press': pressPage,
   '/question': questionPage,
+  // 後台的使用者列表，整頁包在同一個表單裡，沒有密碼欄
+  '/users-table': () => '<!doctype html><meta charset="utf-8"><title>users</title><link rel="icon" href="data:,"><form>' + Array.from({ length: 300 }, (_, i) => '<p><input name="email_' + i + '" value="a' + i + '@example.test"></p>').join('') + '</form>',
   '/menu': menuPage,
   '/many': manyPage,
   '/many/home': () => '<!doctype html><meta charset="utf-8"><title>首頁</title><link rel="icon" href="data:,"><h1>首頁</h1>',
