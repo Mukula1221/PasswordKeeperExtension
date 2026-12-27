@@ -18,6 +18,7 @@
           '網路銀行的登入頁不會再被當成註冊頁，密碼也不會再存錯。以前存錯的，登入一次按「更新」就會改對。',
           '網站把帳號遮起來的，清單、小視窗和管理頁只露頭尾，例如「de••••er」。',
           '有些網站在你按登入的前一刻，就把密碼換成加密後的字串。現在存的是你打的密碼。',
+          '同一頁有兩個登入框的網站，登入成功後也會問要不要儲存。',
           '自動點選的網址寫了好幾個「*」時，網頁不會再卡住。',
         ],
         en: [
@@ -26,6 +27,7 @@
           'Online banking sign-in pages with several hidden fields are no longer mistaken for sign-up pages, and the right field is saved as the password. For an account that was saved wrong, sign in once and click "Update" to fix it.',
           'When a site hides the username as you type, the account list, popup, and manager page now show only its first and last characters, such as "de••••er".',
           'Some sites replace your password with an encrypted string just before you click "Sign in". The password you typed is now the one that\'s saved.',
+          'On pages with two sign-in forms, you\'re now asked to save the password after signing in with one of them.',
           'A page no longer freezes when an auto-click address contains several "*".',
         ],
         ja: [
@@ -34,6 +36,7 @@
           '伏せ字の欄が複数あるネットバンキングのログインページを、登録ページと間違えなくなりました。パスワードも正しい欄を保存します。以前に間違えて保存したものは、一度ログインして「更新」をクリックすると直ります。',
           'サイトがユーザー名を伏せ字にしている場合、一覧、ポップアップ、管理ページでは「de••••er」のように最初と最後だけを表示します。',
           'ログインをクリックする直前に、パスワードを暗号化した文字列に置き換えるサイトでも、入力したパスワードを保存するようになりました。',
+          'ログイン欄が 2 つあるページでも、ログイン後にパスワードを保存するか確認するようになりました。',
           '自動クリックのアドレスに「*」がいくつもあるとき、ページが固まることがなくなりました。',
         ],
       },
