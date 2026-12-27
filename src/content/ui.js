@@ -117,6 +117,7 @@
     button.link { background: transparent; color: ${c.muted}; margin-right: auto; padding-left: 0; font-size: 12px; }
     button:focus-visible { outline: 2px solid ${c.primary}; outline-offset: 2px; }
     .bar { left: 50%; right: auto; transform: translateX(-50%); width: min(640px, calc(100vw - 24px)); max-width: none; padding: 10px 12px 10px 14px; background: ${c.barBg}; border-color: ${c.barBorder}; }
+    .bar.low { top: auto; bottom: 12px; }
     .bar * { color: ${c.barText}; }
     .bar .logo, .bar .logo * { color: ${c.logoFg}; }
     .bar-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }

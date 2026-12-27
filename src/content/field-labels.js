@@ -12,8 +12,20 @@
   // 目前開著的：{ inputs, choices, chosen, chips, bar, menu, ... }，沒開是 null
   let view = null;
 
+  // 橫條平常在最上面，欄位也在上面時移到下面，才不會互相蓋住
+  function placeBar() {
+    const { bar, inputs } = view;
+    const end = GAP + bar.offsetHeight + GAP * 2;
+    const clash = inputs.some((input) => {
+      const r = input.getBoundingClientRect();
+      return r.width > 0 && r.bottom > 0 && r.top < end;
+    });
+    bar.classList.toggle('low', clash);
+  }
+
   function place() {
     if (!view) return;
+    placeBar();
     view.chips.forEach((chip, i) => {
       const r = view.inputs[i].getBoundingClientRect();
       chip.hidden = !view.inputs[i].isConnected || r.width < 2 || r.height < 2;

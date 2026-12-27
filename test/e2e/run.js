@@ -925,6 +925,30 @@ test('填錯了：按取消或 Esc 恢復原樣，什麼都不存；鎖上時收
   await closePage(page);
 });
 
+test('填錯了：橫條不蓋到欄位和標籤，登入框在最上面時移到下面', async () => {
+  await seedMany('人資');
+  const page = await open(manyUrl('人資'), 1200);
+  const boxOf = async (cls) => {
+    const node = (await page.shadowNodes()).find((n) => (n.attrs[n.attrs.indexOf('class') + 1] || '').startsWith(cls));
+    const { model } = await page.send('DOM.getBoxModel', { nodeId: node.nodeId });
+    return { top: model.border[1], bottom: model.border[5] };
+  };
+  for (const [where, margin, width] of [['最上面', 0, 420], ['中間', 300, 1100]]) {
+    await page.send('Emulation.setDeviceMetricsOverride', { width, height: 700, deviceScaleFactor: 1, mobile: false });
+    await page.eval(`document.getElementById('box').style.marginTop = '${margin}px'`);
+    // 視窗大小或位置變了，清單會自己收起來
+    await sleep(600);
+    await openLabels(page);
+    const bar = await boxOf('banner bar');
+    const chip = await boxOf('field-chip');
+    check(bar.bottom <= chip.top || bar.top >= chip.bottom, where + '：橫條不能蓋到標籤 ' + JSON.stringify({ bar, chip }));
+    check(margin ? bar.top < 50 : bar.top > 300, where + '：橫條的位置 ' + JSON.stringify(bar));
+    await page.press('Escape', 'Escape', 27);
+    await sleep(300);
+  }
+  await closePage(page);
+});
+
 test('填錯了：網頁蓋住標籤時按了不算；只有兩欄的登入框沒有這一項', async () => {
   await seedMany('人資');
   let page = await open(manyUrl('人資'), 1200);
