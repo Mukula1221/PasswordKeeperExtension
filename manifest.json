@@ -27,6 +27,7 @@
         "src/shared/theme.js",
         "src/shared/i18n.js",
         "src/shared/domain.js",
+        "src/shared/account-name.js",
         "src/content/ui.js",
         "src/content/fields.js",
         "src/content/click-target.js",

@@ -125,6 +125,7 @@
     .bar-sub { display: flex; align-items: baseline; gap: 6px; font-size: 12px; }
     .bar-sub .who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: ${c.barMuted}; font-size: 12px; }
     .bar-sub .who span { color: inherit; font-size: inherit; }
+    .bar-also { margin-top: 2px; color: ${c.barMuted}; font-size: 12px; overflow-wrap: anywhere; }
     .bar-sub button { flex: none; margin: 0; padding: 0; background: transparent; color: ${c.barLink}; font-size: 12px; text-decoration: underline; }
     .bar-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
     .bar-actions button { height: 34px; padding: 0 14px; border: 1px solid ${c.barButtonBorder}; background: transparent; color: ${c.barText}; }

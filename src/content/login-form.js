@@ -58,20 +58,30 @@
     };
   }
 
-  // 名稱只出現一次才算，兩欄同名分不出是哪一欄
-  function indexByName(fields, name) {
-    const found = fields.flatMap((f, i) => (name && f.name === name ? [i] : []));
+  // 只出現一次才算，兩欄一樣分不出是哪一欄
+  function indexBy(key, fields, value) {
+    const found = fields.flatMap((f, i) => (value && f[key] === value ? [i] : []));
     return found.length === 1 ? found[0] : -1;
   }
 
-  // 記住的每一欄是網頁上的第幾欄，不用填又找不到的是 -1。對不上回傳 null，亂填比沒填麻煩。
-  function match(form, fields) {
-    const byName = form.fields.map((f) => indexByName(fields, f.name));
-    if (form.fields.every((f, i) => f.fill === 'none' || byName[i] >= 0)) return byName;
-    if (form.fields.length !== fields.length) return null;
-    const samePlace = form.fields.every((f, i) => f.secret === fields[i].secret && (byName[i] < 0 || byName[i] === i));
-    return samePlace ? fields.map((_, i) => i) : null;
+  // 記住的每一欄是網頁上的第幾欄，找不到的是 -1。先比名稱，沒有名稱或名稱每次都換的比提示文字。
+  // 不能只比位置：三欄都遮起來的網銀，跟改密碼頁的「舊的、新的、再一次」長得一樣
+  function find(form, fields) {
+    return form.fields.map((f) => {
+      const at = indexBy('name', fields, f.name);
+      return at >= 0 ? at : indexBy('label', fields, f.label);
+    });
   }
 
-  PK.loginForm = { MIN_FIELDS, assign, describe, fieldsIn, match };
+  // 要填的每一欄都找得到才算對得上，不然回傳 null。亂填比沒填麻煩
+  function match(form, fields) {
+    const at = find(form, fields);
+    const needed = at.filter((_, i) => form.fields[i].fill !== 'none');
+    return needed.includes(-1) || new Set(needed).size < needed.length ? null : at;
+  }
+
+  // 對不上，但是認得出其中幾欄，多半是網站改版
+  const partly = (form, fields) => !match(form, fields) && find(form, fields).some((i, n) => i >= 0 && form.fields[n].fill !== 'none');
+
+  PK.loginForm = { MIN_FIELDS, assign, describe, fieldsIn, match, partly };
 })();

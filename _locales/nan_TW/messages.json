@@ -3393,5 +3393,57 @@
   "wel_open_manager": {
     "message": "拍開管理頁",
     "description": "Button on the last page that opens the manager page."
+  },
+  "cs_banner_form_title": {
+    "message": "欲記牢這个帳號的其他欄位無？",
+    "description": "Title of the card shown after signing in, when the password is already saved but the sign-in form had other fields (such as a company code) that are new or different."
+  },
+  "cs_banner_also": {
+    "message": "嘛會記牢：$1",
+    "description": "Second line of the same card, listing the other sign-in fields that will be saved too. $1 is a list of field names taken from the web page, such as \"Company code\"."
+  },
+  "cs_other_field": {
+    "message": "其他欄位",
+    "description": "Used instead of a field name when the web page gives none."
+  },
+  "cs_form_saved": {
+    "message": "其他欄位已經記牢",
+    "description": "Shown after those other fields are saved."
+  },
+  "cs_form_changed": {
+    "message": "這頁的欄位變矣。點帳號欄，揤「填毋著？」調整",
+    "description": "Shown when a saved sign-in form no longer matches the web page, so not every field was filled in. The quoted text is the button cs_wrong_fill."
+  },
+  "cs_wrong_fill": {
+    "message": "填毋著？",
+    "description": "Last item in the account list on a web page. It lets the user choose which saved value goes into which field."
+  },
+  "cs_labels_title": {
+    "message": "逐欄欲填啥？",
+    "description": "Title of the bar shown while choosing what goes into each field of a sign-in form."
+  },
+  "cs_labels_hint": {
+    "message": "點欄位邊仔的標籤就會當換",
+    "description": "Hint in the same bar. A small label sits beside each field on the page."
+  },
+  "cs_labels_save": {
+    "message": "記牢",
+    "description": "Button in the same bar that saves the choices."
+  },
+  "cs_labels_typed": {
+    "message": "記牢我拍的",
+    "description": "Choice for a field: save whatever the user has typed in it."
+  },
+  "cs_labels_none": {
+    "message": "莫填",
+    "description": "Choice for a field: leave it empty."
+  },
+  "cs_labels_saved": {
+    "message": "記牢矣，後擺照按呢填",
+    "description": "Shown after the choices are saved."
+  },
+  "opt_confirm_remove_field": {
+    "message": "欲共「$1」徙走無？了後這欄愛家己拍。",
+    "description": "Asked before removing one saved sign-in field (such as a company code) from an account. $1 is the field name."
   }
 }

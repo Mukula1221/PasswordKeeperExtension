@@ -604,6 +604,196 @@ test('下拉選單：密碼換了、又多了答案，提示兩個都要說', as
   await closePage(page);
 });
 
+// ---- 三個欄位以上的登入 ----
+
+// 照真的登入頁的欄位排法。NUEiP、ジョブカン只有密碼遮起來，網銀後兩欄或三欄都遮起來。
+// 圖形是驗證碼，沒有 <form> 的寫 div。code 是名稱像驗證碼的公司代碼
+const MANY = {
+  人資: { html: '<input name="inputCompany" placeholder="公司代碼"><input name="inputID" placeholder="員工編號"><input name="inputPassword" type="password" placeholder="密碼">', type: ['CO-1', 'E12345', 'right'], user: 'E12345', also: ['公司代碼'] },
+  像驗證碼: { html: '<input name="companyCode" placeholder="公司代碼"><input name="employeeNo" placeholder="員工編號"><input name="password" type="password">', type: ['CO-1', 'E12345', 'right'], user: 'E12345', also: ['公司代碼'] },
+  臺銀: { div: true, html: '<input name="CustID" id="CustID" placeholder="身分證字號"><input name="UserId" id="UserId" type="password"><input name="UserPswd" id="UserPswd" type="password"><input name="Captcha" id="Captcha" type="tel">', type: ['ID-1', 'demo88user', 'right', '1234'], user: 'demo88user', also: ['身分證字號'] },
+  一銀: { html: '<input name="loginCustIdFake" placeholder="請輸入身分證/統一編號"><input name="loginCustIdRptSeq" placeholder="0"><input name="usrId" type="password" placeholder="請輸入登入代號"><input name="pwd" type="password" placeholder="請輸入登入密碼"><input name="vrfyCode" placeholder="請輸入圖形驗證碼">', type: ['ID-1', '', 'demo88user', 'right', 'ab12'], user: 'demo88user', also: ['請輸入身分證/統一編號'] },
+  玉山: { html: () => { const r = Math.random().toString(36).slice(2); return '<input name="id" id="a-' + r + '-1" placeholder="請輸入身分證字號"><input name="userName" id="a-' + r + '-2" type="password" placeholder="請輸入使用者名稱"><input name="pxssword" id="a-' + r + '-3" type="password" placeholder="請輸入使用者密碼">'; }, type: ['ID-1', 'demo88user', 'right'], user: 'demo88user', also: ['請輸入身分證字號'] },
+  台新: { div: true, html: '<input type="password" placeholder="身分證字號"><input type="password" placeholder="使用者代號"><input type="password" placeholder="使用者密碼"><input type="text" placeholder="驗證碼">', type: ['ID-1', 'demo88user', 'right', '1234'], user: 'demo88user', also: ['身分證字號'] },
+};
+// fail 是登入失敗退回同一頁。swap 是一按登入就把每一欄換成加密後的字串。change 是同一個網站的改密碼頁。
+// renamed 是網站改版換了其中一欄的名稱和提示文字
+function manyPage(url) {
+  const { html, div } = MANY[url.searchParams.get('site')];
+  const mode = url.searchParams.get('mode');
+  let inner = typeof html === 'function' ? html() : html;
+  if (mode === 'renamed') inner = inner.replace(/name="inputID" placeholder="員工編號"/, 'name="empNo" placeholder="工號"');
+  if (mode === 'change') inner = '<input type="password" placeholder="目前密碼"><input type="password" placeholder="新密碼"><input type="password" placeholder="再輸入一次">';
+  const next = mode === 'fail' ? 'location.href' : "'/many/home'";
+  const swap = mode === 'swap' ? "for (const i of document.querySelectorAll('input')) i.value = '0123456789abcdef0123456789abcdef';" : '';
+  return `<!doctype html><meta charset="utf-8"><title>會員專區</title><link rel="icon" href="data:,"><style>input { display: block; margin: 12px; }</style>
+<${div ? 'div' : 'form'} id="box">${inner}<button type="button">登入</button></${div ? 'div' : 'form'}>
+<script>window.__pressed = 0; document.querySelector('button').addEventListener('click', () => { window.__pressed++; ${swap} setTimeout(() => { location.href = ${next}; }, 300); });</script>`;
+}
+const manyUrl = (site, mode = '') => ORIGIN + '/many?site=' + encodeURIComponent(site) + '&mode=' + mode;
+const manyValues = (page) => page.eval(`Array.from(document.querySelectorAll('input'), (e) => e.value)`);
+
+// 用鍵盤一欄一欄打，跟真人一樣。清單擋到下一欄時不能用滑鼠點
+async function typeMany(page, texts) {
+  await page.eval(`document.querySelector('input').focus()`);
+  for (const [i, text] of texts.entries()) {
+    await sleep(250);
+    await page.press('Escape', 'Escape', 27);
+    await page.eval(`(() => { const e = document.querySelectorAll('input')[${i}]; e.focus(); e.select(); })()`);
+    if (text) await page.send('Input.insertText', { text });
+  }
+  await sleep(250);
+  await page.press('Escape', 'Escape', 27);
+}
+const loginMany = async (site, { mode = '', texts = MANY[site].type } = {}) => {
+  const page = await open(manyUrl(site, mode), 900);
+  await typeMany(page, texts);
+  await page.click('button');
+  return page;
+};
+const manySaved = () => w.eval('loadEntries().then((list) => list.map(({ username, password, form, history }) => ({ username, password, form, history })))');
+const saveMany = async (page) => {
+  check(await until(async () => (await page.shadowTexts()).some((t) => /^要(儲存|更新|記住)/.test(t))), '要問要不要儲存');
+  await sleep(700);
+  await page.clickShadow((await page.shadowTexts()).includes('更新') ? '更新' : '儲存');
+  await sleep(500);
+};
+
+for (const [site, { type, user, also }] of Object.entries(MANY)) {
+  test('三欄登入：' + site + '，每一欄都記起來，下次一起填好', async () => {
+    let page = await loginMany(site);
+    check(await until(async () => (await safeUrl(page)).includes('/many/home')), '要登入到首頁');
+    check(await until(async () => (await page.shadowTexts()).includes('也會記住：' + also.join('、'))), '要說還會記哪幾欄：' + JSON.stringify(await page.shadowTexts()));
+    const texts = await page.shadowTexts();
+    check(!texts.some((t) => t.includes('ID-1') || (user === 'demo88user' && t.includes(user))), '身分證字號和使用者代號不能露出來：' + JSON.stringify(texts));
+    await saveMany(page);
+    const [saved, ...more] = await until(async () => { const list = await manySaved(); return list.length && list; }, 4000);
+    check(!more.length && saved.username === user && saved.password === 'right', '帳號和密碼要存對：' + JSON.stringify(saved));
+    check(!JSON.stringify(saved.form).includes('right') && !JSON.stringify(saved.form).includes(user), '帳號密碼不能存兩份：' + JSON.stringify(saved.form));
+    await closePage(page);
+    page = await open(manyUrl(site), 1200);
+    // 驗證碼每次都不一樣，不能填
+    const want = type.map((t, i) => (i > 2 && /1234|ab12/.test(t) ? '' : t));
+    check(await until(async () => JSON.stringify(await manyValues(page)) === JSON.stringify(want), 5000), '下次要填好：' + JSON.stringify(await manyValues(page)));
+    await page.click('button');
+    await until(async () => (await safeUrl(page)).includes('/many/home'));
+    check(!(await until(async () => (await page.shadowTexts()).some((t) => /^要(儲存|更新|記住)/.test(t)), 1500)), '一樣的不能再問');
+    await closePage(page);
+  });
+}
+
+test('三欄登入：網頁一按登入就把每一欄換成加密後的字串，存的是使用者打的', async () => {
+  const page = await loginMany('臺銀', { mode: 'swap' });
+  await until(async () => (await safeUrl(page)).includes('/many/home'));
+  await saveMany(page);
+  const [saved] = await manySaved();
+  check(saved.username === 'demo88user' && saved.password === 'right' && saved.form.fields[0].value === 'ID-1', '存的要是打的：' + JSON.stringify(saved));
+  await closePage(page);
+});
+
+test('三欄登入：登入失敗退回同一頁，不問；改對之後才問', async () => {
+  const page = await loginMany('台新', { mode: 'fail', texts: ['ID-1', 'demo88user', 'wrong', '1'] });
+  await sleep(2500);
+  check(!(await page.shadowTexts()).some((t) => /^要(儲存|更新|記住)/.test(t)), '登入失敗不能問：' + JSON.stringify(await page.shadowTexts()));
+  await page.goto(manyUrl('台新'), 900);
+  await typeMany(page, MANY.台新.type);
+  await page.click('button');
+  await until(async () => (await safeUrl(page)).includes('/many/home'));
+  await saveMany(page);
+  check((await manySaved())[0].password === 'right', '存的要是改對的');
+  await closePage(page);
+});
+
+test('三欄登入：1.28.0 存錯的網銀帳號，登入一次就改對，只有一筆', async () => {
+  await seedEntry('demo88user', '127.0.0.1', 'ID-1');
+  const page = await loginMany('臺銀');
+  await until(async () => (await safeUrl(page)).includes('/many/home'));
+  await saveMany(page);
+  const list = await manySaved();
+  check(list.length === 1 && list[0].username === 'demo88user' && list[0].password === 'right' && !list[0].history.length, '要改對，而且不留存錯的：' + JSON.stringify(list));
+  await closePage(page);
+});
+
+// 存一組三欄的帳號，跟登入過一次一樣
+const seedMany = async (site, { username = MANY[site].user, first = MANY[site].type[0], password = 'right' } = {}) => {
+  await seedEntry(password, '127.0.0.1', username);
+  const page = await open(manyUrl(site), 500);
+  const fields = await page.eval(`Array.from(document.querySelectorAll('input')).slice(0, 3).map((e) => ({ name: e.name, label: e.placeholder, secret: e.type === 'password', code: false }))`);
+  await closePage(page);
+  const form = { hideUsername: fields[1].secret, fields: fields.map((f, i) => ({ ...f, ...[{ fill: 'value', value: first }, { fill: 'user' }, { fill: 'pass' }][i] })) };
+  await w.eval(`modifyEntries((entries) => { entries.find((e) => e.username === ${JSON.stringify(username)}).form = ${JSON.stringify(form)}; return true; })`);
+};
+
+test('三欄登入：在管理頁改了密碼，下次填新的；改密碼頁不能填，也不提示', async () => {
+  await seedMany('台新');
+  await w.eval(`loadEntries().then(([e]) => handlers['entries.save']({ id: e.id, entry: { host: e.host, origin: e.origin, username: e.username, password: 'new-pass' } }, ${fromOptions})).then(() => true)`);
+  let page = await open(manyUrl('台新'), 1200);
+  check(await until(async () => (await manyValues(page)).join() === 'ID-1,demo88user,new-pass,'), '要填新的密碼：' + (await manyValues(page)));
+  await closePage(page);
+  page = await open(manyUrl('台新', 'change'), 2000);
+  check((await manyValues(page)).join() === ',,', '改密碼頁不能填：' + (await manyValues(page)));
+  check(!(await page.shadowTexts()).some((t) => t.includes('欄位變了')), '改密碼頁不能提示欄位變了');
+  await closePage(page);
+});
+
+test('三欄登入：網站改了一欄，公司代碼不亂填，提示可以調整', async () => {
+  await seedMany('人資');
+  const page = await open(manyUrl('人資', 'renamed'), 1500);
+  check(await until(async () => (await page.shadowTexts()).some((t) => t.includes('這一頁的欄位變了')), 3000), '要提示：' + JSON.stringify(await page.shadowTexts()));
+  check((await manyValues(page)).join() === ',E12345,right', '帳號密碼照現在的方式填，公司代碼不填：' + (await manyValues(page)));
+  await closePage(page);
+});
+
+test('三欄登入：從清單換成沒有公司代碼的帳號，前一個帳號的要拿掉；鎖上時每一欄都清掉', async () => {
+  await seedEntry('other', '127.0.0.1', 'second@example.test');
+  await sleep(20);
+  await seedMany('人資');
+  const page = await open(manyUrl('人資'), 1200);
+  check(await until(async () => (await manyValues(page)).join() === 'CO-1,E12345,right'), '先自動填好：' + (await manyValues(page)));
+  await page.click('input[name=inputPassword]');
+  check(await until(async () => (await page.shadowTexts()).includes('second@example.test')), '清單要有另一個帳號');
+  await sleep(700);
+  await page.clickShadow('second@example.test', 'DIV');
+  check(await until(async () => (await manyValues(page)).join() === ',second@example.test,other'), '公司代碼要拿掉：' + (await manyValues(page)));
+  await page.eval('document.activeElement.blur()');
+  await page.goto(manyUrl('人資'), 1200);
+  await until(async () => (await manyValues(page)).join().includes('E12345'));
+  await setBackupPassword();
+  await setMode({ mode: 'password', setup: { password: MASTER } });
+  await w.eval('setLocked(true)');
+  check(await until(async () => { const [company, , password] = await manyValues(page); return !company && !password; }), '鎖上要清掉：' + (await manyValues(page)));
+  await closePage(page);
+});
+
+test('三欄登入：開了自動登入，圖形驗證碼還空著就不按，每一欄都填好才按', async () => {
+  await seedMany('人資');
+  await w.eval(`handlers['autoSubmit.set']({ host: '127.0.0.1', enabled: true })`);
+  let page = await open(manyUrl('人資'), 300);
+  check(await until(async () => (await safeUrl(page)).includes('/many/home'), 5000), '都填好了要按登入');
+  await closePage(page);
+  await w.eval('modifyEntries((entries) => { entries.length = 0; return true; })');
+  await w.eval('chrome.storage.session.clear().then(() => true)');
+  await seedMany('臺銀');
+  page = await open(manyUrl('臺銀'), 1200);
+  check(await until(async () => (await manyValues(page)).join() === 'ID-1,demo88user,right,'), '要填好：' + (await manyValues(page)));
+  await sleep(1500);
+  check((await page.eval('window.__pressed')) === 0, '驗證碼空著不能按');
+  await closePage(page);
+});
+
+test('三欄登入：存過的網銀，點密碼欄看得到帳號，不再跳「產生強密碼」；點身分證字號欄也有清單', async () => {
+  await seedMany('臺銀');
+  const page = await open(manyUrl('臺銀'), 1500);
+  for (const field of ['#UserPswd', '#CustID']) {
+    await page.click(field);
+    check(await until(async () => (await page.shadowTexts()).includes('de••••er')), field + ' 要有帳號清單，只露頭尾：' + JSON.stringify(await page.shadowTexts()));
+    check(!(await page.shadowTexts()).some((t) => /產生強密碼|demo88user/.test(t)), field + ' 不能有產生強密碼，也不能露出整串');
+    await page.press('Escape', 'Escape', 27);
+    await sleep(300);
+  }
+  await closePage(page);
+});
+
 test('自動按登入：猜不到表單外的 div 按鈕，不會送出', async () => {
   await seedEntry('right');
   await w.eval(`handlers['autoSubmit.set']({ host: '127.0.0.1', enabled: true })`);
@@ -8712,6 +8902,8 @@ ${url.searchParams.has('shift') ? '<div class="item" onclick="hit(this)">A0</div
   '/press': pressPage,
   '/question': questionPage,
   '/menu': menuPage,
+  '/many': manyPage,
+  '/many/home': () => '<!doctype html><meta charset="utf-8"><title>首頁</title><link rel="icon" href="data:,"><h1>首頁</h1>',
   '/question/home': () => '<!doctype html><meta charset="utf-8"><title>論壇</title><link rel="icon" href="data:,"><h1>首頁</h1>',
 };
 

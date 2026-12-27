@@ -13,13 +13,13 @@ function loadLoginForm() {
   vm.runInNewContext(fs.readFileSync(file, 'utf8'), sandbox, { filename: file });
   return sandbox.PK.loginForm;
 }
-const { assign, match } = loadLoginForm();
+const { assign, match, partly } = loadLoginForm();
 const plain = (value) => JSON.parse(JSON.stringify(value ?? null));
 
-// 寫法：'名稱=打的字'，開頭 * 是遮起來的，? 是名稱有點像驗證碼
+// 寫法：'名稱/提示文字=打的字'，提示文字沒寫就跟名稱一樣。開頭 * 是遮起來的，? 是名稱有點像驗證碼
 function field(text) {
-  const [, marks, name, value] = text.match(/^([*?]*)([^=]*)=(.*)$/);
-  return { name, label: name, secret: marks.includes('*'), code: marks.includes('?'), value };
+  const [, marks, name, label = name, value] = text.match(/^([*?]*)([^=/]*)(?:\/([^=]*))?=(.*)$/);
+  return { name, label, secret: marks.includes('*'), code: marks.includes('?'), value };
 }
 const fields = (...texts) => texts.map(field);
 // 每一欄認成什麼，照網頁上的順序
@@ -73,20 +73,31 @@ test('像驗證碼的遮起來欄位在最後面，不能當成密碼', () => {
 });
 
 const FORM = plain(assign(fields('CustID=A1', '*UserId=B2', '*UserPswd=C3')));
-const NAMELESS = plain(assign(fields('*=A1', '*=B2', '*=C3')));
+// 兆豐、台新的欄位沒有名稱，只有提示文字
+const NAMELESS = plain(assign(fields('*/身分證字號=A1', '*/使用者代號=B2', '*/使用者密碼=C3')));
 
 test('下次打開：名稱對得上就照名稱，順序換了也一樣', () => {
   assert.deepEqual(plain(match(FORM, fields('CustID=', '*UserId=', '*UserPswd='))), [0, 1, 2]);
   assert.deepEqual(plain(match(FORM, fields('*UserId=', 'CustID=', 'other=', '*UserPswd='))), [1, 0, 3]);
 });
 
-test('下次打開：沒有名稱或名稱變了，數量、順序、遮不遮都一樣才對位置', () => {
-  assert.deepEqual(plain(match(NAMELESS, fields('*=', '*=', '*='))), [0, 1, 2]);
-  assert.deepEqual(plain(match(FORM, fields('x1=', '*x2=', '*x3='))), [0, 1, 2]);
-  assert.equal(match(NAMELESS, fields('*=', '*=')), null, '少一欄');
-  assert.equal(match(NAMELESS, fields('=', '*=', '*=')), null, '有一欄沒遮');
-  assert.equal(match(FORM, fields('UserX=', '*CustID=', '*y=')), null, '認得的名稱跑到別的位置');
+test('下次打開：沒有名稱或名稱每次都換，提示文字一樣就對得上', () => {
+  assert.deepEqual(plain(match(NAMELESS, fields('*/身分證字號=', '*/使用者代號=', '*/使用者密碼=', '/驗證碼='))), [0, 1, 2]);
+  assert.deepEqual(plain(match(NAMELESS, fields('*r1/身分證字號=', '*r2/使用者代號=', '*r3/使用者密碼='))), [0, 1, 2]);
+});
+
+test('對不上的都不填：改密碼頁跟三欄都遮起來的網銀長得一樣，也不能填', () => {
+  assert.equal(match(NAMELESS, fields('*/目前密碼=', '*/新密碼=', '*/再輸入一次=')), null, '改密碼頁');
+  assert.equal(match(NAMELESS, fields('*/=', '*/=', '*/=')), null, '什麼都沒寫');
+  assert.equal(match(NAMELESS, fields('*/身分證字號=', '*/使用者密碼=')), null, '少一欄');
   assert.equal(match(FORM, fields('user=', '*password=')), null, '同一個網站另一個兩欄的登入框');
+  assert.equal(match(FORM, fields('CustID=', '*new=', '*UserPswd=')), null, '網站改了其中一欄');
+});
+
+test('看得出是網站改版才提示，改密碼頁不提示', () => {
+  assert.equal(partly(FORM, fields('CustID=', '*new=', '*UserPswd=')), true);
+  assert.equal(partly(FORM, fields('CustID=', '*UserId=', '*UserPswd=')), false, '對得上');
+  assert.equal(partly(NAMELESS, fields('*/目前密碼=', '*/新密碼=', '*/再輸入一次=')), false);
 });
 
 test('下次打開：不用填的欄位不見了沒關係，名稱重複的不能靠名稱', () => {
