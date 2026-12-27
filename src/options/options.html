@@ -123,9 +123,9 @@
     .detail-empty { padding: 48px 0; color: var(--muted); text-align: center; }
     .back { display: none; align-self: flex-start; }
     @media (max-width: 900px) {
-      .split { display: block; height: auto; }
+      .split { flex-direction: column; }
+      .list-pane, .detail-pane { flex: 1 1 auto; min-height: 0; }
       .list-pane { min-width: 0; border-right: 0; }
-      .entry-scroll { max-height: calc(100vh - 220px); }
       .split.show-detail .list-pane { display: none; }
       .split:not(.show-detail) .detail-pane { display: none; }
       .detail-pane { padding: 16px; }
@@ -137,9 +137,7 @@
       .rail { flex: none; }
       .content { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
       #pageMain { height: 100%; }
-      .split { display: flex; flex-direction: column; height: 100%; }
-      .list-pane, .detail-pane { flex: 1 1 auto; min-height: 0; }
-      .entry-scroll { max-height: none; }
+      .split { height: 100%; }
     }
 
     .toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }

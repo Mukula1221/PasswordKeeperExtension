@@ -3428,6 +3428,10 @@
   "bg_breach_timeout": {
     "message": "превышено время ожидания соединения"
   },
+  "bg_breach_offline": {
+    "message": "не удалось подключиться к Have I Been Pwned. Проверьте подключение к сети и попробуйте ещё раз.",
+    "description": "Follows the colon in bg_breach_failed."
+  },
   "bg_not_backup_file": {
     "message": "Это не файл резервной копии Хранителя паролей"
   },

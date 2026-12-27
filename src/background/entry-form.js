@@ -90,6 +90,12 @@
     return { form: { ...now, fields }, ask, changed: !['fill', 'value', 'next', 'once'].every(same) };
   }
 
+  // 使用者按「記住」存的 now。還在等下一次登入確認的那幾欄（見 reconcileField），網頁拿不到內容，沒改的話送來的是不要填，照舊留著
+  function keepUnsure(saved, now) {
+    if (!saved || !sameShape(saved, now)) return now;
+    return { ...now, fields: now.fields.map((f, i) => (f.fill === 'none' && saved.fields[i].next ? saved.fields[i] : f)) };
+  }
+
   function withoutValue(form, indexes) {
     const fields = form.fields.map((f, i) => {
       if (!indexes.includes(i) || f.fill !== 'value') return f;
@@ -113,5 +119,5 @@
   // 問的時候要告訴使用者還會記哪幾欄，只給名稱
   const alsoSaves = (form) => form.fields.filter((f) => f.fill === 'value').map((f) => f.label);
 
-  PK.entryForm = { alsoSaves, asSaved, forPage, isPasswordChange, misread, normalizeForm, reconcile, withoutValue };
+  PK.entryForm = { alsoSaves, asSaved, forPage, isPasswordChange, keepUnsure, misread, normalizeForm, reconcile, withoutValue };
 })();

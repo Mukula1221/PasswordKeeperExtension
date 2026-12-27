@@ -6708,6 +6708,189 @@ test('管理頁：新增已經存過的帳號會先問，按取消什麼都不�
   await closePage(page);
 });
 
+// 對話框和表單用鍵盤打字，跟真人一樣
+async function fillBy(page, values) {
+  for (const [selector, text] of Object.entries(values)) {
+    await page.eval(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); e.focus(); e.select(); })()`);
+    await page.send('Input.insertText', { text });
+  }
+}
+const pressEnter = (page) => page.press('Enter', 'Enter', 13, '\r');
+
+test('管理頁：新增密碼時在欄位按 Enter 就儲存，連按兩下只存一次；備註裡是換行，在「取消」上按是取消', async () => {
+  const page = await open('chrome-extension://' + extId + '/src/options/options.html', 1200);
+  const dialogOpen = () => page.eval("document.getElementById('dialog').open");
+  const saved = () => w.eval("loadEntries().then((l) => l.map((e) => [e.host, e.username, e.password, e.note].join()).join('|'))");
+  await page.eval("(window.__asked = [], window.confirm = (text) => (window.__asked.push(text), false), true)");
+  await page.click('#add');
+  await fillBy(page, { '#fUrl': 'enter.example', '#fUser': 'someone', '#fPass': 'Test-Only-1', '#fNote': '第一行' });
+  await pressEnter(page);
+  await page.send('Input.insertText', { text: '第二行' });
+  check((await dialogOpen()) && (await saved()) === '', '在備註按 Enter 不能儲存');
+  await page.eval("document.getElementById('fPass').focus()");
+  // 存檔慢的時候，第二下會在第一下存好之後才檢查有沒有存過
+  await w.eval("(PK.__save = PK.vault.modifyEntries, PK.vault.modifyEntries = async (fn) => { await new Promise((r) => setTimeout(r, 400)); return PK.__save(fn); }, true)");
+  try {
+    await pressEnter(page);
+    await pressEnter(page);
+    check(await until(async () => !(await dialogOpen()), 4000), '在密碼欄按 Enter 要儲存');
+    await sleep(900);
+  } finally {
+    await w.eval('(PK.vault.modifyEntries = PK.__save, delete PK.__save, true)');
+  }
+  check((await saved()) === 'enter.example,someone,Test-Only-1,第一行\n第二行', '只存一次：' + (await saved()));
+  check(!(await page.eval('window.__asked')).length, '不能問「已經存過」：' + JSON.stringify(await page.eval('window.__asked')));
+  await page.click('#add');
+  await fillBy(page, { '#fUrl': 'cancel.example', '#fPass': 'Test-Only-2' });
+  await page.eval("document.getElementById('fCancel').focus()");
+  await pressEnter(page);
+  await sleep(400);
+  check(!(await dialogOpen()) && !(await saved()).includes('cancel.example'), '在「取消」上按 Enter 是取消');
+  await page.eval("window.__pw = 'waiting'; askPassword({ title: '測試', confirm: false }).then((v) => { window.__pw = v; }); document.getElementById('pw1').value = 'Test-Only-3'; document.getElementById('pwCancel').focus(); true");
+  await pressEnter(page);
+  await sleep(300);
+  check((await page.eval('window.__pw')) === null, '備份密碼的視窗，在「取消」上按 Enter 也是取消');
+  await closePage(page);
+});
+
+// Edge、Chrome 會把網站裡的空白換成 %20，看起來像真的網站，Node 不會，單元測試測不到
+test('管理頁：網站打「abc def」不能新增，要說格式不對', async () => {
+  const page = await open('chrome-extension://' + extId + '/src/options/options.html', 1200);
+  await page.click('#add');
+  await fillBy(page, { '#fUrl': 'abc def', '#fPass': 'Test-Only-1' });
+  await page.click('#fSave');
+  await sleep(600);
+  check((await page.eval("document.getElementById('fError').textContent")) === '網站的格式不對', '要說格式不對：' + (await page.eval("document.getElementById('fError').textContent")));
+  check((await w.eval('loadEntries().then((l) => l.length)')) === 0, '不能存');
+  await closePage(page);
+});
+
+test('小視窗：新增已經存過的帳號先問，改了帳號重新算，再按一次才更新；按 Enter 也能儲存', async () => {
+  await seedEntry('right');
+  const popup = await popupOn(ORIGIN + '/question');
+  const state = () => popup.eval("({ open: !document.getElementById('addForm').hidden, error: document.getElementById('addError').textContent, button: document.getElementById('addSave').textContent })");
+  const saved = () => w.eval("loadEntries().then((l) => l.map((e) => [e.username, e.password].join()).sort().join('|'))");
+  await popup.click('#addBtn');
+  await fillBy(popup, { '#addUser': 'test-user@example.test', '#addPass': 'Test-Only-new' });
+  await popup.click('#addSave');
+  check(await until(async () => (await state()).error.includes('「test-user@example.test」已經存過，要更新嗎'), 3000), '要先問：' + JSON.stringify(await state()));
+  check((await state()).button === '更新' && (await saved()) === 'test-user@example.test,right', '問的時候不能改：' + (await saved()));
+  check((await popup.eval('document.activeElement.id')) === 'addSave', '焦點要留在按鈕上，才能接著用鍵盤按');
+  // 習慣連點兩下的人，第二下不能當成回答「更新」。問句會把按鈕往下推，用座標點不一定點得到，所以直接送
+  await popup.eval("document.getElementById('addSave').dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 }))");
+  await sleep(500);
+  check((await saved()) === 'test-user@example.test,right', '連點兩下的第二下不算：' + (await saved()));
+  await popup.screenshot(path.join(SHOTS, 'popup-add-existing.png'));
+  await fillBy(popup, { '#addUser': 'second' });
+  check((await state()).error === '' && (await state()).button === '儲存', '改了帳號要重新算：' + JSON.stringify(await state()));
+  await popup.eval("document.getElementById('addPass').focus()");
+  await pressEnter(popup);
+  check(await until(async () => !(await state()).open, 3000), '沒存過的，按 Enter 直接新增：' + JSON.stringify(await state()));
+  await popup.click('#addBtn');
+  check((await state()).button === '儲存', '重新打開要是「儲存」');
+  await fillBy(popup, { '#addUser': 'test-user@example.test', '#addPass': 'Test-Only-new' });
+  await popup.click('#addSave');
+  await until(async () => (await state()).button === '更新', 3000);
+  await popup.click('#addSave');
+  check(await until(async () => (await saved()) === 'second,Test-Only-new|test-user@example.test,Test-Only-new', 3000), '再按一次才更新：' + (await saved()));
+  await closePage(popup);
+});
+
+// 清單會蓋住下面的欄位，跟真人一樣用滑鼠點
+test('帳號清單：自己打字就收起來，用滑鼠點得到下面的密碼欄和登入；按下鍵再打開', async () => {
+  await seedEntry('right');
+  const page = await open(ORIGIN + '/question', 1000);
+  const listed = async () => (await page.shadowTexts()).includes('test-user@example.test');
+  await page.click('#u');
+  check(await until(listed), '點欄位要有清單');
+  await sleep(700);
+  await fillBy(page, { '#u': 'other-user' });
+  check(await until(async () => !(await listed()), 3000), '打字之後清單要收起來');
+  await page.click('#p');
+  await sleep(700);
+  await fillBy(page, { '#p': 'Test-Only-other' });
+  check((await fieldValues(page)).u === 'other-user', '打好的帳號不能被換掉：' + JSON.stringify(await fieldValues(page)));
+  await page.press('ArrowDown', 'ArrowDown', 40);
+  check(await until(listed, 3000), '按下鍵要能再打開');
+  await fillBy(page, { '#p': 'Test-Only-other' });
+  await until(async () => !(await listed()), 3000);
+  await page.click('button');
+  check(await until(async () => (await safeUrl(page)).includes('/question/home')), '用滑鼠要按得到登入');
+  await closePage(page);
+});
+
+test('帳號清單：背景程式回得慢，使用者已經開始打字，清單就不要再跳出來', async () => {
+  await seedEntry('right');
+  await noAutoFill();
+  const page = await open(ORIGIN + '/question', 6000);
+  await w.eval(`(globalThis.__forHost = handlers['entries.forHost'], handlers['entries.forHost'] = async (...a) => { await new Promise((r) => setTimeout(r, 900)); return globalThis.__forHost(...a); }, true)`);
+  try {
+    await typeInto(page, '#u', 'other-user');
+    await sleep(1800);
+    check(!(await page.shadowTexts()).includes('test-user@example.test'), '清單不能跳出來');
+  } finally {
+    await w.eval(`(handlers['entries.forHost'] = globalThis.__forHost, delete globalThis.__forHost, true)`);
+  }
+  await closePage(page);
+});
+
+test('產生強密碼：自己打密碼就收起清單，點「確認密碼」不會換成產生的', async () => {
+  const page = await open(ORIGIN + '/limits?mode=none', 1000);
+  const value = () => page.eval("[document.getElementById('p1').value, document.getElementById('p2').value].join()");
+  await page.click('#p1');
+  check(await listShown(page, '產生強密碼'), '新密碼欄要有「產生強密碼」');
+  await sleep(700);
+  await page.send('Input.insertText', { text: 'My-Own-Pass-1' });
+  await sleep(300);
+  await page.click('#p2');
+  await sleep(700);
+  check((await value()) === 'My-Own-Pass-1,', '自己打的不能被換掉：' + (await value()));
+  await closePage(page);
+});
+
+test('找登入欄位：同一個表單有幾百個帳號欄時，每一欄只看一次', async () => {
+  const page = await open(ORIGIN + '/users-table', 1000);
+  const r = await page.send('Runtime.evaluate', {
+    contextId: [...page.extContexts][0],
+    returnByValue: true,
+    expression: `(() => {
+      const real = globalThis.getComputedStyle;
+      let n = 0;
+      globalThis.getComputedStyle = (...a) => (n++, real(...a));
+      try { PK.contentFields.detectGroups(); } finally { globalThis.getComputedStyle = real; }
+      return n;
+    })()`,
+  });
+  check(r.result.value > 0 && r.result.value <= 300 * 3, '300 個欄位看了 ' + r.result.value + ' 次');
+  await closePage(page);
+});
+
+test('帳號清單：捲軸跟著色系，深色的不能是白的', async () => {
+  await w.eval(`handlers['entries.import']({ rows: Array.from({ length: 12 }, (_, i) => ({ url: '${ORIGIN}', username: 'user' + i, password: 'Pw-' + i })) }, ${fromOptions}).then(() => true)`);
+  await w.eval(`handlers['theme.set']({ theme: 'dark' }).then(() => true)`);
+  const page = await open(ORIGIN + '/question', 1000);
+  await page.click('#u');
+  check(await listShown(page, 'user3'), '要有清單');
+  const list = (await page.shadowNodes()).find((n) => classOf(n).includes('accounts'));
+  await page.send('CSS.enable');
+  const { computedStyle } = await page.send('CSS.getComputedStyleForNode', { nodeId: list.nodeId });
+  const color = (computedStyle.find((p) => p.name === 'scrollbar-color') || {}).value;
+  check(color === 'rgb(62, 72, 85) rgb(22, 27, 34)', '捲軸要用深色的框線色和底色：' + color);
+  await closePage(page);
+});
+
+test('管理頁：視窗矮又不寬時（放大到 200%），帳號清單用到視窗最下面，整頁不多一條捲軸', async () => {
+  await w.eval(`handlers['entries.import']({ rows: Array.from({ length: 30 }, (_, i) => ({ url: 'https://s' + i + '.example', username: 'u' + i, password: 'Pw-' + i })) }, ${fromOptions}).then(() => true)`);
+  const page = await open('chrome-extension://' + extId + '/src/options/options.html#passwords', 1200);
+  for (const [width, height] of [[683, 384], [880, 700], [600, 700]]) {
+    await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    await sleep(300);
+    const v = await page.eval("({ bottom: Math.round(document.querySelector('.entry-scroll').getBoundingClientRect().bottom), page: document.documentElement.scrollHeight })");
+    check(Math.abs(v.bottom - height) <= 1 && v.page <= height, width + '×' + height + '：' + JSON.stringify(v));
+  }
+  await closePage(page);
+});
+
 // 有些網頁一按下滑鼠、或游標一離開密碼欄，就把密碼換成別的，等到點擊已經來不及。odd 是看不出加密過的字串
 function earlySwapPage(url) {
   const [on, kind] = url.searchParams.get('mode').split('-');
@@ -9338,6 +9521,8 @@ ${url.searchParams.has('shift') ? '<div class="item" onclick="hit(this)">A0</div
   '/one/page': onePasswordPage,
   '/press': pressPage,
   '/question': questionPage,
+  // 後台的使用者列表，整頁包在同一個表單裡，沒有密碼欄
+  '/users-table': () => '<!doctype html><meta charset="utf-8"><title>users</title><link rel="icon" href="data:,"><form>' + Array.from({ length: 300 }, (_, i) => '<p><input name="email_' + i + '" value="a' + i + '@example.test"></p>').join('') + '</form>',
   '/menu': menuPage,
   '/many': manyPage,
   '/many/home': () => '<!doctype html><meta charset="utf-8"><title>首頁</title><link rel="icon" href="data:,"><h1>首頁</h1>',

@@ -132,6 +132,26 @@ test('使用者調整過哪一欄是什麼：之後登入照調整的，不改�
   assert.deepEqual([saved.username, saved.password, saved.form.hideUsername], ['ID-1', 'Test-Only-pw', false]);
 });
 
+test('其他欄位換過一次、還在等下一次確認時按「記住」：沒改的那一欄照舊留著，改了的照改的存', async () => {
+  const site = page(SITE + '/login');
+  for (const changed of [false, true]) {
+    const bg = await fresh();
+    await doLogin(bg);
+    await save(bg, await ask(bg));
+    await doLogin(bg, { fields: bankForm('ID-2') });
+    assert.equal((await ask(bg)).pending, null, '先不問');
+    const [{ id, form: before }] = await entries(bg);
+    assert.deepEqual([before.fields[0].value, before.fields[0].next], ['ID-1', 'ID-2']);
+    // 網頁拿不到這一欄的內容，沒改就跟「不要填」送一樣的
+    const { data } = await bg.send({ type: 'entries.forHost' }, site);
+    assert.equal(plain(data.entries[0].form.fields[0]).value, undefined);
+    const mine = { fields: [changed ? field('CustID', 'value', 'ID-3') : field('CustID', 'none', '', { secret: false, once: true }), ...bankForm().fields.slice(1)] };
+    assert.ok((await bg.send({ type: 'entries.saveForm', id, form: mine }, site)).ok);
+    const [{ form }] = await entries(bg);
+    assert.deepEqual([form.fields[0].value, form.fields[0].next], changed ? ['ID-3', undefined] : ['ID-1', 'ID-2']);
+  }
+});
+
 test('改密碼頁沒有「再輸入一次」，前面打的是存著的密碼：不當成登入', async () => {
   const bg = await fresh();
   await doLogin(bg);

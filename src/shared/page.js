@@ -1,5 +1,5 @@
 'use strict';
-// 小視窗、管理頁、引導頁共用的小工具：$ 拿元素、el 建元素、send 叫背景程式、toast 在畫面下方跳提示、fromBackground 認出背景程式送來的訊息、newPasswordError 檢查新密碼。
+// 小視窗、管理頁、引導頁共用的小工具：$ 拿元素、el 建元素、send 叫背景程式、toast 在畫面下方跳提示、fromBackground 認出背景程式送來的訊息、newPasswordError 檢查新密碼、onEnter 按 Enter 送出、whileDisabled 處理中停用按鈕。
 (() => {
   const PK = (globalThis.PK ??= {});
   if (PK.page) return;
@@ -19,6 +19,29 @@
     if (!first) return t('opt_pw_required');
     if (first.length < min) return tn('opt_pw_too_short', min);
     return first === second ? '' : t('opt_pw_mismatch');
+  }
+
+  // 在輸入框按 Enter 就做 action，掛在對話框或表單的 keydown。
+  // 按鈕和備註的 Enter 照瀏覽器原本的。選字時按的 Enter、按著不放重複送的都不算
+  function onEnter(action) {
+    return (e) => {
+      if (e.key !== 'Enter' || e.isComposing || e.repeat || !(e.target instanceof HTMLInputElement)) return;
+      e.preventDefault();
+      action();
+    };
+  }
+
+  // 處理中先停用按鈕，按兩次才不會做兩次。停用會讓按鈕失去焦點，做完要放回去
+  async function whileDisabled(button, work) {
+    if (button.disabled) return;
+    const focused = document.activeElement === button;
+    button.disabled = true;
+    try {
+      await work();
+    } finally {
+      button.disabled = false;
+      if (focused) button.focus();
+    }
   }
 
   // content script 送的訊息，擴充功能自己的頁面也收得到。網頁的執行程序被攻破時，可以冒充 content script 送假的通知。
@@ -50,5 +73,5 @@
     return { send, toast };
   }
 
-  PK.page = { $, el, fromBackground, newPasswordError, pageHelpers };
+  PK.page = { $, el, fromBackground, newPasswordError, onEnter, pageHelpers, whileDisabled };
 })();

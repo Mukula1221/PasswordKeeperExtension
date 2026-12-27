@@ -3030,6 +3030,10 @@
   "bg_breach_timeout": {
     "message": "Zeitüberschreitung der Verbindung"
   },
+  "bg_breach_offline": {
+    "message": "Have I Been Pwned ist nicht erreichbar. Prüfen Sie Ihre Netzwerkverbindung und versuchen Sie es erneut.",
+    "description": "Follows the colon in bg_breach_failed."
+  },
   "bg_not_backup_file": {
     "message": "Dies ist keine Sicherungsdatei von Passwort-Hüter"
   },

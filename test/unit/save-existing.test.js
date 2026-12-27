@@ -43,6 +43,34 @@ test('按「修改」把備註清空，照樣要清掉；改自己那一筆不�
   assert.equal((await entries(bg))[0].note, '');
 });
 
+test('不像網站的字不能新增', async () => {
+  const bg = await seeded();
+  for (const url of ['abc def', 'wifi!', "it's.example", 'https://']) {
+    const res = await bg.send({ type: 'entries.save', ask: true, entry: { url, username: 'u', password: 'Test-Only-1' } }, OPTIONS);
+    assert.deepEqual([res.ok, res.error], [false, bg.text('bg_site_invalid')], url);
+  }
+  assert.equal((await entries(bg)).length, 1);
+});
+
+test('一般的網站、IP、內部主機名稱、中文網域照常新增', async () => {
+  const bg = await seeded();
+  for (const url of ['b.example', '192.168.1.1', 'http://[fe80::1]/', 'nas_01', 'http://localhost:8080', '中文.example', 'https://c.example./']) {
+    const res = await bg.send({ type: 'entries.save', ask: true, entry: { url, username: 'u', password: 'Test-Only-1' } }, OPTIONS);
+    assert.ok(res.ok, url + '：' + res.error);
+  }
+});
+
+test('以前存過不像網站的，照樣改得了，也能從檔案匯入', async () => {
+  const bg = await seeded();
+  const wifi = { host: 'wifi!', origin: 'https://wifi!', username: 'u', password: 'Test-Only-1' };
+  const stats = await bg.send({ type: 'entries.import', rows: [wifi] }, OPTIONS);
+  assert.equal(stats.data.added, 1);
+  const { id } = (await entries(bg)).find((e) => e.host === wifi.host);
+  const res = await bg.send({ type: 'entries.save', id, ask: true, entry: { url: wifi.origin, username: 'u', password: 'Test-Only-2' } }, OPTIONS);
+  assert.ok(res.ok, res.error);
+  assert.equal((await entries(bg)).find((e) => e.id === id).password, 'Test-Only-2');
+});
+
 test('網頁送來的不能用「要先問」問出有沒有存過某個帳號', async () => {
   const bg = await seeded();
   const site = page('https://a.example/home');

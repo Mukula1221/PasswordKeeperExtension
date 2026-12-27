@@ -3030,6 +3030,10 @@
   "bg_breach_timeout": {
     "message": "接続がタイムアウトしました"
   },
+  "bg_breach_offline": {
+    "message": "Have I Been Pwned に接続できません。ネットワークを確認してから、もう一度お試しください。",
+    "description": "Follows the colon in bg_breach_failed."
+  },
   "bg_not_backup_file": {
     "message": "パスワードキーパーのバックアップ ファイルではありません"
   },

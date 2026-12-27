@@ -9,6 +9,42 @@
   const PK = (globalThis.PK ??= {});
   PK.changelog = [
     {
+      version: '1.29.1',
+      date: '2026-12-28',
+      items: {
+        zh_TW: [
+          '自己開始打字時，帳號清單和「產生強密碼」會收起來，不再擋住下面的密碼欄和登入按鈕。以前點下去會點到清單，換掉剛打好的帳號或密碼。',
+          '在小視窗新增已經存過的帳號，會先問要不要更新。',
+          '輸入欄很多的網頁，例如後台的使用者列表，不會再一直卡頓。',
+          '新增密碼時，在輸入框按 Enter 就能儲存。',
+          '新增密碼時，「abc def」這種不是網站的字不能存。',
+          '公司代碼這類欄位換過一次之後，按「填錯了？」再按「記住」，沒有改的欄位不會再變成「不要填」。',
+          '用深色的色系時，帳號清單的捲軸不再是白色的。視窗比較矮時，管理頁的密碼清單會用到視窗最下面。',
+          '外洩檢查連不上時，會請你檢查網路，不再顯示英文的錯誤。',
+        ],
+        en: [
+          'The account list and "Generate a strong password" now close when you start typing, so they no longer cover the password field and sign-in button below. Before, a click there could land on the list and replace the username or password you had just typed.',
+          'Adding an account that\'s already saved from the popup now asks before updating it.',
+          'Pages with many input fields, such as an admin list of users, no longer keep stuttering.',
+          'You can now press Enter in a text field to save when adding a password.',
+          'Text that isn\'t a site, such as "abc def", can no longer be saved as one when adding a password.',
+          'After a field such as a company code has changed once, clicking "Wrong fields?" and then "Remember" no longer turns the fields you didn\'t change into "Don\'t fill".',
+          'In dark themes, the scroll bar of the account list is no longer white. In a short window, the password list on the manager page now reaches the bottom of the window.',
+          'When the breach check can\'t connect, it now asks you to check your network instead of showing a raw error.',
+        ],
+        ja: [
+          '自分で入力を始めると、アカウント一覧と「強力なパスワードを生成」が閉じるようになりました。下のパスワード欄やログインボタンを隠しません。以前は、クリックすると一覧に当たり、入力したばかりのユーザー名やパスワードが置き換わることがありました。',
+          'ポップアップで保存済みのアカウントを追加しようとすると、更新するかどうかを先に確認するようになりました。',
+          '管理画面のユーザー一覧など、入力欄が多いページで動きが何度も止まる問題を直しました。',
+          'パスワードを追加するとき、入力欄で Enter を押すと保存できるようになりました。',
+          'パスワードを追加するとき、「abc def」のようなサイトではない文字は保存できないようにしました。',
+          '会社コードなどの欄が一度変わったあと、「入力先が違う？」から「記憶する」をクリックしても、変更していない欄が「入力しない」にならないようにしました。',
+          '暗い配色で、アカウント一覧のスクロールバーが白くならないようにしました。ウィンドウが低いとき、管理ページのパスワード一覧がウィンドウの下端まで表示されるようになりました。',
+          '漏えいの確認で接続できないとき、英語のエラーではなく、ネットワークの確認をお願いする文を表示します。',
+        ],
+      },
+    },
+    {
       version: '1.29.0',
       date: '2026-12-27',
       items: {

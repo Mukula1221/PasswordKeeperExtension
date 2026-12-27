@@ -57,7 +57,7 @@
       host = host || hostFromUrl(withScheme);
       origin = origin || originFromUrl(withScheme);
     }
-    if (!host) throw new Error(t('bg_site_required'));
+    if (!host) throw new Error(t(url ? 'bg_site_invalid' : 'bg_site_required'));
     // 備份檔裡網站和網址是分開的兩欄，檔案可能是別人給的。兩欄對不上的話，畫面上寫的是銀行，按「開啟網站」卻連到別的地方
     if (hostFromUrl('https://' + host) !== host) throw new Error(t('bg_site_invalid'));
     data.host = host;
@@ -81,8 +81,13 @@
     if (wrong) target.history = (target.history || []).filter((h) => h.password !== wrong);
   }
 
+  // 「abc def」這種字，Edge、Chrome 照樣解析成 abc%20def。最後的點是合法的寫法
+  const looksLikeSite = (host) => PK.clickRules.CLICK_RULE_HOST.test(host.replace(/\.$/, ''));
+
   function upsert(entries, raw, id) {
     const data = normalizeInput(raw);
+    // 只擋新的。以前存過的要改得了，備份檔裡的也照樣匯入，見 mergeRows()
+    if (!looksLikeSite(data.host) && !entries.some((e) => e.host === data.host)) throw new Error(t('bg_site_invalid'));
     const now = Date.now();
     const { password, ...rest } = data;
     let target = id ? entries.find((e) => e.id === id) : null;

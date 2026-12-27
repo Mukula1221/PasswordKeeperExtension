@@ -901,11 +901,15 @@
   window.addEventListener('scroll', placeFieldIcon, { capture: true, passive: true });
   window.addEventListener('resize', placeFieldIcon);
 
+  // 使用者打了幾次字，用來看等帳號的中間有沒有開始打
+  let typedCount = 0;
+
   async function onFieldFocus(field, seen) {
     // 正在調整每一欄填什麼，清單會蓋住標籤
     if (PK.fieldLabels.isOpen()) return;
+    const before = typedCount;
     const { entries, locked } = await getEntries();
-    if (document.activeElement !== field || PK.fieldLabels.isOpen()) return;
+    if (document.activeElement !== field || PK.fieldLabels.isOpen() || before !== typedCount) return;
     // 掛事件的時候可能還不知道這個網站記住的登入框
     const group = withForm(seen, savedForms || []) || seen;
     const newPassword = isNewPasswordGroup(group);
@@ -1194,6 +1198,9 @@
     'input',
     (e) => {
       if (!e.isTrusted) return;
+      typedCount++;
+      // 自己打字就是不從清單選。不收的話，清單蓋住下面的欄位和登入按鈕，點下去會點到清單，換掉剛打的字
+      if (dropdown && e.target === dropdown.anchor) closeDropdown();
       const g = groupForField(e.target);
       const box = groupContaining(e.target);
       if (g) forgetField(g.container, e.target === g.user ? 'username' : 'password', e.target);
