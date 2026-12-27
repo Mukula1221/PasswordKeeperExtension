@@ -3445,5 +3445,13 @@
   "opt_confirm_remove_field": {
     "message": "Remove \"$1\"? You'll need to type this field yourself from now on.",
     "description": "Asked before removing one saved sign-in field (such as a company code) from an account. $1 is the field name."
+  },
+  "opt_confirm_update_existing": {
+    "message": "\"$2\" is already saved for $1. Update it? The current password will be kept under \"Previous passwords\".",
+    "description": "Asked when adding an account that is already saved. $1 is the site, $2 is the username. The quoted text at the end is opt_history_toggle without the number."
+  },
+  "pop_search_more": {
+    "message": "Showing $1 of $2 matches",
+    "description": "Shown below the search results in the popup when there are more matches than listed. $1 is how many are listed, $2 is how many match."
   }
 }

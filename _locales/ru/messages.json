@@ -3843,5 +3843,13 @@
   "opt_confirm_remove_field": {
     "message": "Удалить «$1»? Это поле придётся заполнять самостоятельно.",
     "description": "Asked before removing one saved sign-in field (such as a company code) from an account. $1 is the field name."
+  },
+  "opt_confirm_update_existing": {
+    "message": "Аккаунт «$2» для сайта $1 уже сохранён. Обновить? Прежний пароль останется в разделе «Старые пароли».",
+    "description": "Asked when adding an account that is already saved. $1 is the site, $2 is the username. The quoted text at the end is opt_history_toggle without the number."
+  },
+  "pop_search_more": {
+    "message": "Показано $1 из $2",
+    "description": "Shown below the search results in the popup when there are more matches than listed. $1 is how many are listed, $2 is how many match."
   }
 }

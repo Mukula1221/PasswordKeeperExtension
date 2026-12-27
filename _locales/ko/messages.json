@@ -3445,5 +3445,13 @@
   "opt_confirm_remove_field": {
     "message": "‘$1’을(를) 제거할까요? 앞으로 이 입력란은 직접 입력해야 합니다.",
     "description": "Asked before removing one saved sign-in field (such as a company code) from an account. $1 is the field name."
+  },
+  "opt_confirm_update_existing": {
+    "message": "$1의 '$2' 계정은 이미 저장되어 있습니다. 업데이트할까요? 지금 비밀번호는 '이전 비밀번호'에 남습니다.",
+    "description": "Asked when adding an account that is already saved. $1 is the site, $2 is the username. The quoted text at the end is opt_history_toggle without the number."
+  },
+  "pop_search_more": {
+    "message": "$2개 중 $1개 표시",
+    "description": "Shown below the search results in the popup when there are more matches than listed. $1 is how many are listed, $2 is how many match."
   }
 }

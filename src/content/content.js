@@ -644,6 +644,17 @@
     dropdown.items.forEach((it, i) => it.classList.toggle('active', i === dropdown.index));
   }
 
+  // 用方向鍵選到的要捲到看得見。不用 scrollIntoView，網頁會跟著捲，清單就收起來了
+  function showHighlighted() {
+    const item = dropdown.items[dropdown.index];
+    const list = item && item.closest('.accounts');
+    if (!list) return;
+    const outer = list.getBoundingClientRect();
+    const r = item.getBoundingClientRect();
+    if (r.top < outer.top) list.scrollTop -= outer.top - r.top;
+    else if (r.bottom > outer.bottom) list.scrollTop += r.bottom - outer.bottom;
+  }
+
   // 用鍵盤選的：按 Enter 跟滑鼠點一樣，要先確認清單看得見
   function activateHighlighted(e) {
     if (!dropdown || dropdown.index < 0) return false;
@@ -683,6 +694,11 @@
     dd.appendChild(el('div', warn ? 'head warn' : 'head', head));
     const items = [];
     const picks = [];
+    // 帳號放在可以捲的這一塊，「產生強密碼」「填錯了？」固定在上面和下面。
+    // 高度見 ui.js：8 個剛好放得下，再多就露出半個，看得出下面還有
+    const accounts = el('div', 'accounts');
+    // 按到捲軸時，欄位不能失去焦點，不然清單會收起來
+    accounts.addEventListener('mousedown', (e) => e.preventDefault());
     for (const choice of choices) {
       const item = el('div', choice.className ? 'item ' + choice.className : 'item');
       item.setAttribute('role', 'button');
@@ -704,7 +720,8 @@
       });
       items.push(item);
       picks.push(choice.onPick);
-      dd.appendChild(item);
+      if (!choice.className && !accounts.parentNode) dd.appendChild(accounts);
+      (choice.className ? dd : accounts).appendChild(item);
     }
     placeDropdown(dd, anchor);
     dropdown = { el: dd, anchor, items, picks, index: -1, shownAt: Date.now(), seen: watchSeen(dd, ARM_MS) };
@@ -832,7 +849,7 @@
   }
 
   function showDropdown(anchor, group, entries, newPassword) {
-    const accounts = entries.slice(0, 8).map((entry) => ({
+    const accounts = entries.map((entry) => ({
       label: PK.accountName.of(entry) || TEXT.dropdownNoUsername,
       // 用 Array.from 拆字，emoji 這種兩個字元的字才不會被切一半
       initial: Array.from(entry.username || entry.host || '?')[0],
@@ -1045,7 +1062,7 @@
       submitUrl: location.origin + location.pathname,
       signup,
       form: password ? formKey(g) : null,
-      boxes: password ? boxCount(groups) : null,
+      boxes: password ? Math.min(boxCount(groups), boxesAtFirst) : null,
       afterLogin: !g.user && afterLogin.has(g.pass),
       extra: password && !signup ? typed.extra : null,
       fields: many && { fields: many.fields },
@@ -1079,6 +1096,23 @@
 
   // 看得到幾個登入框，用來分辨登入成功還是失敗：首頁有兩個登入框時，成功後另一個還在，數量會變少
   const boxCount = (found) => found.filter((g) => g.pass && seenByUser(g.pass)).length;
+
+  // 使用者動手之前看得到幾個。按了才彈出來的不算，不然登入失敗、彈出的關掉了，數量也會變少
+  let boxesAtFirst = 0;
+  let touched = false;
+  for (const name of ['pointerdown', 'keydown']) {
+    document.addEventListener(
+      name,
+      (e) => {
+        if (e.isTrusted) touched = true;
+      },
+      { capture: true, passive: true }
+    );
+  }
+
+  function noteBoxesAtFirst() {
+    if (!touched) boxesAtFirst = Math.max(boxesAtFirst, boxCount(groups));
+  }
 
   // 使用者不登入了。登入框還看得到，剛才那次多半沒有登入成功，叫背景程式丟掉從這一頁送出的那組。
   // 註冊、改密碼的不丟：成功後表單常常留在原地，旁邊也可能另外有登入框，到下一頁還是要問，所以也繼續盯著有沒有換頁。
@@ -1188,7 +1222,8 @@
       if (dropdown) {
         if (!e.isTrusted) return;
         if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-          setHighlight(dropdown.index + (e.key === 'ArrowDown' ? 1 : -1));
+          setHighlight(dropdown.index < 0 && e.key === 'ArrowUp' ? -1 : dropdown.index + (e.key === 'ArrowDown' ? 1 : -1));
+          showHighlighted();
           e.preventDefault();
           e.stopPropagation();
           return;
@@ -1316,9 +1351,12 @@
       clickRulesPromise = null;
       anyAutoClick = false;
       clickStopOrder = Infinity;
+      boxesAtFirst = 0;
+      touched = false;
       armPageClicks().catch((err) => console.warn(TAG, err));
     }
     groups = findGroups();
+    noteBoxesAtFirst();
     if (await knowForms(groups)) groups = findGroups();
     const fresh = [];
     for (const g of groups) {

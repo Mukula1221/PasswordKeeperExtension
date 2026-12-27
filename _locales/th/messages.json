@@ -3445,5 +3445,13 @@
   "opt_confirm_remove_field": {
     "message": "นำ “$1” ออกไหม ต่อไปต้องพิมพ์ช่องนี้เอง",
     "description": "Asked before removing one saved sign-in field (such as a company code) from an account. $1 is the field name."
+  },
+  "opt_confirm_update_existing": {
+    "message": "บันทึก \"$2\" ของ $1 ไว้แล้ว ต้องการอัปเดตไหม รหัสผ่านเดิมจะยังอยู่ใน \"รหัสผ่านเก่า\"",
+    "description": "Asked when adding an account that is already saved. $1 is the site, $2 is the username. The quoted text at the end is opt_history_toggle without the number."
+  },
+  "pop_search_more": {
+    "message": "แสดง $1 จาก $2 รายการ",
+    "description": "Shown below the search results in the popup when there are more matches than listed. $1 is how many are listed, $2 is how many match."
   }
 }

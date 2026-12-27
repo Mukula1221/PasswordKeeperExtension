@@ -220,6 +220,9 @@
 
   // ---- 搜尋所有網站的帳號（登入捷徑）----
 
+  // 一次最多列幾筆，帳號很多時小視窗才不會卡住
+  const SEARCH_MAX = 20;
+
   let allEntries = null;
   let searchResults = [];
 
@@ -234,8 +237,7 @@
     }
     q = q.toLowerCase();
     return allEntries
-      .filter((e) => e.host.includes(q) || e.username.toLowerCase().includes(q) || (e.note || '').toLowerCase().includes(q))
-      .slice(0, 20);
+      .filter((e) => e.host.includes(q) || e.username.toLowerCase().includes(q) || (e.note || '').toLowerCase().includes(q));
   }
 
   // 開新分頁到那個網站。先記一下「最近用過」，頁面載好自動填的才會是這一組。
@@ -262,7 +264,7 @@
       list.appendChild(el('div', 'empty', t('pop_search_none', q)));
       return;
     }
-    for (const entry of searchResults) {
+    for (const entry of searchResults.slice(0, SEARCH_MAX)) {
       const row = el('div', 'entry');
       row.appendChild(initialOf(entry.host));
       const u = el('div', 'u', PK.accountName.of(entry) || t('pop_search_no_username'));
@@ -276,6 +278,7 @@
       row.appendChild(copy);
       list.appendChild(row);
     }
+    if (searchResults.length > SEARCH_MAX) list.appendChild(el('div', 'empty', t('pop_search_more', SEARCH_MAX, searchResults.length)));
   }
 
   $('search').addEventListener('input', () => renderSearch().catch((err) => toast(String(err))));

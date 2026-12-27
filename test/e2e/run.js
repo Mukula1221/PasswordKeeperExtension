@@ -6612,6 +6612,102 @@ test('儲存提示：首頁有兩個登入框，登入成功回到首頁只剩�
   }
 });
 
+// 首頁有一個登入框，按「會員登入」又彈出另一個。登入失敗回到首頁，彈出的那個是關著的。ok=1 是登入成功，兩個都不見
+function modalLoginPage(url) {
+  const r = () => 'f' + Math.random().toString(36).slice(2);
+  const box = (id, more) => `<form id="${id}" action="/modal-login" ${more}><input name="${r()}" class="u"><input name="${r()}" class="p" type="password"><input type="hidden" name="ok" value="${url.searchParams.get('fail') ? '' : 1}"><button>登入</button></form>`;
+  const boxes = box('header', '') + '<button id="open" type="button">會員專區</button>' + box('modal', 'hidden');
+  return '<!doctype html><meta charset="utf-8"><title>首頁</title><link rel="icon" href="data:,">' + (url.searchParams.get('ok') ? '<p>會員您好</p>' : boxes) + "<a href=\"/question/home\">關於我們</a><script>const o = document.getElementById('open'); if (o) o.onclick = () => { document.getElementById('modal').hidden = false; };</script>";
+}
+
+test('儲存提示：按了才彈出來的登入框，登入失敗後關掉了也不問；登入成功照樣問', async () => {
+  for (const [query, asks] of [['?fail=1', false], ['', true]]) {
+    const page = await open(ORIGIN + '/modal-login' + query, 800);
+    await page.click('#open');
+    await sleep(700);
+    await typeInto(page, '#modal .u', 'alice');
+    await typeInto(page, '#modal .p', 'Test-Only-Modal');
+    await page.press('Escape', 'Escape', 27);
+    await page.click('#modal button');
+    await until(async () => (await safeUrl(page)).includes('ok='));
+    if (asks) check(await promptShown(page), '登入成功要問');
+    else {
+      check(!(await anyPromptShown(page, 2500)), '登入失敗不能問');
+      await page.click('a');
+      await until(async () => (await safeUrl(page)).includes('/question/home'));
+      check(!(await anyPromptShown(page, 2500)), '登入失敗後離開，也不能問');
+    }
+    await closePage(page);
+  }
+});
+
+test('帳號清單：超過 8 個帳號全部都列，用滾輪和方向鍵都捲得到，選得到最後一個', async () => {
+  await noAutoFill();
+  await w.eval(`handlers['entries.import']({ rows: Array.from({ length: 12 }, (_, i) => ({ url: '${ORIGIN}', username: 'user' + String(i + 1).padStart(2, '0'), password: 'Pw-' + (i + 1) })) }, ${fromOptions}).then(() => true)`);
+  const value = (page) => page.eval("[document.getElementById('u').value, document.getElementById('p').value].join()");
+  const boxOf = async (page, node) => { const { model } = await page.send('DOM.getBoxModel', { nodeId: node.nodeId }); return { left: model.border[0], top: model.border[1], bottom: model.border[5] }; };
+  const listed = async (page) => {
+    const nodes = await page.shadowNodes();
+    return { list: nodes.find((n) => n.attrs.includes('accounts')), last: nodes.find((n) => n.attrs.includes('u') && n.text === 'user12') };
+  };
+  let page = await open(ORIGIN + '/question', 800);
+  await page.click('#u');
+  check(await until(async () => (await listed(page)).last, 4000), '12 個都要列：' + JSON.stringify(await page.shadowTexts()));
+  await sleep(700);
+  let { list, last } = await listed(page);
+  const outer = await boxOf(page, list);
+  check((await boxOf(page, last)).top > outer.bottom, '一開始第 12 個在下面，看不到');
+  await page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: outer.left + 60, y: outer.top + 100, deltaX: 0, deltaY: 1500 });
+  await sleep(700);
+  ({ list, last } = await listed(page));
+  check(last, '捲動時清單不能收起來');
+  check((await boxOf(page, last)).bottom <= outer.bottom + 1, '用滾輪要捲得到第 12 個');
+  await page.clickShadow('user12', 'DIV');
+  check(await until(async () => (await value(page)) === 'user12,Pw-12'), '滑鼠要選得到第 12 個：' + (await value(page)));
+  await closePage(page);
+  page = await open(ORIGIN + '/question', 800);
+  await page.click('#u');
+  check(await until(async () => (await listed(page)).last, 4000), '要有清單');
+  await sleep(700);
+  await page.press('ArrowUp', 'ArrowUp', 38);
+  await sleep(200);
+  ({ list, last } = await listed(page));
+  check((await boxOf(page, last)).bottom <= (await boxOf(page, list)).bottom + 1, '按上鍵跳到最後一個，要捲到看得見');
+  await page.press('Enter', 'Enter', 13);
+  check(await until(async () => /^user\d\d,Pw-\d+$/.test(await value(page))), '鍵盤要選得到：' + (await value(page)));
+  await closePage(page);
+});
+
+test('小視窗搜尋：找到的比列出來的多，要寫共有幾筆；沒有更多就不寫', async () => {
+  await w.eval(`handlers['entries.import']({ rows: Array.from({ length: 25 }, (_, i) => ({ url: 'https://site' + i + '.example', username: 'u' + i, password: 'Pw-' + i })) }, ${fromOptions}).then(() => true)`);
+  const popup = await openPopup();
+  const search = async (text) => {
+    await popup.eval(`(() => { const s = document.getElementById('search'); s.value = '${text}'; s.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    await sleep(500);
+    return popup.eval("({ rows: document.querySelectorAll('#searchList .entry').length, text: document.getElementById('searchList').innerText })");
+  };
+  const many = await search('site');
+  check(many.rows === 20 && many.text.includes('共 25 筆，只列前 20 筆'), JSON.stringify(many));
+  const few = await search('site1');
+  check(few.rows === 11 && !few.text.includes('只列前'), JSON.stringify(few));
+  await closePage(popup);
+});
+
+test('管理頁：新增已經存過的帳號會先問，按取消什麼都不改，按確定才更新，備註都還在', async () => {
+  await w.eval(`handlers['entries.save']({ entry: { url: 'https://dup.example', username: 'someone', password: 'Old-1', note: '重要備註' } }, ${fromOptions}).then(() => true)`);
+  const page = await open('chrome-extension://' + extId + '/src/options/options.html', 1200);
+  const saved = () => w.eval("loadEntries().then((l) => l.map((e) => [e.password, e.note, e.history.length].join()).join('|'))");
+  for (const [answer, want] of [[false, 'Old-1,重要備註,0'], [true, 'New-2,重要備註,1']]) {
+    await page.eval(`(() => { window.__asked = []; window.confirm = (text) => (window.__asked.push(text), ${answer}); if (!document.getElementById('dialog').open) document.getElementById('add').click(); const v = { fUrl: 'dup.example/login', fUser: 'someone', fPass: 'New-2', fNote: '' }; for (const k in v) document.getElementById(k).value = v[k]; document.getElementById('fSave').click(); })()`);
+    await sleep(800);
+    const asked = await page.eval('window.__asked');
+    check(asked.length === 1 && asked[0].includes('dup.example 的「someone」已經存過'), '要先問：' + JSON.stringify(asked));
+    check((await saved()) === want, (answer ? '確定' : '取消') + '之後：' + (await saved()));
+    check((await page.eval("document.getElementById('dialog').open")) === !answer, '取消要留在對話框，剛才打的還在');
+  }
+  await closePage(page);
+});
+
 // 有些網頁一按下滑鼠、或游標一離開密碼欄，就把密碼換成別的，等到點擊已經來不及。odd 是看不出加密過的字串
 function earlySwapPage(url) {
   const [on, kind] = url.searchParams.get('mode').split('-');
@@ -8762,6 +8858,7 @@ const ROUTES = {
   // 登入後的網頁叫瀏覽器預先載入 /pre-next。等瀏覽器真的來要了，再過 1.5 秒才跳過去，最多等 20 秒。
   // 慢的電腦上瀏覽器可能很晚才開始預先載入，固定等幾秒的話，跳頁時下一頁還沒開始載入
   '/early-swap': earlySwapPage,
+  '/modal-login': modalLoginPage,
   '/two-boxes': twoBoxPage,
   '/pre-login': () => {
     preNextHits = 0;

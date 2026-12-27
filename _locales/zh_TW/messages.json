@@ -3445,5 +3445,13 @@
   "opt_confirm_remove_field": {
     "message": "要移除「$1」嗎？之後這一欄要自己打。",
     "description": "Asked before removing one saved sign-in field (such as a company code) from an account. $1 is the field name."
+  },
+  "opt_confirm_update_existing": {
+    "message": "$1 的「$2」已經存過，要更新嗎？原本的密碼會留在「舊密碼」。",
+    "description": "Asked when adding an account that is already saved. $1 is the site, $2 is the username. The quoted text at the end is opt_history_toggle without the number."
+  },
+  "pop_search_more": {
+    "message": "共 $2 筆，只列前 $1 筆",
+    "description": "Shown below the search results in the popup when there are more matches than listed. $1 is how many are listed, $2 is how many match."
   }
 }

@@ -1830,7 +1830,12 @@
       $('fError').textContent = t('opt_password_empty');
       return;
     }
-    const res = await send({ type: 'entries.save', entry, id: editingId || undefined });
+    const save = (ask) => send({ type: 'entries.save', entry, id: editingId || undefined, ask });
+    let res = await save(true);
+    if (res.ok && res.data.action === 'exists') {
+      if (!confirm(t('opt_confirm_update_existing', res.data.entry.host, nameOf(res.data.entry)))) return;
+      res = await save(false);
+    }
     if (!res.ok) {
       $('fError').textContent = res.error;
       return;

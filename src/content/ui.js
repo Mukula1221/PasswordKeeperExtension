@@ -143,6 +143,7 @@
     .dropdown { position: fixed; background: ${c.card}; border: 1px solid ${c.border}; border-radius: 10px; box-shadow: 0 10px 26px ${c.shadow}; min-width: 220px; max-width: 360px; overflow: hidden; }
     .dropdown .head { padding: 6px 12px; font-size: 11px; color: ${c.muted}; border-bottom: 1px solid ${c.divider}; }
     .dropdown .head.warn { padding: 8px 12px; font-size: 12px; color: ${c.warnText}; background: ${c.warnBg}; }
+    .dropdown .accounts { max-height: min(357px, calc(100vh - 120px)); overflow-y: auto; overscroll-behavior: contain; }
     .dropdown .item { display: flex; align-items: center; gap: 10px; padding: 8px 12px; cursor: pointer; }
     .dropdown .item:hover, .dropdown .item.active { background: ${c.selected}; }
     .dropdown .item .initial { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 7px; background: ${c.soft}; color: ${c.softText}; font-size: 12px; font-weight: 700; text-transform: uppercase; }
