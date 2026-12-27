@@ -55,6 +55,12 @@
     return Array.isArray(granted.data_collection) && granted.data_collection.includes('authenticationInfo');
   }
 
+  // 連不上時瀏覽器丟的是 TypeError，訊息是英文的，不能直接給使用者看
+  function failReason(err) {
+    if (err.name === 'AbortError') return t('bg_breach_timeout');
+    return err instanceof TypeError ? t('bg_breach_offline') : err.message;
+  }
+
   // 回傳 { checked: 檢查了幾筆, found: [{ id, count }] }，found 只列出現在外洩名單裡的帳號
   async function checkBreaches() {
     if (!(await consentGiven())) throw new Error(t('bg_breach_no_consent'));
@@ -75,7 +81,7 @@
         try {
           counts = await fetchRange(prefix);
         } catch (err) {
-          throw new Error(t('bg_breach_failed', err.name === 'AbortError' ? t('bg_breach_timeout') : err.message));
+          throw new Error(t('bg_breach_failed', failReason(err)));
         }
         for (const { id, suffix } of list) if (counts.has(suffix)) found.push({ id, count: counts.get(suffix) });
       }

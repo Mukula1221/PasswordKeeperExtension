@@ -3030,6 +3030,10 @@
   "bg_breach_timeout": {
     "message": "the connection timed out"
   },
+  "bg_breach_offline": {
+    "message": "couldn't reach Have I Been Pwned. Check your network and try again.",
+    "description": "Follows the colon in bg_breach_failed."
+  },
   "bg_not_backup_file": {
     "message": "This isn't a Password Keeper backup file"
   },

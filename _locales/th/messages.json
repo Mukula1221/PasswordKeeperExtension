@@ -3030,6 +3030,10 @@
   "bg_breach_timeout": {
     "message": "การเชื่อมต่อหมดเวลา"
   },
+  "bg_breach_offline": {
+    "message": "เชื่อมต่อ Have I Been Pwned ไม่ได้ ตรวจสอบเครือข่ายแล้วลองอีกครั้ง",
+    "description": "Follows the colon in bg_breach_failed."
+  },
   "bg_not_backup_file": {
     "message": "ไฟล์นี้ไม่ใช่ไฟล์สำรองของผู้ดูแลรหัสผ่าน"
   },

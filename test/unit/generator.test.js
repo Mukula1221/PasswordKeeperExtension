@@ -220,4 +220,8 @@ test('外洩檢查：網頁叫不到；連不上時回錯誤訊息', async () =>
   const res = await bg.send({ type: 'breach.check' }, OPTIONS);
   assert.equal(res.ok, false);
   assert.equal(res.error, bg.text('bg_breach_failed', 'HTTP 503'));
+  // 沒有網路時瀏覽器丟的是 TypeError，訊息是英文的「Failed to fetch」
+  bg.run("(globalThis.fetch = async () => { throw new TypeError('Failed to fetch'); }, true)");
+  const offline = await bg.send({ type: 'breach.check' }, OPTIONS);
+  assert.equal(offline.error, bg.text('bg_breach_failed', bg.text('bg_breach_offline')));
 });

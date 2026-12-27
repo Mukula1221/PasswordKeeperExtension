@@ -3030,6 +3030,10 @@
   "bg_breach_timeout": {
     "message": "連線超過時間"
   },
+  "bg_breach_offline": {
+    "message": "連袂著 Have I Been Pwned，檢查網路了後才閣試。",
+    "description": "Follows the colon in bg_breach_failed."
+  },
   "bg_not_backup_file": {
     "message": "這毋是密碼小管家的備份檔"
   },
