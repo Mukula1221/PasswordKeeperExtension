@@ -33,17 +33,17 @@
       },
       notes: {
         zh_TW: [
-          '圖形驗證碼每次都不一樣，要自己打。開了「自動填完按登入」的網站，驗證碼還空著時不會按。',
+          '圖形驗證碼每次都不一樣，要自己打。有些網站看不出哪一欄是驗證碼，第一次會問要不要記，登入幾次之後就不再記。開了「自動填完按登入」的網站，驗證碼還空著時不會按。',
           '第一次打開網路銀行、還沒存過時，點密碼欄還是會有「產生強密碼」，存過一次之後就不會。',
           '其他欄位會放進加密備份，匯出的 CSV 裡沒有。',
         ],
         en: [
-          'Image codes change every time, so you still type them yourself. On sites with "Sign in after autofill" turned on, nothing is clicked while the code is empty.',
+          'Image codes change every time, so you still type them yourself. On some sites a code field can\'t be recognized at first, so you may be asked to save it once. It\'s dropped after a few sign-ins. On sites with "Sign in after autofill" turned on, nothing is clicked while the code is empty.',
           'The first time you open an online banking page, before anything is saved, clicking the password field still offers "Generate a strong password". It stops once the account is saved.',
           'The other fields are included in encrypted backups, but not in exported CSV files.',
         ],
         ja: [
-          '画像認証は毎回変わるため、自分で入力します。「自動入力後にログイン」をオンにしたサイトでも、画像認証が空のうちはクリックしません。',
+          '画像認証は毎回変わるため、自分で入力します。画像認証の欄だと分からないサイトでは、最初に保存するか確認することがありますが、何度かログインすると保存しなくなります。「自動入力後にログイン」をオンにしたサイトでも、画像認証が空のうちはクリックしません。',
           'ネットバンキングを初めて開いて、まだ保存していないときは、パスワード欄をクリックすると「強力なパスワードを生成」が表示されます。一度保存すると表示されなくなります。',
           '他の入力欄は暗号化バックアップに含まれますが、エクスポートした CSV には含まれません。',
         ],

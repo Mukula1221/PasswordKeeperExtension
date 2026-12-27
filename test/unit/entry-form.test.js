@@ -79,28 +79,41 @@ test('1.28.0 存錯的網銀帳號：登入一次就改對，只有一筆，存�
   }
 });
 
-test('像驗證碼的欄位：第一次照記，第二次打的不一樣就不再記，也不問', async () => {
+// 登入一次，回傳第一欄存成什麼、有沒有問
+async function typeFirst(bg, value, { answer = true } = {}) {
+  await doLogin(bg, { fields: bankForm(value) });
+  const decision = await ask(bg);
+  if (decision.pending && answer) await save(bg, decision);
+  const { fill, value: saved, next, once } = (await entries(bg))[0].form.fields[0];
+  return { asked: !!decision.pending, fill, saved, next, once };
+}
+
+test('其他欄位每次打的都不一樣，是驗證碼：第二次不問，第三次起不再記，也不問', async () => {
   const bg = await fresh();
-  const withCode = (value) => ({ fields: [field('companyCode', 'value', value, { code: true }), field('id', 'user', '', { secret: false }), field('pw', 'pass')] });
-  await doLogin(bg, { username: 'E1', fields: withCode('1111') });
-  await save(bg, await ask(bg));
-  assert.equal((await entries(bg))[0].form.fields[0].value, '1111');
-  await doLogin(bg, { username: 'E1', fields: withCode('2222') });
-  assert.equal((await ask(bg)).pending, null, '不問');
-  assert.deepEqual((await entries(bg))[0].form.fields[0], { name: 'companyCode', label: 'companyCode', secret: false, code: true, fill: 'none' });
-  await doLogin(bg, { username: 'E1', fields: withCode('3333') });
-  assert.equal((await ask(bg)).pending, null, '之後也不問');
+  assert.deepEqual(await typeFirst(bg, '1111'), { asked: true, fill: 'value', saved: '1111', next: undefined, once: undefined });
+  assert.deepEqual(await typeFirst(bg, '2222'), { asked: false, fill: 'value', saved: '1111', next: '2222', once: undefined });
+  const { data } = await bg.send({ type: 'entries.forHost' }, page(SITE + '/login'));
+  assert.equal(data.entries[0].form.fields[0].fill, 'none', '還不確定的時候先不填');
+  assert.ok(!JSON.stringify(data).includes('1111') && !JSON.stringify(data).includes('2222'), '內容也不交給網頁');
+  assert.deepEqual(await typeFirst(bg, '3333'), { asked: false, fill: 'none', saved: undefined, next: undefined, once: true });
+  assert.deepEqual(await typeFirst(bg, '4444'), { asked: false, fill: 'none', saved: undefined, next: undefined, once: true });
 });
 
-test('一般的欄位換了內容：問要不要更新', async () => {
+test('其他欄位換了新的：連續兩次打一樣的才問；只打錯一次的不影響', async () => {
   const bg = await fresh();
-  await doLogin(bg);
-  await save(bg, await ask(bg));
-  await doLogin(bg, { fields: bankForm('ID-2') });
-  const decision = await ask(bg);
-  assert.equal(decision.withForm, true);
-  await save(bg, decision);
-  assert.equal((await entries(bg))[0].form.fields[0].value, 'ID-2');
+  await typeFirst(bg, 'ID-1');
+  assert.equal((await typeFirst(bg, 'ID-typo')).asked, false);
+  assert.deepEqual(await typeFirst(bg, 'ID-1'), { asked: false, fill: 'value', saved: 'ID-1', next: undefined, once: undefined }, '打錯一次，改回來就沒事');
+  await typeFirst(bg, 'ID-2');
+  assert.deepEqual(await typeFirst(bg, 'ID-2'), { asked: true, fill: 'value', saved: 'ID-2', next: undefined, once: undefined });
+});
+
+test('這次空著的欄位，記住的留著，不問', async () => {
+  const bg = await fresh();
+  await typeFirst(bg, 'ID-1');
+  await doLogin(bg, { fields: { fields: [field('CustID', 'none', '', { secret: false }), field('UserId', 'user'), field('UserPswd', 'pass')] } });
+  assert.equal((await ask(bg)).pending, null);
+  assert.equal((await entries(bg))[0].form.fields[0].value, 'ID-1');
 });
 
 test('使用者調整過哪一欄是什麼：之後登入照調整的，不改回去，也不問', async () => {
@@ -162,7 +175,7 @@ test('網頁只能改自己網站的帳號怎麼填，不能改密碼；移除�
   assert.equal((await entries(bg))[0].password, 'Test-Only-pw');
   assert.ok((await bg.send({ type: 'entries.removeField', id, index: 0 }, OPTIONS)).ok);
   const [saved] = await entries(bg);
-  assert.deepEqual([saved.form.fields[0].fill, saved.form.fields[0].value, saved.password], ['none', undefined, 'Test-Only-pw']);
+  assert.deepEqual([saved.form.fields[0].fill, saved.form.fields[0].value, saved.form.fields[0].once, saved.password], ['none', undefined, true, 'Test-Only-pw'], '以後要自己打');
 });
 
 test('填入時網頁拿得到登入框，沒有的帳號不多一個欄位；改密碼、改備註時留著', async () => {

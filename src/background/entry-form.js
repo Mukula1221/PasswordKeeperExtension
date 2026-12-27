@@ -14,8 +14,11 @@
   function normalizeField(raw) {
     if (!raw || typeof raw !== 'object' || !FILLS.includes(raw.fill) || !isText(raw.name, 200) || !isText(raw.label, 40)) return null;
     const field = { name: raw.name, label: raw.label, secret: raw.secret === true, code: raw.code === true, fill: raw.fill };
+    // once 是每次要使用者自己打的，next 見 reconcileField()
+    if (raw.fill === 'none' && raw.once === true) return { ...field, once: true };
     if (raw.fill !== 'value') return field;
-    return raw.value && isText(raw.value, 1000) ? { ...field, value: raw.value } : null;
+    if (!raw.value || !isText(raw.value, 1000)) return null;
+    return { ...field, value: raw.value, ...(raw.next && isText(raw.next, 1000) ? { next: raw.next } : {}) };
   }
 
   // 有一欄不對就整份不收，只收一半會填錯欄
@@ -59,33 +62,46 @@
     return !entry.form && !!form && [username, ...form.fields.map((f) => f.value)].filter(Boolean).includes(entry.password);
   }
 
-  // 名稱像驗證碼的，這次打的跟上次不一樣就是一次性的，不再記。使用者選過「不要填」的也不再記
-  function settle(saved, next) {
-    if (!saved || !sameShape(saved, next)) return next;
-    const fields = next.fields.map((f, i) => {
-      const old = saved.fields[i];
-      const changed = f.code && old.fill === 'value' && old.value !== f.value;
-      if (f.fill !== 'value' || (old.fill !== 'none' && !changed)) return f;
-      const { value, ...rest } = f;
-      return { ...rest, fill: 'none' };
+  // 其中一欄這次打了 now，記住的是 old。回傳要記成什麼。
+  // 跟記住的不一樣時先放在 next 等下一次：又打一樣的就是換了，又不一樣就是驗證碼這種一次性的，記 once，之後都不填。
+  // 看打的內容，不看欄位叫什麼
+  function reconcileField(old, now) {
+    const { value, ...field } = now;
+    if (old.fill === 'none') return { ...field, fill: 'none', ...(old.once ? { once: true } : {}) };
+    if (old.fill !== 'value' || value === old.value || value === old.next) return now;
+    return old.next ? { ...field, fill: 'none', once: true } : { ...field, fill: 'value', value: old.value, next: value };
+  }
+
+  // 這次登入的登入框 now 跟記住的 saved 合起來。
+  // form 是要記的，ask 是要不要問使用者，changed 是跟記住的有沒有不一樣
+  function reconcile(saved, now) {
+    if (!saved || !sameShape(saved, now)) return { form: now, ask: true, changed: true };
+    const fields = now.fields.map((f, i) => {
+      // 這次空著的，使用者可能只是沒打
+      if (f.fill === 'none') return saved.fields[i];
+      return f.fill === 'value' ? reconcileField(saved.fields[i], f) : f;
     });
-    return { ...next, fields };
+    const same = (key) => fields.every((f, i) => f[key] === saved.fields[i][key]);
+    const ask = !same('fill') ? fields.some((f, i) => f.fill !== saved.fields[i].fill && f.fill !== 'none') : fields.some((f, i) => f.fill === 'value' && f.value !== saved.fields[i].value);
+    return { form: { ...now, fields }, ask, changed: !['fill', 'value', 'next', 'once'].every(same) };
   }
-
-  // 沒有新的東西要記。這次空著的不算，使用者可能只是沒打
-  function sameForm(saved, next) {
-    if (!saved || !sameShape(saved, next)) return false;
-    return next.fields.every((f, i) => f.fill === 'none' || (f.fill === saved.fields[i].fill && f.value === saved.fields[i].value));
-  }
-
-  // 有哪幾欄從記著變成不記
-  const dropped = (saved, next) => next.fields.map((f, i) => i).filter((i) => next.fields[i].code && next.fields[i].fill === 'none' && saved.fields[i].fill === 'value');
 
   function withoutValue(form, indexes) {
     const fields = form.fields.map((f, i) => {
       if (!indexes.includes(i) || f.fill !== 'value') return f;
-      const { value, ...rest } = f;
-      return { ...rest, fill: 'none' };
+      const { value, next, ...rest } = f;
+      return { ...rest, fill: 'none', once: true };
+    });
+    return { ...form, fields };
+  }
+
+  // 交給網頁的。還不確定要填什麼的那幾欄先不填，內容也不給。wait 是要使用者自己打，自動登入不能空著按
+  function forPage(form) {
+    const fields = form.fields.map((f) => {
+      if (f.once) return { ...f, wait: true };
+      if (!f.next) return f;
+      const { value, next, ...rest } = f;
+      return { ...rest, fill: 'none', wait: true };
     });
     return { ...form, fields };
   }
@@ -93,5 +109,5 @@
   // 問的時候要告訴使用者還會記哪幾欄，只給名稱
   const alsoSaves = (form) => form.fields.filter((f) => f.fill === 'value').map((f) => f.label);
 
-  PK.entryForm = { alsoSaves, asSaved, dropped, isPasswordChange, misread, normalizeForm, sameForm, settle, withoutValue };
+  PK.entryForm = { alsoSaves, asSaved, forPage, isPasswordChange, misread, normalizeForm, reconcile, withoutValue };
 })();

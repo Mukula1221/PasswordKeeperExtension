@@ -322,7 +322,7 @@
       if (!at) continue;
       const els = at.map((i) => inputs[i] || null);
       const [user, pass] = ['user', 'pass'].map((fill) => els[form.fields.findIndex((f) => f.fill === fill)] || null);
-      const blank = els.filter((el, i) => el && form.fields[i].fill === 'none');
+      const blank = els.filter((el, i) => el && form.fields[i].fill === 'none' && !form.fields[i].wait);
       return { ...g, kind: 'login', user, pass, passList: [pass], els, blank };
     }
     return null;
@@ -772,6 +772,9 @@
       const at = inputs.indexOf(input);
       if (at >= 0 && !chosen.includes(key) && chosen[at] === 'none') chosen[at] = key;
     }
+    // 存的時候空著也登入得了的，才可以一直空著。其他選「不要填」的，自動登入不能空著按
+    const canBlank = inputs.map((_, i) => chosen[i] === 'none');
+    if (entry.form) find(entry.form, pageFields).forEach((at, i) => at >= 0 && saved[i].wait && (canBlank[at] = false));
     const before = inputs.map((input) => input.value);
     const valueOf = (key) => (key === 'user' ? entry.username : key === 'pass' ? entry.password : saved[Number(key.slice(5))].value);
 
@@ -792,9 +795,10 @@
       },
       async onSave(now) {
         const fields = pageFields.map(({ value, ...f }, i) => {
-          if (['user', 'pass', 'none'].includes(now[i])) return { ...f, fill: now[i] };
-          const text = now[i] === 'typed' ? inputs[i].value.trim() : valueOf(now[i]);
-          return text ? { ...f, fill: 'value', value: text } : { ...f, fill: 'none' };
+          if (now[i] === 'user' || now[i] === 'pass') return { ...f, fill: now[i] };
+          const text = now[i] === 'typed' ? inputs[i].value.trim() : now[i] === 'none' ? '' : valueOf(now[i]);
+          if (text) return { ...f, fill: 'value', value: text };
+          return canBlank[i] ? { ...f, fill: 'none' } : { ...f, fill: 'none', once: true };
         });
         const res = await send({ type: 'entries.saveForm', id: entry.id, form: { fields } });
         if (!res.ok) {

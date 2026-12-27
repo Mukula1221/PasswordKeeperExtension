@@ -177,15 +177,12 @@
     if (keys.length) await chrome.storage.session.remove(keys);
   }
 
-  // 像驗證碼的欄位打的跟上次不一樣，不再記，不用問使用者
-  async function dropCodes(existing, form) {
-    if (!form || !existing.form) return;
-    const indexes = PK.entryForm.dropped(existing.form, form);
-    if (!indexes.length) return;
-    await PK.vault.modifyEntries((entries) => {
+  // 其他欄位只是跟上次不一樣，還不用問使用者，見 entry-form.js 的 reconcile()
+  function noteForm(existing, form) {
+    return PK.vault.modifyEntries((entries) => {
       const entry = entries.find((e) => e.id === existing.id);
       if (!entry || !entry.form) return false;
-      entry.form = PK.entryForm.withoutValue(entry.form, indexes);
+      entry.form = form;
       entry.updatedAt = Date.now();
       return true;
     });
@@ -217,10 +214,9 @@
     if (wrong) existing = wrong;
     const samePassword = !!existing && existing.password === p.password;
     const withExtra = !!p.extra && !(existing && PK.entries.sameExtra(existing.extra, p.extra));
-    const form = p.fields && PK.entryForm.settle(existing && existing.form, p.fields);
-    const withForm = !!form && !PK.entryForm.sameForm(existing && existing.form, form);
+    const { form = null, ask: withForm = false, changed = false } = p.fields ? PK.entryForm.reconcile(existing && existing.form, p.fields) : {};
     if (samePassword && !withExtra && !withForm) {
-      await dropCodes(existing, form);
+      if (changed) await noteForm(existing, form);
       await finishPendingIf(tabId, stillSame);
       await PK.vault.touchEntry(existing.id);
       return { pending: null, mode: null };

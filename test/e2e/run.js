@@ -616,6 +616,9 @@ const MANY = {
   玉山: { html: () => { const r = Math.random().toString(36).slice(2); return '<input name="id" id="a-' + r + '-1" placeholder="請輸入身分證字號"><input name="userName" id="a-' + r + '-2" type="password" placeholder="請輸入使用者名稱"><input name="pxssword" id="a-' + r + '-3" type="password" placeholder="請輸入使用者密碼">'; }, type: ['ID-1', 'demo88user', 'right'], user: 'demo88user', also: ['請輸入身分證字號'] },
   台新: { div: true, html: '<input type="password" placeholder="身分證字號"><input type="password" placeholder="使用者代號"><input type="password" placeholder="使用者密碼"><input type="text" placeholder="驗證碼">', type: ['ID-1', 'demo88user', 'right', '1234'], user: 'demo88user', also: ['身分證字號'] },
 };
+// 圖形是一般網站的圖形驗證碼，名稱看不出是驗證碼
+MANY.圖形 = { html: '<input name="username"><input name="password" type="password"><input name="pic">' };
+
 // fail 是登入失敗退回同一頁。swap 是一按登入就把每一欄換成加密後的字串。change 是同一個網站的改密碼頁。
 // renamed 是網站改版換了其中一欄的名稱和提示文字
 function manyPage(url) {
@@ -637,6 +640,8 @@ const manyValues = (page) => page.eval(`Array.from(document.querySelectorAll('in
 async function typeMany(page, texts) {
   await page.eval(`document.querySelector('input').focus()`);
   for (const [i, text] of texts.entries()) {
+    // null 是已經填好的，不用打
+    if (text === null) continue;
     await sleep(250);
     await page.press('Escape', 'Escape', 27);
     await page.eval(`(() => { const e = document.querySelectorAll('input')[${i}]; e.focus(); e.select(); })()`);
@@ -660,6 +665,7 @@ const saveMany = async (page) => {
 };
 
 for (const [site, { type, user, also }] of Object.entries(MANY)) {
+  if (!type) continue;
   test('三欄登入：' + site + '，每一欄都記起來，下次一起填好', async () => {
     let page = await loginMany(site);
     check(await until(async () => (await safeUrl(page)).includes('/many/home')), '要登入到首頁');
@@ -794,6 +800,30 @@ test('三欄登入：存過的網銀，點密碼欄看得到帳號，不再跳�
   await closePage(page);
 });
 
+test('三欄登入：認不出名稱的圖形驗證碼，第三次登入起不再問、不再填，自動登入也不會空著按', async () => {
+  const login = async (code) => {
+    const page = await open(manyUrl('圖形'), 900);
+    if (!(await manyValues(page))[1]) await typeMany(page, ['E12345', 'right', code]);
+    else await typeMany(page, [null, null, code]);
+    await page.click('button');
+    await until(async () => (await safeUrl(page)).includes('/many/home'));
+    const asked = await until(async () => (await page.shadowTexts()).some((t) => /^要(儲存|更新|記住)/.test(t)), 1500);
+    if (asked) await saveMany(page);
+    await closePage(page);
+    return !!asked;
+  };
+  check(await login('AB12'), '第一次要問');
+  check(!(await login('CD34')), '第二次不一樣，不問');
+  check(!(await login('EF56')), '第三次也不問');
+  const [saved] = await manySaved();
+  check(saved.form.fields[2].fill === 'none' && !JSON.stringify(saved).includes('AB12'), '驗證碼不能留著：' + JSON.stringify(saved));
+  await w.eval(`handlers['autoSubmit.set']({ host: '127.0.0.1', enabled: true })`);
+  const page = await open(manyUrl('圖形'), 2500);
+  check((await manyValues(page)).join() === 'E12345,right,', '帳號密碼照填，驗證碼空著：' + (await manyValues(page)));
+  check((await page.eval('window.__pressed')) === 0, '驗證碼空著不能按');
+  await closePage(page);
+});
+
 test('三欄登入：小視窗和管理頁的帳號只露頭尾，身分證字號遮起來，可以看、可以移除', async () => {
   await seedMany('臺銀');
   const hidden = (text, where) => check(text.includes('de••••er') && !/demo88user|ID-1/.test(text), where + ' 只能露頭尾：' + text.slice(0, 300));
@@ -833,10 +863,15 @@ test('三欄登入：小視窗和管理頁的帳號只露頭尾，身分證字�
 
 // 打開清單，按「填錯了？」，等標籤可以點
 async function openLabels(page, field = 'input') {
-  await page.eval('document.activeElement.blur()');
-  await page.click(field);
-  check(await until(async () => (await page.shadowTexts()).includes('填錯了？')), '清單要有「填錯了？」：' + JSON.stringify(await page.shadowTexts()));
-  await sleep(700);
+  const listed = async () => (await page.shadowTexts()).includes('填錯了？');
+  // 剛改過視窗大小時，瀏覽器的通知可能晚到，清單會收起來，再開一次
+  for (let i = 0; i < 3; i++) {
+    await page.eval('document.activeElement.blur()');
+    await page.click(field);
+    check(await until(listed), '清單要有「填錯了？」：' + JSON.stringify(await page.shadowTexts()));
+    await sleep(700);
+    if (await listed()) break;
+  }
   await page.clickShadow('填錯了？', 'DIV');
   check(await until(async () => (await page.shadowTexts()).includes('每一欄要填什麼？')), '要出現橫條');
   await sleep(700);
