@@ -126,7 +126,7 @@
 
   // inputs 是網頁上的欄位，names 是每一欄的名稱（給讀螢幕軟體），chosen 是每一欄現在選的 key。
   // choices 是 { key, label, hint }，一定要有 typed（記住使用者打的）和 none（不要填）。
-  // meant(事件, 畫面, 出現的時間, watchSeen 的結果) 判斷是不是使用者真的要按，見 content.js 的 userMeant。
+  // meant(事件, 畫面, 出現的時間, watchSeen 的結果) 判斷是不是使用者真的要按，見 user-meant.js。
   // onChange(chosen, 換了哪幾欄)、onSave(chosen)、onCancel()。
   function open({ inputs, names, choices, chosen, texts, armMs, meant, onChange, onSave, onCancel }) {
     close();

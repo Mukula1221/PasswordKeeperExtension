@@ -196,7 +196,7 @@ const pickHint = (page) => shadowWithClass(page, 'pick-hint');
 
 // 等確認卡片出現，而且可以點了才回來。點卡片上任何東西（選項、取消、儲存）之前都要先過這裡。
 // 選好按鈕後，content script 還會攔 300 毫秒的點擊，怕網頁收到放開滑鼠後補發的 click。
-// 卡片出現後 500 毫秒內，content script 不收「儲存」，防點擊劫持：網頁可能趁使用者正要點別的東西時，把卡片叫到滑鼠底下（content.js 的 ARM_MS）。
+// 卡片出現後 500 毫秒內，content script 不收「儲存」，防點擊劫持：網頁可能趁使用者正要點別的東西時，把卡片叫到滑鼠底下（user-meant.js 的 ARM_MS）。
 // 兩個都躲過去，要在卡片出現之後再等 700 毫秒。
 async function pickCard(page) {
   const found = await shadowWithClass(page, 'banner');
