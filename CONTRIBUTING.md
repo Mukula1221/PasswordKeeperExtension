@@ -311,7 +311,7 @@ node test/e2e/shards.js
 2. 在 `src/options/changelog.js` 最上面加這一版的說明。
 3. 執行 `node tools/changelog.js` 更新 `CHANGELOG.md`。
 4. 執行 `node tools/check.js` 和 e2e 測試。
-5. commit，推上 GitHub。到 Actions 頁面按 E2E 的「Run workflow」，分支選這一版的分支，Edge、Chrome、Firefox 三種都過了再往下。Edge、Chrome 各切成 9 份同時跑，在 Actions 頁面會看到 `edge 1/9` 到 `edge 9/9`。
+5. commit，推上 GitHub。到 Actions 頁面按 E2E 的「Run workflow」，分支選這一版的分支，Edge、Chrome、Firefox 三種都過了再往下。Edge、Chrome 各切成 9 份同時跑，在 Actions 頁面會看到 `edge 1/9` 到 `edge 9/9`，大約 5 分鐘（2026-12-28 量的）。
 6. 合併到 `main` 之後，在 `main` 打標籤，推上 GitHub。標籤一定要 `v` 開頭，像 `1.13.0` 這種沒有 `v` 的標籤不會觸發發布：
 
    ```bash
@@ -328,7 +328,7 @@ node test/e2e/shards.js
    3. 打包並建立標題是 `v1.14.0` 的 Release，附上 `password-keeper-1.14.0.zip`、`password-keeper-1.14.0-chromium-store.zip`、`password-keeper-1.14.0-firefox.zip` 和各自的 `.sha256`。Release 頁面上 GitHub 自己加的「Source code (zip)」是原始碼，不能直接載入，要下載的是 `password-keeper-版本號.zip`。
    4. 替三個 zip 加上建置來源證明，驗證的指令在 `README.md` 的「下載安裝」。這一段失敗時 Release 已經有了，到 Actions 頁面按「Re-run failed jobs」只會重做證明。
 
-   整個大約要等 6 分鐘，幾乎都是 e2e 的時間（2026-12-28 用每個案例的秒數推算的）。
+   整個大約要等 6 分鐘，幾乎都是 e2e 的時間（2026-12-28 量到 e2e 4.2 分鐘，其他步驟加起來大約 1.5 分鐘）。
 
    測試沒過時，先到那一次的摘要頁看哪個案例沒過，偶發的按「Re-run failed jobs」，只會重跑沒過的那一份。真的要改程式時，刪掉標籤、修好、再推一次。刪標籤的指令（以 `v1.22.3` 為例）：
 

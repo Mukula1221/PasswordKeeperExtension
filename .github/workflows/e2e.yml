@@ -2,6 +2,7 @@ name: E2E
 
 # 把擴充功能裝進真的 Edge、Chrome 跑完整流程，Firefox 另外跑主要流程。
 # Edge、Chrome 的案例各切成 9 份，9 台機器同時跑，每台只開一個瀏覽器。一台開好幾個的話，機器太忙，案例會誤報。
+# 2026-12-28 在 GitHub 上量的時間：三種瀏覽器一起跑 4.5 分鐘，只跑 Edge 4.2 分鐘。
 # 推 v1.2.3 這種標籤發版時，release.yml 會自動呼叫這個檔，只跑 Edge，9 份全過才建 Release。
 # 手動要跑時到 Actions 頁面按「Run workflow」，Edge、Chrome、Firefox 都會跑。勾「只跑 Edge」就跟發版時跑的一樣。
 on:
