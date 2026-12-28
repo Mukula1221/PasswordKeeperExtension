@@ -60,7 +60,7 @@ test/                測試頁、單元測試和 e2e 測試
 | `src/content/texts.js` | 網頁上顯示的文字，和管理頁選的介面語言、色系。 |
 | `src/content/user-meant.js` | 擋點擊劫持：先確認是真人按的、畫面也看得見，才照做。 |
 | `src/content/save-banner.js` | 「要儲存嗎？」的提示。 |
-| `src/content/dropdown.js` | 點帳號、密碼欄時跳出的帳號清單，和帳號欄右邊的小鎖頭。 |
+| `src/content/dropdown.js` | 點帳號、密碼欄時跳出的帳號清單和鎖定提示，和帳號欄右邊的小鎖頭。 |
 | `src/content/auto-click.js` | 自動點選：等使用者選過的按鈕出現就點，按了登出就暫停。 |
 | `src/content/picker.js` | 讓使用者在網頁上選自動點選要按哪一顆。 |
 | `src/content/ui.js` | 網頁上的畫面都畫在一個 closed shadow DOM 裡，這個檔負責建它和建元素的小工具。 |
@@ -75,7 +75,7 @@ test/                測試頁、單元測試和 e2e 測試
 | `src/content/login-form.js` | 三欄以上的登入框，看哪一欄是帳號、密碼、其他欄位，下次打開對不對得上。 |
 | `src/content/field-labels.js` | 「填錯了？」的畫面：欄位旁邊的標籤和選單。 |
 | `src/popup/` | 工具列圖示點開的小視窗，含搜尋、產生密碼、備份提醒和解鎖。 |
-| `src/unlock/` | 從小視窗按「用 Windows Hello 解鎖」開出來的獨立解鎖視窗。 |
+| `src/unlock/` | 獨立的解鎖視窗。從小視窗按解鎖、或點網頁上的鎖定提示打開，由 `src/background/unlock-window.js` 負責，同時只開一個。 |
 | `src/welcome/` | 第一次安裝時自動打開的引導頁，分兩步設自動備份和保護方式。什麼時候打開由 `src/background/welcome.js` 決定。 |
 | `src/options/options.html` | 管理頁的畫面。 |
 | `src/options/options.js` | 管理頁的進入點：讀資料、鎖住時只留驗證畫面、收背景程式的通知。 |

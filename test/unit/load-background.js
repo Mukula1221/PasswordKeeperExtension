@@ -85,6 +85,27 @@ function events() {
   return { listeners, addListener: (fn) => listeners.push(fn), removeListener() {} };
 }
 
+// open 是開著的視窗。要模擬使用者關掉視窗，就把它從 open 刪掉，之後再動它會跟瀏覽器一樣丟錯誤
+function fakeWindows() {
+  const open = new Map();
+  const updates = [];
+  let nextId = 1;
+  return {
+    open,
+    updates,
+    async create(options) {
+      const id = nextId++;
+      open.set(id, structuredClone(options));
+      return { id };
+    },
+    async update(id, change) {
+      if (!open.has(id)) throw new Error('No window with id: ' + id + '.');
+      updates.push({ id, ...structuredClone(change) });
+      return { id };
+    },
+  };
+}
+
 function fakeChrome(origin) {
   const local = memoryStorage();
   const session = memoryStorage();
@@ -126,7 +147,7 @@ function fakeChrome(origin) {
     commands: { onCommand: events() },
     webRequest: { onAuthRequired: events() },
     downloads: { download: async () => 1, search: async () => [], removeFile: async () => undefined },
-    windows: { create: async () => ({ id: 9 }) },
+    windows: fakeWindows(),
     // 載入解壓縮的開發版。測試商店版時改成 normal。
     management: { getSelf: async () => ({ installType: 'development' }) },
   };

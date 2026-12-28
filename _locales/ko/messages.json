@@ -2827,8 +2827,8 @@
     "description": "Same as cs_generate_filled_copied, when copying to the clipboard wasn't allowed."
   },
   "cs_dropdown_locked": {
-    "message": "잠겨 있습니다. 툴바의 자물쇠 아이콘을 클릭해 본인 인증을 하면 자동으로 입력됩니다.",
-    "description": "Shown under a sign-in field while App lock is locked."
+    "message": "잠겨 있습니다. 여기를 클릭해 본인 인증을 하면 자동으로 입력됩니다.",
+    "description": "Shown under a sign-in field while App lock is locked. Clicking it opens the unlock window."
   },
   "cs_dropdown_choose_account": {
     "message": "$1 — 입력할 계정 선택",

@@ -145,6 +145,7 @@
     .dropdown .head.warn { padding: 8px 12px; font-size: 12px; color: ${c.warnText}; background: ${c.warnBg}; }
     .dropdown .accounts { max-height: min(357px, calc(100vh - 120px)); overflow-y: auto; overscroll-behavior: contain; scrollbar-color: ${c.fieldBorder} ${c.card}; }
     .dropdown .item { display: flex; align-items: center; gap: 10px; padding: 8px 12px; cursor: pointer; }
+    .dropdown .item.locked { background: ${c.warnBg}; }
     .dropdown .item:hover, .dropdown .item.active { background: ${c.selected}; }
     .dropdown .item .initial { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 7px; background: ${c.soft}; color: ${c.softText}; font-size: 12px; font-weight: 700; text-transform: uppercase; }
     .dropdown .item.active .initial { background: ${c.primary}; color: ${c.onPrimary}; }
@@ -154,8 +155,8 @@
     .dropdown .item.gen { border-bottom: 1px solid ${c.divider}; }
     .dropdown .item.gen .u, .dropdown .item.more .u { color: ${c.link}; }
     .dropdown .item.more { border-top: 1px solid ${c.divider}; }
-    .dropdown .item.locked { color: ${c.warnText}; background: ${c.warnBg}; cursor: default; font-size: 13px; }
     .dropdown .item .u { font-weight: 600; word-break: break-all; }
+    .dropdown .item.locked .u { color: ${c.warnText}; font-size: 13px; font-weight: 400; word-break: normal; }
     .dropdown .item .h { font-size: 11px; color: ${c.muted}; }
     .field-icon { position: fixed; display: flex; align-items: center; justify-content: center; padding: 4px; border-radius: 6px; background: ${c.soft}; color: ${c.softText}; pointer-events: none; }
     .field-icon * { color: inherit; }

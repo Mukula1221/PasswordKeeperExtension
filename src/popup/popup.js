@@ -321,8 +321,8 @@
 
   // 小視窗一失去焦點就會關掉，系統的驗證視窗一跳出來它就沒了，所以要開一個獨立的小視窗來做
   $('helloBtn').addEventListener('click', async () => {
-    await chrome.windows.create({ url: chrome.runtime.getURL('src/unlock/unlock.html'), type: 'popup', width: 460, height: 300, focused: true });
-    window.close();
+    const res = await sendOrToast({ type: 'lock.openWindow' });
+    if (res.ok) window.close();
   });
 
   $('lockNow').addEventListener('click', async () => {

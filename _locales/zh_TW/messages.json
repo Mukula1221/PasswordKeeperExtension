@@ -2827,8 +2827,8 @@
     "description": "Same as cs_generate_filled_copied, when copying to the clipboard wasn't allowed."
   },
   "cs_dropdown_locked": {
-    "message": "已鎖定。點工具列的鎖頭圖示驗證身分，就會自動填入。",
-    "description": "Shown under a sign-in field while App lock is locked."
+    "message": "已鎖定。點這裡驗證身分，就會自動填入。",
+    "description": "Shown under a sign-in field while App lock is locked. Clicking it opens the unlock window."
   },
   "cs_dropdown_choose_account": {
     "message": "$1 — 選一個帳號填入",

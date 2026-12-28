@@ -9,6 +9,13 @@
       return PK.lock.lockStatus();
     },
 
+    // 回傳 false 是已經沒鎖了，網頁上的鎖定提示是舊的
+    async 'lock.openWindow'() {
+      if (!(await PK.lock.isLocked())) return false;
+      await PK.unlockWindow.open();
+      return true;
+    },
+
     // 改閒置分鐘數或「重開就鎖」不用再驗，反正已經是解鎖狀態才改得到
     async 'lock.settings'({ idleMinutes, onStartup }) {
       await PK.settings.updateSettings((settings) => ({ lock: PK.lock.withTiming(settings.lock, { idleMinutes, onStartup }) }));

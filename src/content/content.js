@@ -223,6 +223,7 @@
   // 使用者打了幾次字，用來看等帳號的中間有沒有開始打
   let typedCount = 0;
 
+  // 回傳 false 是這個網站沒有東西可以列
   async function onFieldFocus(field, seen) {
     // 正在調整每一欄填什麼，清單會蓋住標籤
     if (PK.fieldLabels.isOpen()) return;
@@ -236,12 +237,42 @@
     if (isCodeField(field)) return;
     if (locked) {
       PK.dropdown.showFieldIcon(field);
-      PK.dropdown.showLockedHint(field);
+      PK.dropdown.showLockedHint(field, () => askUnlock(field, seen));
       return;
     }
-    if (!newPassword && !entries.length) return;
+    if (!newPassword && !entries.length) return false;
     PK.dropdown.showFieldIcon(field);
     PK.dropdown.showDropdown(field, group, entries, newPassword);
+  }
+
+  // 使用者從哪個欄位的鎖定提示按了解鎖：{ field, group }，沒有是 null
+  let unlocking = null;
+  // 解鎖視窗還在前面時就填好的欄位。回到網頁時瀏覽器會對它再發一次 focus，那一次不跳清單，會擋住登入按鈕
+  let filledWhileAway = null;
+
+  async function askUnlock(field, group) {
+    unlocking = { field, group };
+    const res = await send({ type: 'lock.openWindow' });
+    if (!res.ok) {
+      toast(res.error);
+    } else if (!res.data) {
+      // 已經從別的地方解鎖了，不用再驗證
+      forgetEntries();
+      continueAfterUnlock().catch((err) => console.warn(TAG, err));
+    }
+  }
+
+  // 解鎖後沒有自動填進去的，接著打開清單，不用再點一次欄位
+  async function continueAfterUnlock() {
+    if (!unlocking) return;
+    const { field, group } = unlocking;
+    unlocking = null;
+    // 看密碼欄，不看帳號欄：有些網站會自己先填好帳號
+    if ((group.pass || field).value) {
+      if (!document.hasFocus()) filledWhileAway = field;
+      return;
+    }
+    if ((await onFieldFocus(field, group)) === false) toast(TEXT.noAccounts);
   }
 
   let groups = [];
@@ -600,7 +631,11 @@
 
   function attachHandlers(field, group) {
     handled.add(field);
-    field.addEventListener('focus', () => onFieldFocus(field, group));
+    field.addEventListener('focus', () => {
+      const cameBack = filledWhileAway === field;
+      filledWhileAway = null;
+      if (!cameBack) onFieldFocus(field, group);
+    });
     field.addEventListener('click', () => {
       if (!PK.dropdown.dropdownAnchor()) onFieldFocus(field, group);
     });
@@ -843,6 +878,7 @@
           if (asked) groups = findGroups();
           return autofill(groups);
         })
+        .then(continueAfterUnlock)
         .catch((err) => console.warn(TAG, err));
       PK.autoClick.armPageClicks().catch((err) => console.warn(TAG, err));
       sendResponse({ ok: true });

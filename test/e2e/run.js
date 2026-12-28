@@ -4171,6 +4171,290 @@ test('工具鎖定：帳號清單開著時鎖上，清單收起，再點欄位�
   await closePage(page);
 });
 
+// 點鎖定提示就能解鎖。真的解鎖視窗由背景程式開，這裡接上去操作
+const UNLOCK_PAGE = '/src/unlock/unlock.html';
+const unlockWindows = async () => (await b.cdp.send('Target.getTargets')).targetInfos.filter((t) => t.url === 'chrome-extension://' + extId + UNLOCK_PAGE);
+
+async function encryptWithPassword() {
+  await setBackupPassword();
+  check((await setMode({ mode: 'password', setup: { password: MASTER } })) === 'ok', '換成自訂密碼加密');
+}
+
+// 鎖上，打開登入頁，點帳號欄，等到提示可以點
+async function openLockedHint() {
+  await w.eval('setLocked(true)');
+  const page = await open(T + 'harness.html', 1000);
+  await showLockedHint(page);
+  return page;
+}
+
+async function showLockedHint(page) {
+  const want = await msgOf('cs_dropdown_locked');
+  await page.click('#u');
+  if (!(await listShown(page, want))) check(false, '點欄位要顯示鎖定提示「' + want + '」，實際 ' + JSON.stringify(await page.shadowTexts()));
+  // 剛出現的半秒不收點擊
+  await sleep(700);
+}
+
+const clickLockedHint = async (page) => page.clickShadow(await msgOf('cs_dropdown_locked'), 'DIV');
+
+async function attachUnlockWindow() {
+  const target = await until(async () => (await unlockWindows())[0], 5000);
+  check(target, '要開出解鎖視窗');
+  const win = await attachPage(b.cdp, target.targetId);
+  check(await until(() => win.eval(`document.getElementById('pwForm').checkVisibility()`), 5000), '要問自訂密碼');
+  return win;
+}
+
+async function unlockInWindow() {
+  const win = await attachUnlockWindow();
+  await win.eval(`document.getElementById('pw').value = '${MASTER}'; document.getElementById('pwSubmit').click();`);
+  check(await until(async () => !(await unlockWindows()).length, 5000), '解鎖後視窗要自己關掉');
+  openPages.delete(win);
+}
+
+const filledIn = (page) => until(async () => (await fieldValues(page)).p === 'right', 5000);
+
+test('鎖定提示：點了開解鎖視窗，打自訂密碼解鎖後，網頁自動填好', async () => {
+  await seedEntry('right');
+  await encryptWithPassword();
+  const page = await openLockedHint();
+  await clickLockedHint(page);
+  await unlockInWindow();
+  check(await filledIn(page), '解鎖後要填好：' + JSON.stringify(await fieldValues(page)));
+  check((await fieldValues(page)).u === 'test-user@example.test', '帳號也要填好');
+  await closePage(page);
+});
+
+test('鎖定提示：關掉自動填入時，解鎖後接著打開帳號清單', async () => {
+  await seedEntry('right');
+  await noAutoFill();
+  await encryptWithPassword();
+  const page = await openLockedHint();
+  await clickLockedHint(page);
+  await unlockInWindow();
+  check(await listShown(page), '不用再點一次欄位就要看到帳號');
+  check(!(await fieldValues(page)).p, '還沒選就不能填');
+  await sleep(700);
+  await page.clickShadow('test-user@example.test', 'DIV');
+  check(await filledIn(page), '點了帳號要填：' + JSON.stringify(await fieldValues(page)));
+  await closePage(page);
+});
+
+// 網站的「記住帳號」：打開登入頁時帳號已經在欄位裡
+async function openLockedHintWithUsername() {
+  await w.eval('setLocked(true)');
+  const page = await open(T + 'harness.html', 1000);
+  await page.eval(`(document.getElementById('u').value = 'test-user@example.test', true)`);
+  await showLockedHint(page);
+  return page;
+}
+
+test('鎖定提示：網站先填好帳號、關掉自動填入，解鎖後照樣打開帳號清單', async () => {
+  await seedEntry('right');
+  await noAutoFill();
+  await encryptWithPassword();
+  const page = await openLockedHintWithUsername();
+  await clickLockedHint(page);
+  await unlockInWindow();
+  check(await listShown(page), '帳號本來就在，不能當成已經填好');
+  await closePage(page);
+});
+
+test('鎖定提示：網站先填好帳號，解鎖後補上密碼，不跳清單擋住', async () => {
+  await seedEntry('right');
+  await encryptWithPassword();
+  const page = await openLockedHintWithUsername();
+  await clickLockedHint(page);
+  await unlockInWindow();
+  check(await filledIn(page), '要補上密碼：' + JSON.stringify(await fieldValues(page)));
+  await sleep(500);
+  check(!(await page.shadowTexts()).includes('test-user@example.test'), '填好了不能再跳清單');
+  await closePage(page);
+});
+
+test('鎖定提示：解鎖後已經填好，回到網頁時不跳清單擋住，再點欄位照樣有', async () => {
+  await seedEntry('right');
+  await encryptWithPassword();
+  const page = await openLockedHint();
+  // 看不到視窗的瀏覽器，每個視窗都以為自己在最前面。這裡照真的情況做：解鎖視窗開著時網頁沒有焦點，回來時欄位會收到一次 focus
+  const [contextId] = page.extContexts;
+  await page.send('Runtime.evaluate', { contextId, expression: 'document.hasFocus = () => false' });
+  await clickLockedHint(page);
+  await unlockInWindow();
+  check(await filledIn(page), '要先填好：' + JSON.stringify(await fieldValues(page)));
+  await page.send('Runtime.evaluate', { contextId, expression: 'delete document.hasFocus' });
+  await page.eval(`(document.getElementById('u').dispatchEvent(new FocusEvent('focus')), true)`);
+  await sleep(600);
+  check(!(await page.shadowTexts()).includes('test-user@example.test'), '已經填好了，不能跳清單擋住登入按鈕');
+  await page.click('#u');
+  check(await listShown(page), '使用者自己點欄位，照樣要有清單');
+  await closePage(page);
+});
+
+test('鎖定提示：這個網站沒有存帳號，解鎖後說明', async () => {
+  await seedEntry('right', 'other.example');
+  await encryptWithPassword();
+  const page = await openLockedHint();
+  await clickLockedHint(page);
+  const want = await msgOf('pop_empty');
+  // 提示只出現幾秒，解鎖的同時就要開始看
+  const said = until(async () => (await page.toastText()) === want, 10000);
+  await unlockInWindow();
+  check(await said, '要說明這個網站沒有存帳號，實際：' + (await page.toastText()));
+  await closePage(page);
+});
+
+test('鎖定提示：按下鍵再按 Enter 也會開，登入表單不會送出去', async () => {
+  await seedEntry('right');
+  await encryptWithPassword();
+  const page = await openLockedHint();
+  await page.press('ArrowDown', 'ArrowDown', 40);
+  await page.press('Enter', 'Enter', 13, '\r');
+  check(await until(async () => (await unlockWindows()).length === 1, 5000), '要開出解鎖視窗');
+  // harness.html 送出表單 0.3 秒後網址會變
+  await sleep(500);
+  check(!(await page.url()).includes('loggedin'), '表單不能送出去');
+  await closePage(page);
+});
+
+test('鎖定提示：按了又取消、自己打帳密，之後解鎖不會蓋掉，也不跳清單', async () => {
+  await seedEntry('right');
+  await encryptWithPassword();
+  const page = await openLockedHint();
+  await clickLockedHint(page);
+  const win = await attachUnlockWindow();
+  await win.click('#close');
+  check(await until(async () => !(await unlockWindows()).length, 5000), '按取消要關掉視窗');
+  openPages.delete(win);
+  await page.eval(`(() => { document.getElementById('u').value = 'typed-by-hand'; document.getElementById('p').value = 'typed-password'; document.getElementById('u').focus(); return true; })()`);
+  check((await unlockPassword(MASTER)) === 'ok', '從別的地方解鎖');
+  await sleep(1000);
+  const v = await fieldValues(page);
+  check(v.u === 'typed-by-hand' && v.p === 'typed-password', '自己打的不能蓋掉：' + JSON.stringify(v));
+  check(!(await page.shadowTexts()).includes('test-user@example.test'), '不能跳清單擋住');
+  await closePage(page);
+});
+
+test('鎖定提示：解鎖的同時又鎖上，再顯示鎖定提示，不會說沒有存帳號', async () => {
+  await seedEntry('right');
+  await encryptWithPassword();
+  const page = await openLockedHint();
+  await clickLockedHint(page);
+  await attachUnlockWindow();
+  // 網頁收到解鎖通知，回頭問的時候已經又鎖上了
+  await w.eval(`PK.pages.notifyPages({ type: 'unlocked' }).then(() => true)`);
+  check(await listShown(page, await msgOf('cs_dropdown_locked')), '要再顯示鎖定提示');
+  check(!(await page.toastText()), '不能說沒有存帳號：' + (await page.toastText()));
+  await closePage(page);
+});
+
+test('鎖定提示：已經在別的地方解鎖、網頁沒收到通知，點了直接打開帳號清單', async () => {
+  await seedEntry('right');
+  await encryptWithPassword();
+  const page = await openLockedHint();
+  await w.eval(`(globalThis.__notify = PK.pages.notifyPages, PK.pages.notifyPages = async () => {}, true)`);
+  try {
+    check((await unlockPassword(MASTER)) === 'ok', '從別的地方解鎖');
+  } finally {
+    await w.eval('(PK.pages.notifyPages = globalThis.__notify, true)');
+  }
+  await clickLockedHint(page);
+  check(await listShown(page), '不能點了沒反應');
+  check(!(await unlockWindows()).length, '已經解鎖了，不用再驗證');
+  await closePage(page);
+});
+
+test('鎖定提示：解鎖視窗開著時再點，還是同一個，最小化的會還原，小視窗的按鈕也一樣', async () => {
+  await seedEntry('right');
+  await encryptWithPassword();
+  const page = await openLockedHint();
+  await clickLockedHint(page);
+  check(await until(async () => (await unlockWindows()).length === 1, 5000), '要開出解鎖視窗');
+  const stateOf = (change) => w.eval(`chrome.storage.session.get('unlockWindowId').then(({ unlockWindowId: id }) => ${change ? `chrome.windows.update(id, ${change}).then(() => chrome.windows.get(id))` : 'chrome.windows.get(id)'}).then((x) => x.state)`);
+  await stateOf(`{ state: 'minimized' }`);
+  check(await until(async () => (await stateOf()) === 'minimized', 5000), '先縮到最小');
+  await showLockedHint(page);
+  await clickLockedHint(page);
+  check(await until(async () => (await stateOf()) === 'normal', 5000), '再點要還原，實際 ' + (await stateOf()));
+  check((await unlockWindows()).length === 1, '不能多開');
+
+  const popup = await openPage(b.cdp, 'about:blank', 'window.close = () => { window.__closed = true; };');
+  await popup.goto('chrome-extension://' + extId + '/src/popup/popup.html', 1200);
+  await popup.click('#helloBtn');
+  check(await until(() => popup.eval('window.__closed === true'), 5000), '按了之後小視窗要自己關掉');
+  check((await unlockWindows()).length === 1, '從小視窗按也不能多開');
+  await closePage(popup);
+  await closePage(page);
+});
+
+test('鎖定提示：系統驗證加密，點了直接叫系統驗證，通過後網頁自動填好', async () => {
+  await seedEntry('right');
+  await w.eval(`handlers['autoBackup.set']({ password: 'backup-pass-123', enabled: true }).then(() => true)`);
+  // 測試時不能叫出真的 Windows Hello，所以拿一個接好虛擬驗證器的分頁當解鎖視窗，鑰匙也在這個分頁建
+  const win = await openPage(b.cdp, 'about:blank');
+  await win.send('WebAuthn.enable', { enableUI: false });
+  await win.send('WebAuthn.addVirtualAuthenticator', {
+    options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true, hasPrf: true },
+  });
+  await win.goto('chrome-extension://' + extId + '/src/options/options.html#settings', 1200);
+  const set = await win.eval(`(PK.helloSetup.waitSeconds = 0, renderLock().then(() => changeLockMode('hello')).then((r) => r, (e) => 'error: ' + e.message))`);
+  check(set === 'done', '換成系統驗證加密：' + set);
+  await w.eval(`(globalThis.__create = chrome.windows.create, chrome.windows.create = async (options) => { globalThis.__asked = options.url; return { id: 1 }; }, true)`);
+  try {
+    const page = await openLockedHint();
+    await clickLockedHint(page);
+    const url = await until(() => w.eval('globalThis.__asked || null'), 5000);
+    check(url && url.endsWith(UNLOCK_PAGE), '要開解鎖視窗：' + url);
+    await win.goto(url);
+    check(await filledIn(page), '驗證通過後要填好：' + JSON.stringify(await fieldValues(page)));
+    await closePage(page);
+  } finally {
+    await w.eval(`(chrome.windows.create = globalThis.__create, delete globalThis.__asked, true)`);
+  }
+});
+
+test('安全：鎖定提示剛出現就點，不開解鎖視窗', async () => {
+  await seedEntry('right');
+  await encryptWithPassword();
+  const page = await openLockedHint();
+  const at = await page.shadowCenterOf(await msgOf('cs_dropdown_locked'), 'DIV');
+  await page.press('Escape', 'Escape', 27);
+  await page.click('#u');
+  await page.clickAt(at.x, at.y);
+  await sleep(800);
+  check((await unlockWindows()).length === 0, '網頁可能趁使用者正要點別的東西時叫出提示，不能算');
+  await closePage(page);
+});
+
+test('安全：網頁蓋住鎖定提示，點了不開解鎖視窗', async () => {
+  await seedEntry('right');
+  await encryptWithPassword();
+  const page = await openLockedHint();
+  await page.eval(COVER_HELPERS);
+  const at = await page.shadowCenterOf(await msgOf('cs_dropdown_locked'), 'DIV');
+  await page.eval(`(${COVERS['滑鼠按下才收掉的 popover']}, true)`);
+  await sleep(400);
+  await page.clickAt(at.x, at.y);
+  await sleep(500);
+  check((await unlockWindows()).length === 0, '看不見的提示不能點');
+  check(/擋住/.test(await page.toastText()), '應該提示被擋住，實際 ' + (await page.toastText()));
+  await closePage(page);
+});
+
+test('安全：網頁自己發的按鍵，不能按鎖定提示', async () => {
+  await seedEntry('right');
+  await encryptWithPassword();
+  const page = await openLockedHint();
+  await page.eval(`(() => {
+    for (const key of ['ArrowDown', 'Enter']) document.getElementById('u').dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    return true;
+  })()`);
+  await sleep(500);
+  check((await unlockWindows()).length === 0, '不是真人按的不能算');
+  await closePage(page);
+});
+
 // 從現在這一頁點「下一頁」，做 away，再按瀏覽器的「上一頁」。回傳瀏覽器是不是把原本那一頁從記憶體拿回來，重新載入的不算
 async function comeBack(page, away) {
   const from = await page.url();

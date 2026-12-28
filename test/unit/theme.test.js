@@ -141,6 +141,7 @@ const CONTENT_TEXT_PAIRS = [
   ['buttonText', 'button'],
   ['buttonText', 'buttonHover'],
   ['warnText', 'warnBg'],
+  ['warnText', 'selected'],
   ['text', 'field'],
   ['barText', 'barBg'],
   ['barMuted', 'barBg'],

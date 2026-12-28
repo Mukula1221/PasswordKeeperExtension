@@ -66,6 +66,7 @@
       dropdownLimitMaxPlain: t('cs_dropdown_limit_max_plain', '$1'),
       dropdownLimitPlain: t('cs_dropdown_limit_plain'),
       dropdownNoUsername: t('cs_dropdown_no_username'),
+      noAccounts: t('pop_empty'),
       uiBlocked: t('cs_ui_blocked'),
       confirmInsecure: t('cs_confirm_insecure'),
       confirmFrame: t('cs_confirm_frame', '$1'),
