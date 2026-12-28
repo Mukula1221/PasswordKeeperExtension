@@ -135,14 +135,28 @@ test('加密的保護方式鎖著時，事先準備好的自動備份也帶一�
 test('挑幾筆給同事的檔案不帶設定、回收桶、最近產生的密碼，匯入時同事的設定不動', async () => {
   const a = await fullBrowser();
   const [first] = (await vaultOf(a)).entries;
-  const { content } = await ok(a, { type: 'backup.export', password: PASSWORD, ids: [first.id] });
+  const { content, count } = await ok(a, { type: 'backup.export', password: PASSWORD, ids: [first.id] });
   const body = await openFile(a, content);
   assert.deepEqual(Object.keys(body).sort(), ['entries', 'exportedAt', 'neverSave']);
+  assert.deepEqual([body.entries.map((e) => e.username), count], [[first.username], 1], '沒挑到的帳號不能在檔案裡');
   const b = await fresh();
   const before = await settingsOf(b);
   await importFile(b, content);
   assert.deepEqual(await settingsOf(b), before);
   assert.equal('uiTheme' in b.chrome.storage.local.data, false);
+});
+
+test('備份密碼太短、一筆都沒挑到：不給匯出，說明原因', async () => {
+  const a = await fullBrowser();
+  for (const [msg, key] of [
+    [{ password: '1234567' }, 'bg_backup_password_too_short'],
+    [{ password: PASSWORD, ids: [] }, 'bg_none_selected'],
+    [{ password: PASSWORD, ids: ['已經刪掉的'] }, 'bg_none_selected'],
+  ]) {
+    const res = await a.send({ type: 'backup.export', ...msg }, OPTIONS);
+    assert.deepEqual([res.ok, res.error], [false, a.text(key)]);
+  }
+  await ok(a, { type: 'backup.export', password: '12345678' });
 });
 
 test('備份檔裡沒有工具鎖定、自動備份和備份紀錄', async () => {

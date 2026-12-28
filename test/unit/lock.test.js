@@ -142,21 +142,27 @@ async function withMasterPassword() {
   return bg;
 }
 
-// 刪金鑰之前先讓出時間。解鎖和刪金鑰沒有排隊的話，金鑰會在這時候放回去，接著就被刪掉
-function slowKeyRemoval(bg, ms) {
+// 停在刪金鑰之前，回傳放行的函式。解鎖和刪金鑰沒有排隊的話，金鑰會在停住的時候放回去，放行之後就被刪掉
+function holdKeyRemoval(bg) {
   const real = bg.chrome.storage.session.remove;
+  let open;
+  const gate = new Promise((r) => (open = r));
   bg.chrome.storage.session.remove = async (keys) => {
-    if (keys === 'vaultKey') await new Promise((r) => setTimeout(r, ms));
+    if (keys === 'vaultKey') await gate;
     return real.call(bg.chrome.storage.session, keys);
   };
+  return open;
 }
 
 test('鎖上正在刪金鑰時打自訂密碼解鎖，最後是解開的，金鑰還在', async () => {
   const bg = await withMasterPassword();
-  slowKeyRemoval(bg, 300);
+  const open = holdKeyRemoval(bg);
   const lock = bg.run('setLocked(true)');
   await bg.settle();
-  const res = await bg.send({ type: 'lock.unlockPassword', password: MASTER }, OPTIONS);
+  const unlock = bg.send({ type: 'lock.unlockPassword', password: MASTER }, OPTIONS);
+  await bg.settle();
+  open();
+  const res = await unlock;
   await lock;
   assert.equal(res.ok, true, JSON.stringify(res));
   assert.equal(session(bg).vaultKey, KEY);
@@ -166,10 +172,13 @@ test('鎖上正在刪金鑰時打自訂密碼解鎖，最後是解開的，金�
 test('系統驗證加密：金鑰還在記憶體時解鎖，最後一樣解得開', async () => {
   const bg = await encryptedUnlocked();
   await bg.chrome.storage.local.set({ settings: { lock: { enabled: true, mode: 'hello' } }, vaultKeyLock: { mode: 'hello', hello: {} } });
-  slowKeyRemoval(bg, 300);
+  const open = holdKeyRemoval(bg);
   const lock = bg.run('setLocked(true)');
   await bg.settle();
-  await bg.run(`unlockWithHello('')`);
+  const unlock = bg.run(`unlockWithHello('')`);
+  await bg.settle();
+  open();
+  await unlock;
   await lock;
   assert.equal(session(bg).vaultKey, KEY);
   assert.equal(await bg.run('isLocked()'), false);
@@ -208,6 +217,29 @@ test('閒置或鎖螢幕：開了工具鎖定就鎖上，沒開就不鎖，回�
   }
 });
 
+test('瀏覽器重開：開了工具鎖定、也勾了「重開就鎖」才鎖', async () => {
+  for (const [enabled, onStartup, want] of [[true, true, true], [true, false, undefined], [false, true, undefined]]) {
+    const bg = loadBackground({ local: { settings: { lock: { enabled, onStartup } }, webauthn: { id: 'x' } } });
+    await bg.settle();
+    for (const started of bg.chrome.runtime.onStartup.listeners) await started();
+    assert.equal(session(bg).locked, want, JSON.stringify([enabled, onStartup]));
+  }
+});
+
+test('閒置幾分鐘鎖上：改了就請瀏覽器照新的時間通知，亂填的用 10 分鐘，太短太長的拉回範圍', async () => {
+  const bg = loadBackground();
+  await bg.settle();
+  const { IDLE_MINUTES_MAX } = bg.pk().limits;
+  for (const [typed, minutes] of [[5, 5], ['30', 30], ['abc', 10], [-3, 1], [IDLE_MINUTES_MAX + 1, IDLE_MINUTES_MAX]]) {
+    const res = await bg.send({ type: 'lock.settings', idleMinutes: typed }, OPTIONS);
+    await bg.settle();
+    assert.equal(res.data.idleMinutes, minutes, String(typed));
+    assert.equal(bg.chrome.idle.intervals.at(-1), minutes * 60, String(typed));
+  }
+  const res = await bg.send({ type: 'lock.settings', onStartup: false }, OPTIONS);
+  assert.deepEqual([res.data.onStartup, res.data.idleMinutes], [false, IDLE_MINUTES_MAX], '沒帶到的不動');
+});
+
 test('測試可以換掉處理閒置的函式，換掉之後收到閒置也不鎖', async () => {
   const bg = loadBackground();
   await bg.settle();
@@ -218,16 +250,28 @@ test('測試可以換掉處理閒置的函式，換掉之後收到閒置也不�
   assert.equal(session(bg).locked, false);
 });
 
-// 0 毫秒：解鎖還在算自訂密碼。100 毫秒：解鎖已經排進佇列
-for (const delay of [0, 100]) {
-  test(`解鎖途中又鎖上（解鎖訊息送出後 ${delay} 毫秒），以鎖上為準，解鎖失敗也不通知頁面解鎖`, async () => {
+// 停在算自訂密碼那一步，回傳放行的函式
+function holdCalculation(bg) {
+  const { crypto } = bg.run('globalThis');
+  const { subtle } = crypto;
+  let open;
+  const gate = new Promise((r) => (open = r));
+  const deriveKey = (...args) => gate.then(() => subtle.deriveKey(...args));
+  crypto.subtle = new Proxy(subtle, { get: (target, name) => (name === 'deriveKey' ? deriveKey : target[name]) });
+  return open;
+}
+
+for (const calculating of [true, false]) {
+  test(`解鎖途中又鎖上（${calculating ? '還在算自訂密碼' : '算完了、排在還沒寫完的帳號後面'}），以鎖上為準，解鎖失敗也不通知頁面解鎖`, async () => {
     const bg = await withMasterPassword();
     const open = await openGate(bg, '__gate3');
     const write = bg.run(`modifyEntries(async (list) => { await globalThis.__gate3; list.push(${ENTRY}); })`);
     const sent = capture(bg, [1]);
+    const finish = calculating ? holdCalculation(bg) : () => {};
     const unlock = bg.send({ type: 'lock.unlockPassword', password: MASTER }, OPTIONS);
-    await new Promise((r) => setTimeout(r, delay));
+    await bg.settle();
     const lock = bg.run('setLocked(true)');
+    finish();
     await bg.settle();
     open();
     const [res] = await Promise.all([unlock, lock, write]);

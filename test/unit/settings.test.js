@@ -35,6 +35,28 @@ test('新增備份紀錄的同時刪掉另一筆：新增的留下來，刪的�
   assert.deepEqual([...(await bg.run('getSettings()')).backupLog].map((x) => x.path), ['new.pkbak']);
 });
 
+// 天數算成 NaN 的話，回收桶裡的每一筆都會當成過期
+test('存著的天數、秒數壞掉：用預設值，回收桶不會被清空', async () => {
+  const bg = await fresh();
+  const save = (username) => bg.send({ type: 'entries.save', entry: { url: 'https://a.example', username, password: 'Test-Only-pass' } }, OPTIONS);
+  const { id } = (await save('刪掉的')).data.entry;
+  await bg.send({ type: 'entries.delete', id }, OPTIONS);
+  const { trashDays, clickIntervalSec, logoutPauseSec } = bg.pk().settings.DEFAULT_SETTINGS;
+  for (const [i, broken] of ['abc', null, {}, NaN].entries()) {
+    await bg.chrome.storage.local.set({ settings: { trashDays: broken, clickIntervalSec: broken, logoutPauseSec: broken } });
+    const s = await bg.run('getSettings()');
+    assert.deepEqual([s.trashDays, s.clickIntervalSec, s.logoutPauseSec], [trashDays, clickIntervalSec, logoutPauseSec], String(broken));
+    // 每次寫入密碼庫都會順便清掉過期的
+    await save('u' + i);
+    assert.equal((await bg.send({ type: 'trash.list' }, OPTIONS)).data.length, 1, String(broken));
+  }
+  // 0 是登出後不暫停，不是壞掉
+  const smallest = { trashDays: 1, clickIntervalSec: 1, logoutPauseSec: 0 };
+  await bg.chrome.storage.local.set({ settings: smallest });
+  const s = await bg.run('getSettings()');
+  assert.deepEqual({ trashDays: s.trashDays, clickIntervalSec: s.clickIntervalSec, logoutPauseSec: s.logoutPauseSec }, smallest);
+});
+
 test('一個寫入失敗之後，下一個寫入照常完成', async () => {
   const bg = await fresh();
   const failed = bg.run(`updateSettings(() => { throw new Error('boom'); })`);

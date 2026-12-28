@@ -186,11 +186,39 @@ test('換成自訂密碼加密再換回關閉：金鑰跟著刪掉、放回 Inde
   assert.equal(await readPassword(bg), ENTRY.password);
 });
 
-test('清掉重來：IndexedDB 的金鑰也刪掉', async () => {
+test('忘了自訂密碼、清掉重來：密碼和每一把金鑰都刪掉，回到不加密，其他設定和自動備份的金鑰留著', async () => {
+  const key = newKey();
+  const local = {
+    vault: await vaultMadeWith(key),
+    vaultKeyLock: { mode: 'password', password: {} },
+    webauthn: { id: 'x' },
+    autoBackupReady: { content: 'x', count: 1 },
+    autoBackupKey: { publicKey: 'x', wrappedKey: {} },
+    settings: { lock: { enabled: true, mode: 'password', idleMinutes: 5 }, neverSave: ['keep.example'] },
+  };
+  const bg = loadBackground({ local });
+  await bg.settle();
+  await bg.chrome.storage.session.set({ vaultKey: key, locked: true });
+  // 換成加密的途中瀏覽器關掉的話，沒加密的金鑰會留著
+  bg.idb.data.set('vault', key);
+  const res = await bg.send({ type: 'lock.reset' }, OPTIONS);
+  assert.equal(res.ok, true, JSON.stringify(res));
+  assert.deepEqual([res.data.mode, res.data.locked, res.data.idleMinutes], ['off', false, 5]);
+  assert.deepEqual(Object.keys(bg.chrome.storage.local.data).sort(), ['autoBackupKey', 'settings']);
+  assert.deepEqual(bg.chrome.storage.local.data.settings.neverSave, ['keep.example']);
+  assert.deepEqual([onDisk(bg).moved, bg.chrome.storage.session.data], [undefined, {}]);
+
+  assert.equal((await bg.send({ type: 'entries.save', entry: ENTRY }, OPTIONS)).ok, true);
+  assert.equal(await readPassword(bg), ENTRY.password, '清掉之後照常能用');
+  assert.notEqual(onDisk(bg).moved, key, '不能再用原本那把金鑰');
+});
+
+test('沒加密的不用清掉重來：叫了也不動資料', async () => {
   const key = newKey();
   const bg = await restartWith({ vault: await vaultMadeWith(key) }, key);
-  await bg.run('resetVault()');
-  assert.deepEqual(onDisk(bg), { old: undefined, moved: undefined });
+  const res = await bg.send({ type: 'lock.reset' }, OPTIONS);
+  assert.deepEqual([res.ok, res.error], [false, bg.text('bg_lock_reset_not_needed')]);
+  assert.equal(await readPassword(bg), ENTRY.password);
 });
 
 test('啟動時把 storage.local 限制成只有擴充功能自己能用', async () => {

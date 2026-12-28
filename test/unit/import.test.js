@@ -39,6 +39,14 @@ test('匯入：網站名稱不是單純的主機名稱，不收', async () => {
   assert.equal((await bg.run('loadEntries()')).length, 0);
 });
 
+// Chrome 匯出的檔案裡，手機 App 的密碼是 android:// 開頭
+test('匯入：手機 App 的密碼不收，不會變成叫 android 的網站；沒寫 https 的網址照收', async () => {
+  const bg = await fresh();
+  const stats = await importRows(bg, ['android://abc123==@com.example.app/', 'ftp://files.example', 'a.example/login'].map((url) => ({ url, username: 'u', password: 'Test-Only-pass' })));
+  assert.deepEqual([stats.added, stats.invalid], [1, 2], JSON.stringify(stats));
+  assert.deepEqual([...(await bg.run('loadEntries()'))].map((e) => e.origin), ['https://a.example']);
+});
+
 test('匯入：IP、IPv6、只有一段的內部主機、中文網域照常收', async () => {
   const bg = await fresh();
   const urls = ['http://192.168.1.1', 'http://[fe80::1]:8080', 'http://nas', 'https://my_host.example', 'https://台灣.example'];

@@ -61,6 +61,15 @@ test('網頁送來只限擴充功能頁面的訊息，一律拒絕', async () =>
   await rejected(bg, { type: 'entries.all' }, {}, 'bg_extension_page_only');
 });
 
+// 規則表寫錯的時候還有這一道
+test('換保護方式、打自訂密碼、清掉資料：就算規則表放行了，處理函式自己也會擋網頁', async () => {
+  const bg = loadBackground();
+  const { handlers } = bg.pk().messages;
+  for (const type of ['lock.setMode', 'lock.unlockPassword', 'lock.reset']) {
+    await assert.rejects(handlers[type]({ type }, EVIL), { message: bg.text('bg_extension_page_only') }, type);
+  }
+});
+
 test('網頁可以叫醒背景程式，鎖住時也可以，回答裡沒有資料', async () => {
   const bg = loadBackground();
   await bg.settle();
@@ -197,18 +206,72 @@ test('網頁選的自動點選規則，一律存在網頁自己的網站底下',
   assert.equal(forBank.rules.length, 0);
 });
 
-test('鎖住時擋的訊息跟原本一樣', async () => {
+// 鎖著時還能用的訊息。加一個進來之前，先確定不會把帳號和密碼交出去
+const WHILE_LOCKED = [
+  'autoBackup.get', 'backup.status', 'clickRules.claim', 'clickRules.forHost', 'clickRules.pause', 'clickRules.pickDone', 'clipboard.copied', 'display.current',
+  'entries.forHost', 'language.get', 'language.set', 'lock.now', 'lock.openWindow', 'lock.reset', 'lock.status', 'lock.unlockPassword', 'password.generate',
+  'pending.clear', 'pending.get', 'pending.ready', 'pending.set', 'ping', 'settings.get', 'theme.set', 'update.check', 'update.download', 'update.status',
+  'webauthn.challenge', 'webauthn.status', 'webauthn.unlock',
+];
+
+test('鎖著時只有列出來的訊息能用，其他的一律說已鎖定', async () => {
   const bg = loadBackground();
   await bg.settle();
   await bg.chrome.storage.local.set({ settings: { lock: { enabled: true, mode: 'screen' } } });
   await bg.chrome.storage.session.set({ locked: true });
+  const rules = bg.run('MESSAGE_RULES');
+  assert.deepEqual(Object.keys(rules).filter((type) => rules[type].whenLocked).sort(), WHILE_LOCKED);
+  for (const type of Object.keys(rules).filter((t) => !WHILE_LOCKED.includes(t))) {
+    assert.equal((await rejected(bg, { type }, OPTIONS, 'bg_locked')).locked, true, type);
+  }
+});
 
-  const res = await rejected(bg, { type: 'entries.all' }, OPTIONS);
-  assert.equal(res.locked, true);
-  await ok(bg, { type: 'lock.status' }, OPTIONS);
-  const forHost = await ok(bg, { type: 'entries.forHost' }, EVIL);
-  assert.equal(forHost.locked, true);
-  assert.equal((await rejected(bg, { type: 'entries.save', entry: { host: 'evil.example', password: 'p' } }, EVIL)).locked, true);
+test('鎖著時網頁和小視窗問有哪些帳號：一筆都不給，只說已鎖定', async () => {
+  const bg = loadBackground();
+  await saveFromOptions(bg, { url: 'https://evil.example', username: 'u', password: 'Test-Only-pass' });
+  await bg.chrome.storage.local.set({ settings: { lock: { enabled: true, mode: 'screen' } } });
+  await bg.chrome.storage.session.set({ locked: true });
+  for (const sender of [EVIL, POPUP]) {
+    const res = await ok(bg, { type: 'entries.forHost', host: 'evil.example' }, sender);
+    assert.deepEqual([res.locked, res.entries, res.autoFillEntry], [true, [], null]);
+  }
+});
+
+// 印成 console.error 的話，瀏覽器的擴充功能頁會冒出紅色的「錯誤」按鈕，使用者會以為壞了
+test('已鎖定、欄位填錯這類拒絕不印錯誤，程式真的出錯才印', async () => {
+  const bg = loadBackground();
+  await bg.settle();
+  const printed = [];
+  const realError = console.error;
+  console.error = (...args) => printed.push(args);
+  try {
+    await rejected(bg, { type: 'entries.save', entry: { url: 'abc def', username: 'u', password: 'p' } }, OPTIONS, 'bg_site_invalid');
+    await bg.chrome.storage.local.set({ settings: { lock: { enabled: true, mode: 'screen' } } });
+    await bg.chrome.storage.session.set({ locked: true });
+    await rejected(bg, { type: 'entries.all' }, OPTIONS, 'bg_locked');
+    assert.deepEqual(printed, []);
+    bg.pk().messages.handlers.ping = async () => {
+      throw new TypeError('測試用的意外');
+    };
+    assert.equal((await rejected(bg, { type: 'ping' }, OPTIONS)).error, '測試用的意外');
+    assert.equal(printed.length, 1);
+  } finally {
+    console.error = realError;
+  }
+});
+
+test('網頁沒加密、帳號是在 https 存的：不自動填，標出來讓使用者先確認。網頁說自己是 https 不算數', async () => {
+  const bg = loadBackground();
+  await saveFromOptions(bg, { url: 'https://nas.example', username: 'u', password: 'Test-Only-pass' });
+  const HTTP = 'http://nas.example/login';
+  for (const [what, msg, sender, insecure] of [
+    ['沒加密的網頁', { url: 'https://nas.example/login' }, page(HTTP), true],
+    ['有加密的網頁', {}, page('https://nas.example/login'), false],
+    ['小視窗開在沒加密的網頁上', { host: 'nas.example', url: HTTP }, POPUP, true],
+  ]) {
+    const res = await ok(bg, { type: 'entries.forHost', ...msg }, sender);
+    assert.deepEqual([!!res.entries[0].insecure, res.autoFillEntry === null], [insecure, insecure], what);
+  }
 });
 
 test('主網域、網址轉網站', () => {

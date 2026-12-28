@@ -2,6 +2,7 @@
 // 執行：node --test test/unit/
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { createCipheriv } = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
@@ -25,7 +26,7 @@ function wrong(cases, want) {
   return cases.map((c) => [c, reasonOf(...[].concat(c))]).filter(([, got]) => got !== want);
 }
 
-test('太短、只有一種字元：跟原本一樣', () => {
+test('不到 8 個字、只有一種字元', () => {
   assert.deepEqual(wrong(['', 'Ab1!', 'Kx8#mQ2'], 'short'), []);
   assert.deepEqual(wrong(['password', 'kxmqzwvt', '48291735', '!@#$%^&*'], 'classes'), []);
 });
@@ -64,8 +65,20 @@ test('夠強的不能算太弱', () => {
   ], ''), []);
 });
 
+// 每次都一樣的亂數：用固定的金鑰加密一串 0。
+// 真的隨機的話，幾十萬組裡會有一組剛好像單字或日期，這個測試就會偶爾無故變紅
+function fixRandom(bg) {
+  const stream = createCipheriv('aes-256-ctr', Buffer.alloc(32), Buffer.alloc(16));
+  const getRandomValues = (array) => {
+    new Uint8Array(array.buffer).set(stream.update(Buffer.alloc(array.byteLength)));
+    return array;
+  };
+  bg.run('globalThis').crypto = { getRandomValues };
+}
+
 test('小管家自己產生的密碼不能算太弱', async () => {
   const bg = loadBackground();
+  fixRandom(bg);
   const chars = { mode: 'chars', upper: true, lower: true, digits: true, symbols: true };
   const plans = [
     ['預設', chars, 1500],
@@ -75,11 +88,14 @@ test('小管家自己產生的密碼不能算太弱', async () => {
   ];
   for (const [name, options, times] of plans) {
     const flagged = [];
+    const seen = new Set();
     for (let i = 0; i < times; i++) {
       const { password } = (await bg.send({ type: 'password.generate', options }, POPUP)).data;
+      seen.add(password);
       if (reasonOf(password)) flagged.push([password, reasonOf(password)]);
     }
     assert.deepEqual(flagged, [], name);
+    assert.equal(seen.size, times, name + '：每一組都要不一樣，不然這個測試沒測到東西');
   }
 });
 

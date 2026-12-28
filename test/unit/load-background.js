@@ -106,6 +106,23 @@ function fakeWindows() {
   };
 }
 
+// 記得排了哪些計時器。created 是叫過 create 的每一次，看得出有沒有重排
+function fakeAlarms() {
+  const active = new Map();
+  const created = [];
+  return {
+    active,
+    created,
+    async create(name, info) {
+      created.push(name);
+      active.set(name, { name, scheduledTime: info.when });
+    },
+    get: async (name) => active.get(name),
+    clear: async (name) => active.delete(name),
+    onAlarm: events(),
+  };
+}
+
 function fakeChrome(origin) {
   const local = memoryStorage();
   const session = memoryStorage();
@@ -132,8 +149,9 @@ function fakeChrome(origin) {
         return entry.message.replace(/\$(\$|[1-9])/g, (m, d) => (d === '$' ? '$' : String(list[d - 1] ?? '')));
       },
     },
-    alarms: { create: async () => undefined, get: async () => undefined, clear: async () => false, onAlarm: events() },
-    idle: { setDetectionInterval() {}, onStateChanged: events() },
+    alarms: fakeAlarms(),
+    // intervals 是要瀏覽器閒置幾秒通知，最後一個才算數
+    idle: { intervals: [], setDetectionInterval(seconds) { this.intervals.push(seconds); }, onStateChanged: events() },
     tabs: {
       query: async () => [],
       get: async (id) => ({ id, url: '' }),
@@ -151,6 +169,19 @@ function fakeChrome(origin) {
     // 載入解壓縮的開發版。測試商店版時改成 normal。
     management: { getSelf: async () => ({ installType: 'development' }) },
   };
+}
+
+// 真的加解密，另外記著還有幾個沒算完，settle() 才知道背景程式是不是真的停下來了
+function countedCrypto() {
+  let running = 0;
+  const subtle = new Proxy(webcrypto.subtle, {
+    get: (target, name) => (...args) => {
+      running++;
+      return target[name](...args).finally(() => running--);
+    },
+  });
+  const crypto = { subtle, getRandomValues: (array) => webcrypto.getRandomValues(array), randomUUID: () => webcrypto.randomUUID() };
+  return { crypto, busy: () => running > 0 };
 }
 
 // 背景程式有些東西一分鐘後才清，測試跑完不用等它
@@ -174,10 +205,11 @@ function loadBackground({ origin = EXT_ORIGIN, local = {}, session = {}, key, ca
     chrome.extension = { inIncognitoContext: true };
     idb.state.fail = true;
   }
+  const { crypto, busy } = countedCrypto();
   const sandbox = {
     chrome,
     console,
-    crypto: webcrypto,
+    crypto,
     URL,
     TextEncoder,
     TextDecoder,
@@ -209,17 +241,28 @@ function loadBackground({ origin = EXT_ORIGIN, local = {}, session = {}, key, ca
   // 照瀏覽器的方式叫背景程式的 onMessage，回傳 sendResponse 收到的 { ok, data | error }。
   // 回傳的物件來自 vm 裡的另一個 realm，deepStrictEqual 比原型會不相等，所以轉成一般物件。
   function send(msg, sender) {
-    return new Promise((resolve) => {
-      listener(msg, sender, (res) => resolve(JSON.parse(JSON.stringify(res))));
+    return new Promise((resolve, reject) => {
+      let answered = false;
+      const keepOpen = listener(msg, sender, (res) => {
+        answered = true;
+        resolve(JSON.parse(JSON.stringify(res)));
+      });
+      // 沒有馬上回答、又沒有回傳 true 的話，真的瀏覽器會把通道關掉，之後回答也收不到
+      if (!answered && keepOpen !== true) reject(new Error('onMessage 要回傳 true，不然瀏覽器收不到回答：' + msg.type));
     });
   }
   return {
     chrome,
     idb: idb.state,
     send,
-    // 背景程式啟動時會在背後改設定（例如 migrateLock），測試要直接改 storage 前先等它跑完。
-    // 假的 storage 不會真的等，排一個 setTimeout 就能讓前面所有的 Promise 跑完。
-    settle: () => new Promise((resolve) => setTimeout(resolve, 0)),
+    // 等背景程式停下來。啟動時會在背後改設定（例如 migrateLock），測試要直接改 storage 前先等它跑完。
+    // 假的 storage 不會真的等，排一個 setTimeout 就能讓前面所有的 Promise 跑完。加解密要真的算，算完之前不算停。
+    async settle() {
+      do await new Promise((resolve) => setTimeout(resolve, 0));
+      while (busy());
+    },
+    // 背景程式有自己的時鐘，從這裡換
+    setNow: (ms) => vm.runInContext('(ms) => { Date.now = () => ms; }', context)(ms),
     // 拿背景程式裡的 const、function，例如 run('MESSAGE_RULES')。
     // 背景程式的函式都在 PK.<檔名> 底下，這裡用 with 攤平成這次執行的區域名稱，不會變成全域。
     run: (code) => vm.runInContext('(function () { with (' + FLAT_PK + ') { return (' + code + '); } })()', context),

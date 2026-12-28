@@ -14,8 +14,7 @@ async function fresh(options) {
   await bg.settle();
   const installed = async (reason) => {
     for (const listener of bg.chrome.runtime.onInstalled.listeners) listener({ reason });
-    // 讀帳號要解密，不是排一次就跑得完
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    await bg.settle();
     return opened;
   };
   return { bg, installed };

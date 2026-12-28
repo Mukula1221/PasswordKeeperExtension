@@ -45,9 +45,11 @@ test('按鈕上的字：只有符號或圖示字型的字，當作沒有字', ()
   assert.deepEqual(wrongKinds(['→', '»', ' > ', ''], ''), []);
 });
 
-// 「自動填完按登入」用這份字找按鈕。改了的話，自動按的按鈕會跟著變
-test('自動按登入找按鈕用的字，跟 1.22.2 一樣', () => {
+// 小管家自己按的，認得的字比使用者按的時候少。多放一個字，就會替使用者按下以前不會按的按鈕
+test('自動填完按登入：會按哪些字的按鈕，不按哪些', () => {
   const { AUTO_SUBMIT_WORDS } = loadLoginPress();
-  assert.equal(AUTO_SUBMIT_WORDS.source, '登入|登錄|login|log in|sign ?in|submit|進入|確定|下一步|next|continue|ログイン|サインイン|送信|次へ');
-  assert.equal(AUTO_SUBMIT_WORDS.flags, 'i');
+  const pressed = ['登入', '會員登入', '登錄', 'Login', 'LOG IN', 'Sign in', 'SignIn', 'Submit', '進入', '確定', '下一步', 'Next', 'Continue', 'ログイン', 'サインイン', '送信', '次へ'];
+  const left = ['', '送出', '提交', '確認', '繼續', '登录', '登陸', 'Log-in', 'Sign-in', '로그인', 'Anmelden', 'Войти', 'เข้าสู่ระบบ', 'Go', 'OK', '註冊', '取消', '忘記密碼？'];
+  assert.deepEqual(pressed.filter((text) => !AUTO_SUBMIT_WORDS.test(text)), [], '應該要按');
+  assert.deepEqual(left.filter((text) => AUTO_SUBMIT_WORDS.test(text)), [], '不應該按');
 });
