@@ -26,6 +26,7 @@ class Bidi {
     }
   }
   send(method, params = {}) {
+    if (this.gone) return Promise.reject(this.gone);
     const id = this.next++;
     return new Promise((resolve, reject) => {
       this.pending.set(id, { resolve, reject, method });
@@ -35,7 +36,9 @@ class Bidi {
   on(fn) {
     this.listeners.push(fn);
   }
+  // 斷線之後再叫的也要失敗，不然腳本會一直卡著
   failAll(err) {
+    this.gone = err;
     for (const { reject } of this.pending.values()) reject(err);
     this.pending.clear();
   }
@@ -163,4 +166,4 @@ async function findTab(bidi, url) {
   return found ? new Tab(bidi, found.context) : null;
 }
 
-module.exports = { findTab, launchFirefox, openTab };
+module.exports = { Bidi, findTab, launchFirefox, openTab };

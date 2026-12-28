@@ -2,13 +2,14 @@
 //   node test/e2e/run.js                測 Edge
 //   node test/e2e/run.js chrome         測 Chrome，也可以給瀏覽器執行檔的完整路徑
 //   node test/e2e/run.js edge 登出      只跑名稱含「登出」的案例
-//   node test/e2e/run.js edge --shard 2/4  分成 4 批，只跑第 2 批。要同時跑好幾批用 test/e2e/shards.js
-// 結束代碼：0 全過、1 有案例沒過、2 跑不起來。
+//   node test/e2e/run.js edge --shard 2/9  切成 9 份，只跑第 2 份，GitHub 上用的。這台電腦要同時跑用 test/e2e/shards.js
+// 結束代碼：0 全過、1 有案例沒過、2 跑不起來，或一個案例都沒挑到。
 const path = require('path');
 const http = require('http');
 const fs = require('fs');
 const { createHash, generateKeyPairSync, randomBytes } = require('crypto');
 const { allowTestServer, findBrowser, copyExtension, startServer, launch, findServiceWorker, findWelcome, openPage, attachPage, attachFrame, attachWorker, sleep, until, within, reportFailure, openPages, WAIT_FACTOR, WORK } = require('./lib');
+const { dealtCases, pickCases, reportDone } = require('./deal');
 
 // 同時跑好幾份時，每一份要用自己的連接埠
 const PORT = Number(process.env.PK_E2E_PORT || 8770);
@@ -9919,9 +9920,12 @@ async function connectBackground() {
 
 (async () => {
   browserPath = findBrowser(process.argv[2] || 'edge');
+  const names = cases.map((c) => c.name);
+  const dealt = process.argv.includes('--dealt');
   const shardAt = process.argv.indexOf('--shard');
-  const [shard, shards] = shardAt < 0 ? [1, 1] : process.argv[shardAt + 1].split('/').map(Number);
-  const only = shardAt === 3 ? '' : process.argv[3] || '';
+  const only = (process.argv[3] || '').startsWith('--') ? '' : process.argv[3];
+  // 開瀏覽器之前先挑，份數或關鍵字寫錯馬上就知道
+  const picked = dealt ? dealtCases(names) : pickCases(names, { only, shard: shardAt < 0 ? undefined : process.argv[shardAt + 1] || '' });
   extDir = copyExtension();
   // 剪貼簿的權限是選用的，要使用者在瀏覽器的對話框按允許，e2e 按不到，所以測試用的複本直接給
   const manifestFile = path.join(extDir, 'manifest.json');
@@ -9941,9 +9945,8 @@ async function connectBackground() {
   await quietIdle(w);
   await countHandlers(w);
   console.log('版本', await w.eval('chrome.runtime.getManifest().version'), path.basename(browserPath));
-  for (const [index, c] of cases.entries()) {
-    if (only && !c.name.includes(only)) continue;
-    if (index % shards !== shard - 1) continue;
+  for await (const index of picked) {
+    const c = cases[index];
     openPages.clear();
     currentCaseNo = index + 1;
     await reset();
@@ -9959,6 +9962,8 @@ async function connectBackground() {
       reportFailure(c.name, err.message);
       await dumpPages([...openPages], index + 1);
     }
+    const { ok, err: error } = results.at(-1);
+    if (dealt) reportDone(index, ok ? null : error);
     for (const line of w.console) console.log('  背景程式', line.split('\n')[0]);
     // 清掉這個案例留下的分頁
     const { targetInfos } = await b.cdp.send('Target.getTargets');

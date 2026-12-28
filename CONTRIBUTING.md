@@ -109,7 +109,7 @@ test/                測試頁、單元測試和 e2e 測試
 | `tools/common-passwords.js` | 下載四份常見密碼清單，整理成 `src/options/common-passwords.js`，見「更新常見密碼清單」。 |
 | `tools/make-icons.js` | 產生圖示，只有改圖示時才需要。 |
 | `test/` | 開發時用的測試頁，正式版不會帶。 |
-| `test/e2e/` | 把擴充功能裝進真的瀏覽器跑完整流程的測試。`shards.js` 分成幾批同時跑。 |
+| `test/e2e/` | 把擴充功能裝進真的瀏覽器跑完整流程的測試。案例都在 `run.js`，`shards.js` 在這台電腦同時開好幾個瀏覽器跑，`deal.js` 決定誰跑哪幾個案例。 |
 | `test/unit/` | 不開瀏覽器的單元測試，把背景程式載進 Node 測訊息規則、檔案怎麼組織和計算用的函式。 |
 | `.github/workflows/` | GitHub Actions：推上去或開 PR 時檢查和打包、推 `v` 開頭的標籤時先檢查、再跑整套 Edge 的 e2e，都過了才建立 Release。也可以手動跑 e2e（Edge、Chrome、Firefox 三種都跑）。每個月檢查一次常見密碼清單的來源，有更新就開 issue。 |
 
@@ -276,13 +276,16 @@ node --test test/unit/*.test.js
 ```
 
 ```bash
-node test/e2e/run.js
+node test/e2e/shards.js
 ```
 
 - `node tools/check.js`：檢查版本號、版本紀錄、打包清單和程式語法。要打包的程式裡出現 `innerHTML`、`eval`、`new Function`、`document.write` 這類會把字串當成 HTML 或程式執行的寫法也會擋下來，畫面一律用 `textContent`、`createElement` 建。另外也擋：檔案第一句不是 `'use strict';`、最外層定義了全域的名稱、在 `platform.js` 以外判斷瀏覽器，見「程式怎麼組織」。
 - `node --test test/unit/*.test.js`：不開瀏覽器，幾秒鐘跑完。把 `background.js` 載進 Node，配一份放在記憶體的假 chrome API，測訊息規則和計算用的函式。CI 每次都會跑。
-- `node test/e2e/run.js`：把擴充功能裝進真的 Edge 跑完整流程，大約 15～20 分鐘（2026-12-04 在開發用的電腦上量的）。看不到視窗，也不會動到平常用的瀏覽器設定。後面加 `chrome` 改測 Chrome，再加一個關鍵字只跑名稱含那個字的案例，例如 `node test/e2e/run.js edge 解鎖視窗`。開瀏覽器時加了 `--disable-renderer-backgrounding`，不然電腦忙的時候背景程式搶不到 CPU，案例會誤報。
-- `node test/e2e/shards.js`：把同一套測試分成 4 批同時跑，大約 9 到 10 分鐘（2026-12-28 在開發用的電腦上量的）。後面可以加瀏覽器和批數，例如 `node test/e2e/shards.js chrome 3`。每一批用自己的連接埠和暫存資料夾，電腦的記憶體不夠時批數改少一點。
+  - 不要寫死等幾毫秒，電腦慢的時候會誤報，或該抓的抓不到。等背景程式做完用 `bg.settle()`，要排先後就先停住再放行，要換時間用 `bg.setNow()`。
+  - 用到亂數的要固定，每次測的都一樣，例如 `weak-passwords.test.js` 的 `fixRandom()`。
+  - 補測試之後，把正式程式那一行改壞跑一次，確認真的會變紅。
+- `node test/e2e/shards.js`：把擴充功能裝進真的 Edge 跑完整流程，同時開 6 個瀏覽器，誰先跑完誰領下一個案例，大約 6 到 7 分鐘（2026-12-28 在開發用的電腦上量的）。看不到視窗，也不會動到平常用的瀏覽器設定。後面可以加瀏覽器、同時開幾個、關鍵字，例如 `node test/e2e/shards.js chrome 4`、`node test/e2e/shards.js edge 6 儲存提示`。一個瀏覽器大約要 1 GB 記憶體，不夠時開少一點。沒過的案例最後會單獨重跑一次，過了就算過，但是會列在最後面，同一個案例常常這樣的話要查。
+- `node test/e2e/run.js`：同一套測試只開一個瀏覽器，一個案例接一個跑，整套將近半小時，適合只跑幾個案例。後面加 `chrome` 改測 Chrome，再加一個關鍵字只跑名稱含那個字的案例，例如 `node test/e2e/run.js edge 解鎖視窗`。開瀏覽器時加了 `--disable-renderer-backgrounding`，不然電腦忙的時候背景程式搶不到 CPU，案例會誤報。
 - 模擬慢的電腦：下面這行讓測試只用第 5、6 顆邏輯核心，電腦慢時才會出現的偶發失敗比較容易重現。`0x30` 就是第 5、6 顆，其他電腦要自己挑比較慢的兩顆。
 
   ```powershell
@@ -308,7 +311,7 @@ node test/e2e/run.js
 2. 在 `src/options/changelog.js` 最上面加這一版的說明。
 3. 執行 `node tools/changelog.js` 更新 `CHANGELOG.md`。
 4. 執行 `node tools/check.js` 和 e2e 測試。
-5. commit，推上 GitHub。到 Actions 頁面按 E2E 的「Run workflow」，分支選這一版的分支，Edge、Chrome、Firefox 三種都過了再往下。
+5. commit，推上 GitHub。到 Actions 頁面按 E2E 的「Run workflow」，分支選這一版的分支，Edge、Chrome、Firefox 三種都過了再往下。Edge、Chrome 各切成 9 份同時跑，在 Actions 頁面會看到 `edge 1/9` 到 `edge 9/9`。
 6. 合併到 `main` 之後，在 `main` 打標籤，推上 GitHub。標籤一定要 `v` 開頭，像 `1.13.0` 這種沒有 `v` 的標籤不會觸發發布：
 
    ```bash
@@ -321,13 +324,13 @@ node test/e2e/run.js
 
 7. 推標籤之後，GitHub Actions 分四段跑，前一段過了才跑下一段：
    1. 檢查：確認標籤跟 `manifest.json` 的版本一樣，再跑單元測試。
-   2. 整套 Edge 的 e2e。
+   2. 整套 Edge 的 e2e，切成 9 份同時跑，9 份都過才往下。
    3. 打包並建立標題是 `v1.14.0` 的 Release，附上 `password-keeper-1.14.0.zip`、`password-keeper-1.14.0-chromium-store.zip`、`password-keeper-1.14.0-firefox.zip` 和各自的 `.sha256`。Release 頁面上 GitHub 自己加的「Source code (zip)」是原始碼，不能直接載入，要下載的是 `password-keeper-版本號.zip`。
    4. 替三個 zip 加上建置來源證明，驗證的指令在 `README.md` 的「下載安裝」。這一段失敗時 Release 已經有了，到 Actions 頁面按「Re-run failed jobs」只會重做證明。
 
-   整個大約要等 20 分鐘，幾乎都是 e2e 的時間（2026-12-26 量的）。
+   整個大約要等 6 分鐘，幾乎都是 e2e 的時間（2026-12-28 用每個案例的秒數推算的）。
 
-   測試沒過時，先到那一次的摘要頁看哪個案例沒過，偶發的按「Re-run failed jobs」重跑。真的要改程式時，刪掉標籤、修好、再推一次。刪標籤的指令（以 `v1.22.3` 為例）：
+   測試沒過時，先到那一次的摘要頁看哪個案例沒過，偶發的按「Re-run failed jobs」，只會重跑沒過的那一份。真的要改程式時，刪掉標籤、修好、再推一次。刪標籤的指令（以 `v1.22.3` 為例）：
 
    ```bash
    git push origin :refs/tags/v1.22.3
