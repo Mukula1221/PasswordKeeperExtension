@@ -2,6 +2,7 @@
 //   node test/e2e/run.js                測 Edge
 //   node test/e2e/run.js chrome         測 Chrome，也可以給瀏覽器執行檔的完整路徑
 //   node test/e2e/run.js edge 登出      只跑名稱含「登出」的案例
+//   node test/e2e/run.js edge --shard 2/4  分成 4 批，只跑第 2 批。要同時跑好幾批用 test/e2e/shards.js
 // 結束代碼：0 全過、1 有案例沒過、2 跑不起來。
 const path = require('path');
 const http = require('http');
@@ -9,9 +10,10 @@ const fs = require('fs');
 const { createHash, generateKeyPairSync, randomBytes } = require('crypto');
 const { findBrowser, copyExtension, startServer, launch, findServiceWorker, findWelcome, openPage, attachPage, attachFrame, attachWorker, sleep, until, within, reportFailure, openPages, WAIT_FACTOR, WORK } = require('./lib');
 
-const PORT = 8770;
+// 同時跑好幾份時，每一份要用自己的連接埠
+const PORT = Number(process.env.PK_E2E_PORT || 8770);
 const ORIGIN = 'http://127.0.0.1:' + PORT;
-const AUTH_PORT = 8777;
+const AUTH_PORT = PORT + 7;
 const T = ORIGIN + '/test/';
 const SHOTS = path.join(WORK, 'shots');
 fs.mkdirSync(SHOTS, { recursive: true });
@@ -2156,7 +2158,7 @@ test('管理頁：列規則、改網址、改時機、關掉、刪除，別的�
   // 改網址：貼整個網址只留路徑
   await page.eval(`(() => {
     const i = document.querySelector('.rule-path');
-    i.value = 'http://127.0.0.1:8770/test/click-login.html?x=1';
+    i.value = '${T}click-login.html?x=1';
     i.dispatchEvent(new Event('change', { bubbles: true }));
   })()`);
   await sleep(300);
@@ -9596,7 +9598,9 @@ async function connectBackground() {
 
 (async () => {
   browserPath = findBrowser(process.argv[2] || 'edge');
-  const only = process.argv[3] || '';
+  const shardAt = process.argv.indexOf('--shard');
+  const [shard, shards] = shardAt < 0 ? [1, 1] : process.argv[shardAt + 1].split('/').map(Number);
+  const only = shardAt === 3 ? '' : process.argv[3] || '';
   extDir = copyExtension();
   // 剪貼簿的權限是選用的，要使用者在瀏覽器的對話框按允許，e2e 按不到，所以測試用的複本直接給
   const manifestFile = path.join(extDir, 'manifest.json');
@@ -9618,6 +9622,7 @@ async function connectBackground() {
   console.log('版本', await w.eval('chrome.runtime.getManifest().version'), path.basename(browserPath));
   for (const [index, c] of cases.entries()) {
     if (only && !c.name.includes(only)) continue;
+    if (index % shards !== shard - 1) continue;
     openPages.clear();
     currentCaseNo = index + 1;
     await reset();

@@ -9,7 +9,8 @@ const path = require('path');
 const PACKAGE_FILES = require('../../tools/files');
 
 const ROOT = path.join(__dirname, '..', '..');
-const WORK = path.join(os.tmpdir(), 'pk-e2e');
+// 同時跑好幾份時，每一份要用自己的資料夾
+const WORK = process.env.PK_E2E_WORK || path.join(os.tmpdir(), 'pk-e2e');
 
 const BROWSER_PATHS = {
   edge: ['C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe', 'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe'],
