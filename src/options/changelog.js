@@ -9,6 +9,24 @@
   const PK = (globalThis.PK ??= {});
   PK.changelog = [
     {
+      version: '1.30.0',
+      date: '2026-12-28',
+      items: {
+        zh_TW: [
+          '鎖定時，點網頁上帳號、密碼欄下面的「已鎖定」就能解鎖，不用再到工具列點圖示。解鎖後會自動填入，關掉自動填入的話會直接打開帳號清單。',
+          '解鎖視窗已經開著時再按解鎖，會把那個視窗拉到最前面，不會多開一個。',
+        ],
+        en: [
+          'While locked, you can now unlock by clicking "Locked" under a username or password field on a web page, without going to the toolbar icon. After you unlock, the page is filled in automatically, or the account list opens if autofill is off.',
+          'If the unlock window is already open, unlocking again brings it to the front instead of opening another one.',
+        ],
+        ja: [
+          'ロック中に、ウェブページのユーザー名欄やパスワード欄の下に出る「ロック中です」をクリックしてロックを解除できるようになりました。ツールバーのアイコンをクリックする必要はありません。解除すると自動入力され、自動入力がオフのときはアカウント一覧がそのまま開きます。',
+          'ロック解除のウィンドウがすでに開いているときは、もう 1 つ開かずに、そのウィンドウを手前に表示します。',
+        ],
+      },
+    },
+    {
       version: '1.29.2',
       date: '2026-12-28',
       items: {
