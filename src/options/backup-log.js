@@ -4,7 +4,7 @@
   const PK = (globalThis.PK ??= {});
   const { t, tn } = PK.i18n;
   const { $, el } = PK.page;
-  const { copy, fmtDate, sendOrToast, toast } = PK.parts;
+  const { fmtDate, sendOrToast, toast } = PK.parts;
   const { askChoice } = PK.dialogs;
 
   // 備份紀錄：全部的紀錄、目前的篩選、勾選的紀錄 id

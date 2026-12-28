@@ -10,7 +10,8 @@ const { loadBackground, OPTIONS, POPUP, page, ROOT } = require('./load-backgroun
 const EVIL = page('https://evil.example/login');
 
 function contentMessageTypes() {
-  const text = fs.readFileSync(path.join(ROOT, 'src', 'content', 'content.js'), 'utf8');
+  const dir = path.join(ROOT, 'src', 'content');
+  const text = fs.readdirSync(dir).map((name) => fs.readFileSync(path.join(dir, name), 'utf8')).join('\n');
   return [...new Set([...text.matchAll(/\btype:\s*'([\w.]+)'/g)].map((m) => m[1]))].sort();
 }
 
