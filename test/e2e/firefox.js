@@ -6,7 +6,7 @@
 const fs = require('fs');
 const http = require('http');
 const path = require('path');
-const { findBrowser, startServer, sleep, until, within, reportFailure, WORK } = require('./lib');
+const { allowTestServer, findBrowser, startServer, sleep, until, within, reportFailure, WORK } = require('./lib');
 const { findTab, launchFirefox, openTab } = require('./bidi');
 const PACKAGE_FILES = require('../../tools/files');
 const { targetManifest, build } = require('../../tools/build');
@@ -71,7 +71,7 @@ function copyFirefoxExtension() {
   fs.rmSync(dest, { recursive: true, force: true });
   fs.mkdirSync(dest, { recursive: true });
   for (const name of PACKAGE_FILES) fs.cpSync(path.join(ROOT, name), path.join(dest, name), { recursive: true });
-  fs.writeFileSync(path.join(dest, 'manifest.json'), JSON.stringify(targetManifest('firefox'), null, 2) + '\n');
+  fs.writeFileSync(path.join(dest, 'manifest.json'), JSON.stringify(allowTestServer(targetManifest('firefox'), ORIGIN), null, 2) + '\n');
   return dest;
 }
 
@@ -95,6 +95,8 @@ function startAuthServer(realm = 'pk-e2e') {
 
 let fx;
 let options;
+// 測試伺服器收到的網址
+let hits;
 // 裝好之後自動打開的引導頁上，看得到哪一步、有哪幾種保護方式。沒打開是 null
 let welcome = null;
 let caseNo = 0;
@@ -164,6 +166,26 @@ test('外洩檢查：沒在 Firefox 的同意視窗按允許，背景程式不�
   check(!res.ok && res.error === (await t('bg_breach_no_consent')), '沒同意不能檢查：' + JSON.stringify(res));
   const declared = targetManifest('firefox').browser_specific_settings.gecko.data_collection_permissions;
   check(JSON.stringify(declared) === JSON.stringify({ required: ['none'], optional: ['authenticationInfo'] }), 'Firefox 版要宣告選用的 authenticationInfo：' + JSON.stringify(declared));
+});
+
+test('連線限制：背景程式和管理頁只連得到放行的網址，用圖片也連不出去', async () => {
+  const other = 'http://localhost:' + PORT + '/test/done.html?';
+  hits.length = 0;
+  // 背景頁和管理頁跑同一段，w 是要測的那一頁
+  const connect = (page, url) => options.eval(`Promise.resolve(${page}).then((w) => w.fetch('${url}')).then((r) => (r.ok ? 'connected' : 'failed'), () => 'blocked')`);
+  for (const [name, page] of [['background', 'chrome.runtime.getBackgroundPage()'], ['options', 'window']]) {
+    const allowed = await connect(page, T + 'done.html?ok-' + name);
+    check(allowed === 'connected', name + '：放行的要連得到：' + allowed);
+    const blocked = await connect(page, other + 'fetch-' + name);
+    check(blocked === 'blocked', name + '：沒放行的要擋掉：' + blocked);
+  }
+  await options.eval(`new Promise((resolve) => {
+    const img = new Image();
+    img.onload = img.onerror = () => resolve(true);
+    img.src = '${other}image';
+  })`);
+  const count = (needle) => hits.filter((h) => h.includes(needle)).length;
+  check(count('?ok-') === 2 && count('?fetch-') === 0 && count('?image') === 0, '伺服器只收到放行的：' + JSON.stringify(hits));
 });
 
 test('網頁：存的帳號會自動填入', async () => {
@@ -587,7 +609,9 @@ async function runSuite(firefoxPath, extDir, { prefs: extraPrefs = {}, files = {
     reportFailure('跑不起來', err.message);
     process.exit(2);
   }
-  const { server } = await startServer(PORT, ROUTES);
+  const srv = await startServer(PORT, ROUTES);
+  const { server } = srv;
+  hits = srv.hits;
   fs.rmSync(DOWNLOADS, { recursive: true, force: true });
   fs.mkdirSync(DOWNLOADS, { recursive: true });
   const extDir = copyFirefoxExtension();

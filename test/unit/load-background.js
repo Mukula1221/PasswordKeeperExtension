@@ -132,6 +132,13 @@ function fakeChrome(origin) {
   };
 }
 
+// 背景程式有些東西一分鐘後才清，測試跑完不用等它
+function backgroundTimeout(fn, ms, ...args) {
+  const timer = setTimeout(fn, ms, ...args);
+  if (ms >= 10000) timer.unref();
+  return timer;
+}
+
 // origin 是擴充功能自己的網址開頭，要模擬 Firefox 就給 moz-extension://<UUID>
 // canRestrict 是 false 時模擬 Firefox：storage.local 沒有 setAccessLevel
 // alwaysPrivate 模擬 Firefox 設成永遠使用私密瀏覽：背景程式也在私密環境，IndexedDB 打不開
@@ -156,7 +163,7 @@ function loadBackground({ origin = EXT_ORIGIN, local = {}, session = {}, key, ca
     atob,
     btoa,
     structuredClone,
-    setTimeout,
+    setTimeout: backgroundTimeout,
     clearTimeout,
     setInterval,
     clearInterval,

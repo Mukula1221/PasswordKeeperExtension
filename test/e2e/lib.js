@@ -9,7 +9,8 @@ const path = require('path');
 const PACKAGE_FILES = require('../../tools/files');
 
 const ROOT = path.join(__dirname, '..', '..');
-const WORK = path.join(os.tmpdir(), 'pk-e2e');
+// 同時跑好幾份時，每一份要用自己的資料夾
+const WORK = process.env.PK_E2E_WORK || path.join(os.tmpdir(), 'pk-e2e');
 
 const BROWSER_PATHS = {
   edge: ['C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe', 'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe'],
@@ -160,6 +161,12 @@ function copyExtension() {
     fs.cpSync(path.join(ROOT, name), path.join(dest, name), { recursive: true });
   }
   return dest;
+}
+
+// 正式版只能連 GitHub 和 HIBP，測試改用本機假的那兩個，要多放行一個
+function allowTestServer(manifest, origin) {
+  const policy = manifest.content_security_policy.extension_pages.replace('connect-src ', 'connect-src ' + origin + ' ');
+  return { ...manifest, content_security_policy: { extension_pages: policy } };
 }
 
 // 測試頁原本會載假的 chrome API 和整份擴充功能，裝真的擴充功能測的時候要拿掉，不然會有兩份 content.js 一起跑
@@ -520,4 +527,4 @@ async function attachWorker(cdp, sw) {
   };
 }
 
-module.exports = { findBrowser, copyExtension, startServer, launch, findServiceWorker, findWelcome, openPage, attachPage, attachFrame, attachWorker, sleep, until, within, reportFailure, removeProfile, cleanOldProfiles, openPages, WAIT_FACTOR, WORK };
+module.exports = { allowTestServer, findBrowser, copyExtension, startServer, launch, findServiceWorker, findWelcome, openPage, attachPage, attachFrame, attachWorker, sleep, until, within, reportFailure, removeProfile, cleanOldProfiles, openPages, WAIT_FACTOR, WORK };

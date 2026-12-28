@@ -5,7 +5,7 @@
   const { baseDomain } = PK.domain;
 
   // 登入送出後，「要不要儲存」的提示最多等這麼久；超過就當作使用者不想存。
-  const PENDING_TTL_MS = 2 * 60 * 1000;
+  const { PENDING_TTL_MS } = PK.limits;
 
   // 一次性密碼多半是 6 或 8 位數字，簡訊的有些只有 4 位，前後放寬一點
   const CODE_SHAPE = /^\d{4,10}$/;
@@ -44,19 +44,15 @@
   // 同一個分頁的讀、寫、清除全部排隊一次一個。
   // 讀也要排，不然登入後的網頁來問時，前一頁的帳密可能還沒寫完，會被回答「沒有」。
   function queued(tabId, job) {
-    const queue = queues.get(tabId) || { last: Promise.resolve(), waiting: 0 };
+    const queue = queues.get(tabId) || { jobs: PK.queue.createQueue(), waiting: 0 };
     queues.set(tabId, queue);
     queue.waiting++;
-    const run = queue.last.then(job);
-    queue.last = run
-      .catch(() => {
-        // 失敗的那次已經往外拋給呼叫者了，這裡只是不要讓佇列卡住。
-      })
-      .then(() => {
-        queue.waiting--;
-        // 分頁關了就不會再來，不拿掉的話清單會一直長
-        if (queue.waiting === 0) queues.delete(tabId);
-      });
+    const run = queue.jobs.run(job);
+    queue.jobs.idle().then(() => {
+      queue.waiting--;
+      // 分頁關了就不會再來，不拿掉的話清單會一直長
+      if (queue.waiting === 0) queues.delete(tabId);
+    });
     return run;
   }
 
@@ -82,7 +78,7 @@
 
   // 加密的保護方式鎖著時 vault 解不開，也不該把帳密放在記憶體裡。要在佇列裡、寫入前才判斷。
   async function mustNotKeep() {
-    return PK.lock.isEncryptedMode((await PK.settings.getSettings()).lock.mode) && (await PK.lock.isLocked());
+    return PK.lockRules.isEncryptedMode((await PK.settings.getSettings()).lock.mode) && (await PK.lock.isLocked());
   }
 
   // 看和刪在同一個工作裡。分成兩步的話，新網頁剛好在中間來問，會拿到要丟掉的帳密。回傳有沒有刪，排滿時不刪。
@@ -171,7 +167,7 @@
   // 加密的保護方式上鎖時用：把所有分頁的暫存帳密清掉，session 裡其他資料不動。
   // 先等每個分頁現在排著的做完，上鎖前就開始的寫入才不會落在清除之後。上鎖之後才開始的，setPending 看到鎖著就不寫。
   async function clearAllPending() {
-    await Promise.all([...queues.values()].map((queue) => queue.last));
+    await Promise.all([...queues.values()].map((queue) => queue.jobs.idle()));
     const all = await chrome.storage.session.get(null);
     const keys = Object.keys(all).filter((k) => /^(pending|lastForm):/.test(k));
     if (keys.length) await chrome.storage.session.remove(keys);

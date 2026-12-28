@@ -1,32 +1,14 @@
 'use strict';
 // 管理頁、小視窗、解鎖小視窗共用：叫作業系統的驗證器（WebAuthn）建鑰匙、驗證，再把結果交給背景程式核對。
 // 不綁特定作業系統：Windows 跳 Windows Hello，Mac 跳 Touch ID，沒有內建驗證器的（Linux）就讓瀏覽器問安全金鑰或手機。
-// 頁面要先載 i18n.js，這裡的文字都用 t() 拿。
+// 頁面要先載 i18n.js、bytes.js、page.js。
 (() => {
   const PK = (globalThis.PK ??= {});
   const { t } = PK.i18n;
 
-  function send(msg) {
-    return new Promise((resolve) => {
-      chrome.runtime.sendMessage(msg, (res) => {
-        if (chrome.runtime.lastError) return resolve({ ok: false, error: chrome.runtime.lastError.message });
-        resolve(res || { ok: false, error: t('wa_no_response') });
-      });
-    });
-  }
+  const { b64urlToBytes, bytesToB64url } = PK.bytes;
 
-  function b64url(bytes) {
-    const arr = new Uint8Array(bytes);
-    let s = '';
-    for (const b of arr) s += String.fromCharCode(b);
-    return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  }
-
-  function fromB64url(s) {
-    s = String(s || '').replace(/-/g, '+').replace(/_/g, '/');
-    while (s.length % 4) s += '=';
-    return Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
-  }
+  const send = (msg) => PK.page.callBackground(msg, () => t('wa_no_response'));
 
   function describe(err) {
     if (err && err.name === 'NotAllowedError') return t('wa_cancelled');
@@ -74,7 +56,7 @@
         publicKey: {
           rp: { name: t('ext_name'), id: c.data.rpId },
           user: { id: crypto.getRandomValues(new Uint8Array(16)), name: KEY_USER_NAME, displayName: t('ext_name') },
-          challenge: fromB64url(c.data.challenge),
+          challenge: b64urlToBytes(c.data.challenge),
           pubKeyCredParams: [
             { type: 'public-key', alg: -7 },
             { type: 'public-key', alg: -257 },
@@ -86,7 +68,7 @@
             : { userVerification: 'required', residentKey: 'discouraged' },
           // 請瀏覽器優先存在這台裝置：存到 Microsoft 密碼管理員這類同步的地方，有些拿不到 PRF 秘密值
           hints: ['client-device'],
-          extensions: prfSalt ? { prf: { eval: { first: fromB64url(prfSalt) } } } : undefined,
+          extensions: prfSalt ? { prf: { eval: { first: b64urlToBytes(prfSalt) } } } : undefined,
         },
       });
     } catch (err) {
@@ -96,10 +78,10 @@
     const spki = res.getPublicKey ? res.getPublicKey() : null;
     if (!spki) throw new Error(t('wa_no_public_key'));
     return {
-      id: b64url(cred.rawId),
+      id: bytesToB64url(cred.rawId),
       alg: res.getPublicKeyAlgorithm(),
-      publicKey: b64url(spki),
-      clientDataJSON: b64url(res.clientDataJSON),
+      publicKey: bytesToB64url(spki),
+      clientDataJSON: bytesToB64url(res.clientDataJSON),
       transports: res.getTransports ? res.getTransports() : [],
       prf: prfOf(cred),
     };
@@ -108,7 +90,7 @@
   function prfOf(cred) {
     const prf = cred.getClientExtensionResults().prf;
     const first = prf && prf.results && prf.results.first;
-    return first ? b64url(first) : null;
+    return first ? bytesToB64url(first) : null;
   }
 
   // 系統驗證加密的設定：建一把新鑰匙，再用它驗一次拿 PRF 秘密值。
@@ -120,7 +102,7 @@
   async function setupHello(opts) {
     const onStep = (opts && opts.onStep) || (() => {});
     const confirmVerify = (opts && opts.confirmVerify) || (async () => true);
-    const prfSalt = b64url(crypto.getRandomValues(new Uint8Array(32)));
+    const prfSalt = bytesToB64url(crypto.getRandomValues(new Uint8Array(32)));
     onStep('create');
     const credential = await create({ prfSalt });
     if (!(await confirmVerify())) return null;
@@ -152,14 +134,14 @@
     try {
       a = await navigator.credentials.get({
         publicKey: {
-          challenge: fromB64url(c.data.challenge),
+          challenge: b64urlToBytes(c.data.challenge),
           rpId: c.data.rpId,
           timeout: 60000,
           userVerification: 'required',
           // 不帶 transports：只帶 internal 的話，Edge 只看 Windows 的金鑰清單有沒有這把。
           // 剛建好鑰匙時清單還沒更新（見 setupHello），Edge 就直接說「此裝置上沒有金鑰」，不交給 Windows Hello。
-          allowCredentials: [{ type: 'public-key', id: fromB64url(credentialId) }],
-          extensions: prfSalt ? { prf: { eval: { first: fromB64url(prfSalt) } } } : undefined,
+          allowCredentials: [{ type: 'public-key', id: b64urlToBytes(credentialId) }],
+          extensions: prfSalt ? { prf: { eval: { first: b64urlToBytes(prfSalt) } } } : undefined,
         },
         signal: opts.signal,
       });
@@ -169,10 +151,10 @@
     }
     const res = a.response;
     return {
-      id: b64url(a.rawId),
-      clientDataJSON: b64url(res.clientDataJSON),
-      authenticatorData: b64url(res.authenticatorData),
-      signature: b64url(res.signature),
+      id: bytesToB64url(a.rawId),
+      clientDataJSON: bytesToB64url(res.clientDataJSON),
+      authenticatorData: bytesToB64url(res.authenticatorData),
+      signature: bytesToB64url(res.signature),
       prf: prfOf(a),
     };
   }

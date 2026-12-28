@@ -3,7 +3,7 @@
 (() => {
   const PK = (globalThis.PK ??= {});
   const { isVisible } = PK.contentFields;
-  const TAG = '[密碼小管家]'; // i18n-ignore：console 訊息的前綴，給開發者看的，跟 content.js 的一樣
+  const { TAG } = PK.contentFrame;
 
   // ---- 自動點選：找到使用者選的按鈕 ----
 

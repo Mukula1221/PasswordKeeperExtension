@@ -2,11 +2,11 @@
 // 發布流程另外加 --tag v1.2.3，確認標籤跟 manifest.json 的版本一樣。
 const fs = require('fs');
 const path = require('path');
-const { execFileSync } = require('child_process');
+const vm = require('vm');
 const FILES = require('./files');
 const { ROOT, CHANGELOG_JS, readManifest, readChangelog, packageFiles, renderChangelogMd } = require('./lib/project');
 const { LOCALES, CHANGELOG_LOCALES, checkMessages, checkLocaleLists, checkShortName, usedKeys, untranslatedInJs, checkHtml } = require('./lib/i18n-check');
-const { checkGlobals } = require('./lib/globals-check');
+const { checkGlobals, checkNames } = require('./lib/globals-check');
 const { targetManifest, TARGETS } = require('./build');
 
 const problems = [];
@@ -195,6 +195,7 @@ function checkScopes() {
     if (!/^(\s*\/\/[^\n]*\n)*\s*'use strict';/.test(text)) problems.push(file + ' 第一句要是 \'use strict\';');
     problems.push(...checkGlobals(file, text));
   }
+  problems.push(...checkNames(packageFiles().filter((f) => f.endsWith('.js')).map((file) => ({ file, src: readText(file) }))));
 }
 
 // 瀏覽器、作業系統的判斷集中在 platform.js，換瀏覽器時只要改那一個檔。註解裡提到不算。
@@ -227,18 +228,40 @@ function checkThemeScripts() {
 // 管理頁「關於」的 GitHub 連結，要跟檢查新版問的是同一個專案
 function checkRepoUrl() {
   const repo = (readText('src/background/update.js').match(/const UPDATE_REPO = '([^']+)'/) || [])[1];
-  const url = (readText('src/options/options.js').match(/const REPO_URL = '([^']+)'/) || [])[1];
-  if (!repo || !url) problems.push('找不到 update.js 的 UPDATE_REPO 或 options.js 的 REPO_URL');
-  else if (url !== 'https://github.com/' + repo) problems.push('options.js 的 REPO_URL（' + url + '）要是 https://github.com/' + repo);
+  const url = (readText('src/options/about.js').match(/const REPO_URL = '([^']+)'/) || [])[1];
+  if (!repo || !url) problems.push('找不到 update.js 的 UPDATE_REPO 或 about.js 的 REPO_URL');
+  else if (url !== 'https://github.com/' + repo) problems.push('about.js 的 REPO_URL（' + url + '）要是 https://github.com/' + repo);
+}
+
+// 擴充功能自己的畫面和背景程式只能連這幾個地方，要跟程式裡用到的一樣：少了會連不上，多了等於沒擋
+function checkConnectHosts(manifest) {
+  const policy = (manifest.content_security_policy || {}).extension_pages || '';
+  const allowed = (policy.match(/connect-src ([^;]*)/) || ['', ''])[1].split(' ').filter((s) => s && s !== "'self'").sort();
+  const used = ['src/background/update.js', 'src/background/breach.js'].map((file) => new URL(readText(file).match(/const (?:UPDATE|BREACH)_API = '([^']+)'/)[1]).origin).sort();
+  if (allowed.join() !== used.join()) problems.push('manifest.json 的 connect-src 是 ' + allowed.join('、') + '，程式連的是 ' + used.join('、') + '，要一樣');
+}
+
+// 設定分頁的數字欄，HTML 寫的上限要跟程式擋的一樣，見 src/shared/limits.js
+const INPUT_MAX = { lockMinutes: 'IDLE_MINUTES_MAX', clickInterval: 'CLICK_SEC_MAX', logoutPause: 'CLICK_SEC_MAX', reminderDays: 'DAYS_MAX', trashDays: 'DAYS_MAX' };
+
+function checkInputLimits() {
+  const sandbox = {};
+  vm.runInNewContext(readText('src/shared/limits.js'), sandbox);
+  const html = readText('src/options/options.html');
+  for (const [id, name] of Object.entries(INPUT_MAX)) {
+    const max = (html.match(new RegExp('<input id="' + id + '"[^>]*\\bmax="(\\d+)"')) || [])[1];
+    if (Number(max) !== sandbox.PK.limits[name]) problems.push('options.html 的 ' + id + ' 上限是 ' + max + '，要跟 limits.js 的 ' + name + '（' + sandbox.PK.limits[name] + '）一樣');
+  }
 }
 
 function checkSyntax() {
   const files = [...packageFiles().filter((f) => f.endsWith('.js')), ...jsFilesUnder('tools'), ...jsFilesUnder('test')];
   for (const file of files) {
     try {
-      execFileSync(process.execPath, ['--check', path.join(ROOT, file)], { stdio: 'pipe' });
+      // 只編譯不執行。包成函式，跟 Node 載入 tools/、test/ 的檔案時一樣
+      vm.compileFunction(readText(file), ['exports', 'require', 'module', '__filename', '__dirname'], { filename: file });
     } catch (err) {
-      problems.push(file + ' 語法錯誤：' + String(err.stderr).trim().split('\n').slice(0, 4).join(' / '));
+      problems.push(file + ' 語法錯誤：' + String(err.stack).split('\n').slice(0, 4).join(' / '));
     }
   }
   return files.length;
@@ -254,6 +277,8 @@ checkScopes();
 checkPlatformCode();
 checkThemeScripts();
 checkRepoUrl();
+checkInputLimits();
+checkConnectHosts(manifest);
 const checked = checkSyntax();
 if (problems.length) {
   console.error('檢查沒過：');

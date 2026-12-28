@@ -104,4 +104,42 @@ function checkGlobals(file, src) {
   return problems;
 }
 
-module.exports = { maskCode, checkGlobals };
+// 從 open 這個 { 開始，最外層有哪些名稱：{ a, b: 1, async 'c.d'() {}, get e() {} } 是 a、b、c.d、e
+function keysAt(src, masked, open) {
+  const keys = [];
+  let depth = 0;
+  let start = open + 1;
+  for (let i = open; i < masked.length; i++) {
+    const c = masked[i];
+    if ('([{'.includes(c)) depth++;
+    else if (')]}'.includes(c)) depth--;
+    if ((c === ',' && depth === 1) || depth === 0) {
+      const at = start + masked.slice(start, i).search(/\S/);
+      const m = at >= start && src.slice(at, i).match(/^(?:(?:async|get|set)\s+(?!\s*[(:,]))?(?:'([^']+)'|([\w$]+))/);
+      if (m) keys.push(m[1] || m[2]);
+      start = i + 1;
+    }
+    if (depth === 0) return keys;
+  }
+  return keys;
+}
+
+// 用到別的檔的 PK.<檔>.<名稱>，那個檔要真的有放出來。瀏覽器要跑到那一行才會出錯，所以在這裡先擋。files 是 [{ file, src }]
+function checkNames(files) {
+  const exported = {};
+  const parsed = files.map(({ file, src }) => ({ file, src, masked: maskCode(src) }));
+  for (const { src, masked } of parsed) {
+    for (const m of masked.matchAll(/\bPK\.([\w$]+) = \{/g)) exported[m[1]] = new Set([...(exported[m[1]] || []), ...keysAt(src, masked, m.index + m[0].length - 1)]);
+  }
+  const problems = [];
+  const need = (file, masked, index, ns, name) => {
+    if (exported[ns] && !exported[ns].has(name)) problems.push(file + ':' + masked.slice(0, index).split('\n').length + ' 用到 PK.' + ns + '.' + name + '，但沒有檔案放出這個名稱');
+  };
+  for (const { file, src, masked } of parsed) {
+    for (const m of masked.matchAll(/\bPK\.([\w$]+)\.([\w$]+)/g)) need(file, masked, m.index, m[1], m[2]);
+    for (const m of masked.matchAll(/\{([^{}]*)\} = PK\.([\w$]+);/g)) for (const key of keysAt(src, masked, m.index)) need(file, masked, m.index, m[2], key);
+  }
+  return problems;
+}
+
+module.exports = { maskCode, checkGlobals, checkNames };

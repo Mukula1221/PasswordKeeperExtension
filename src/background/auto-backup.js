@@ -3,8 +3,9 @@
 (() => {
   const PK = (globalThis.PK ??= {});
   const { t } = PK.i18n;
-  const { bytesToB64, createBackupKeyPair } = PK.crypto;
-
+  const { bytesToB64 } = PK.bytes;
+  const { createBackupKeyPair } = PK.crypto;
+  const { BACKUP_PASSWORD_MIN } = PK.limits;
 
   const AUTO_BACKUP_ALARM = 'auto-backup';
 
@@ -52,6 +53,7 @@
     let text = entries.map((e) => e.id + ':' + (e.updatedAt || 0)).sort().join('|');
     if (clickRules.length) text += '|' + JSON.stringify(clickRules);
     if (changed) text += '|' + changed;
+    // 存著的指紋是 base64，換寫法的話升級後會多備份一次
     const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
     return bytesToB64(new Uint8Array(hash));
   }
@@ -111,17 +113,19 @@
   // 加密的保護方式鎖住時讀不到 vault，自動備份改存這份事先加密好的內容 autoBackupReady：{ content, count, signature }。
   // vault 或備份會帶的設定改了就重算，改得到就代表那時候是解鎖狀態。沒加密的保護方式用不到，清掉。
   // 算失敗不能讓存密碼跟著失敗，所以這裡只印警告不往外丟；到時間拿不到這份內容，自動備份會記一筆失敗。
-  async function refreshAutoBackupReady(vault) {
+  // onlyIfOutdated：準備好的內容還跟現在的帳號、設定一樣就不重做，加密整份備份很慢。
+  async function refreshAutoBackupReady(vault, { onlyIfOutdated = false } = {}) {
     try {
       const settings = await PK.settings.getSettings();
       const { autoBackupKey, autoBackupReady } = await chrome.storage.local.get(['autoBackupKey', 'autoBackupReady']);
-      if (!PK.lock.isEncryptedMode(settings.lock.mode)) {
+      if (!PK.lockRules.isEncryptedMode(settings.lock.mode)) {
         if (autoBackupReady) await chrome.storage.local.remove('autoBackupReady');
         return;
       }
       // 不能用 getAutoBackupKey：它會等升級轉換，升級轉換在寫入佇列裡又會等這裡，互相等就卡死了
       if (!autoBackupKey) return;
       const { signature, build } = await backupFrom(autoBackupKey, vault || (await PK.vault.loadVault()), settings);
+      if (onlyIfOutdated && autoBackupReady?.signature === signature) return;
       const { content, count } = await build();
       await chrome.storage.local.set({ autoBackupReady: { content, count, signature } });
     } catch (err) {
@@ -165,7 +169,7 @@
     }
     // 換密碼就換一對新的金鑰。舊的備份檔裡放的是舊的私鑰，還是要用舊密碼開。
     if (password != null) {
-      if (String(password).length < 8) throw new Error(t('bg_backup_password_too_short'));
+      if (String(password).length < BACKUP_PASSWORD_MIN) throw new Error(t('bg_backup_password_too_short'));
       // 升級轉換還在跑的話，等它做完再寫，不然新密碼的金鑰會被舊密碼的蓋掉
       await autoBackupKeyMigrated;
       await chrome.storage.local.set({ autoBackupKey: await createBackupKeyPair(String(password), PK.backup.BACKUP_ITERATIONS) });
@@ -188,15 +192,8 @@
   }
 
   // 計時器、背景程式醒來時的檢查、「立即備份」可能同時叫到，排隊一次一個，不然會存出兩份
-  let autoBackupQueue = Promise.resolve();
-
-  function runAutoBackup(force) {
-    const run = autoBackupQueue.then(() => autoBackupOnce(force));
-    autoBackupQueue = run.catch(() => {
-      // 失敗的那次已經往外拋給呼叫者了，這裡只是不要讓佇列卡住。
-    });
-    return run;
-  }
+  const autoBackupQueue = PK.queue.createQueue();
+  const runAutoBackup = (force) => autoBackupQueue.run(() => autoBackupOnce(force));
 
   // 備份內容從哪來：讀得到 vault 就當場加密；加密的保護方式鎖著時，用事先加密好的 autoBackupReady。兩種都沒有回傳 null。
   async function autoBackupSource(backupKey, settings) {

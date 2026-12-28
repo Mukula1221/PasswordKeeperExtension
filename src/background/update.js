@@ -158,7 +158,7 @@
     const settings = await PK.settings.getSettings();
     if (!settings.updateCheck || !autoChecks(await releaseChannel())) return;
     const { updateInfo } = await chrome.storage.local.get('updateInfo');
-    if (updateInfo && Math.abs(Date.now() - updateInfo.checkedAt) < PK.vault.DAY_MS) return;
+    if (updateInfo && Math.abs(Date.now() - updateInfo.checkedAt) < PK.limits.DAY_MS) return;
     await checkUpdate();
   }
 

@@ -15,6 +15,9 @@
       .join(' ');
   }
 
+  // 搜尋框不是登入框的一部分，空著也沒關係
+  const isSearch = (el) => /search|query|keyword/i.test(attrText(el));
+
   function isVisible(el) {
     if (!el.isConnected) return false;
     const r = el.getBoundingClientRect();
@@ -328,5 +331,5 @@
     return cleared;
   }
 
-  PK.contentFields = { attrText, canFill, clearFilled, clearFilledPasswords, codeKind, detectGroups, fillSecret, formKey, hasEmptyCode, isCodeField, isCodeStep, isPasswordField, isTextInput, isUsable, isVisible, looksLikeCode, markCodeStep, notePassword, seenByUser, setValue, typeChanged, usableInputs };
+  PK.contentFields = { attrText, canFill, clearFilled, clearFilledPasswords, codeKind, detectGroups, fillSecret, formKey, hasEmptyCode, isCodeField, isCodeStep, isPasswordField, isSearch, isTextInput, isUsable, isVisible, looksLikeCode, markCodeStep, notePassword, seenByUser, setValue, typeChanged, usableInputs };
 })();

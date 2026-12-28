@@ -10,30 +10,7 @@
   const PK = (globalThis.PK ??= {});
   if (PK.crypto) return;
   const { t } = PK.i18n;
-
-  function bytesToB64(bytes) {
-    let s = '';
-    for (const b of bytes) s += String.fromCharCode(b);
-    return btoa(s);
-  }
-
-  function b64ToBytes(b64) {
-    const s = atob(b64);
-    const out = new Uint8Array(s.length);
-    for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
-    return out;
-  }
-
-  // WebAuthn 用的是 base64url（+ 換 -、/ 換 _、不補 =）
-  function bytesToB64url(bytes) {
-    return bytesToB64(new Uint8Array(bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  }
-
-  function b64urlToBytes(s) {
-    s = String(s || '').replace(/-/g, '+').replace(/_/g, '/');
-    while (s.length % 4) s += '=';
-    return b64ToBytes(s);
-  }
+  const { b64ToBytes, bytesToB64 } = PK.bytes;
 
   function importKey(rawBytes) {
     return crypto.subtle.importKey('raw', rawBytes, 'AES-GCM', false, ['encrypt', 'decrypt']);
@@ -51,6 +28,12 @@
     );
   }
 
+  // 從已經夠亂的秘密值推出金鑰，不用像密碼那樣跑很多次
+  async function hkdfKey(secret, salt, info) {
+    const base = await crypto.subtle.importKey('raw', secret, 'HKDF', false, ['deriveKey']);
+    return crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt, info }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  }
+
   async function encrypt(key, text) {
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(text));
@@ -66,8 +49,19 @@
     return new TextDecoder().decode(plain);
   }
 
-  // ---- 自動備份的公鑰加密 ----
-  // 用公鑰加密不需要密碼，背景程式自己就能定時備份；解密要私鑰，私鑰只有備份密碼解得開。
+  // 用密碼加密一段文字：備份檔、自動備份的私鑰、vault 的金鑰都用這個。回傳 { kdf, iv, data }，欄位改了舊檔就讀不到
+  async function wrapWithPassword(password, text, iterations) {
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const { iv, data } = await encrypt(await deriveKey(password, salt, iterations), text);
+    return { kdf: { name: 'PBKDF2', hash: 'SHA-256', iterations, salt: bytesToB64(salt) }, iv, data };
+  }
+
+  // 密碼不對時 AES-GCM 會直接丟錯，呼叫的地方自己決定要顯示什麼
+  async function unwrapWithPassword(password, wrapped) {
+    return decrypt(await deriveKey(password, b64ToBytes(wrapped.kdf.salt), wrapped.kdf.iterations), wrapped);
+  }
+
+  // 自動備份用公鑰加密：加密時不需要密碼，背景程式自己就能定時備份；解密要私鑰，私鑰只有備份密碼解得開。
   // 做法是 ECDH P-256 + HKDF + AES-GCM：每次加密臨時產生一對金鑰，跟存著的公鑰算出這次專用的 AES 金鑰。
 
   const ECDH_P256 = { name: 'ECDH', namedCurve: 'P-256' };
@@ -75,37 +69,21 @@
   const SEAL_INFO = new TextEncoder().encode('pk-backup v2');
 
   async function sealKey(privateKey, publicKey, salt) {
-    const bits = await crypto.subtle.deriveBits({ name: 'ECDH', public: publicKey }, privateKey, 256);
-    const base = await crypto.subtle.importKey('raw', bits, 'HKDF', false, ['deriveKey']);
-    return crypto.subtle.deriveKey(
-      { name: 'HKDF', hash: 'SHA-256', salt, info: SEAL_INFO },
-      base,
-      { name: 'AES-GCM', length: 256 },
-      false,
-      ['encrypt', 'decrypt']
-    );
+    return hkdfKey(await crypto.subtle.deriveBits({ name: 'ECDH', public: publicKey }, privateKey, 256), salt, SEAL_INFO);
   }
 
   // 回傳 { publicKey, wrappedKey }，兩樣都可以放心存：wrappedKey 是用備份密碼加密過的私鑰。
   async function createBackupKeyPair(password, iterations) {
     const pair = await crypto.subtle.generateKey(ECDH_P256, true, ['deriveBits']);
-    const salt = crypto.getRandomValues(new Uint8Array(16));
     const pkcs8 = new Uint8Array(await crypto.subtle.exportKey('pkcs8', pair.privateKey));
-    const locked = await encrypt(await deriveKey(password, salt, iterations), bytesToB64(pkcs8));
     return {
       publicKey: bytesToB64(new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey))),
-      wrappedKey: {
-        kdf: { name: 'PBKDF2', hash: 'SHA-256', iterations, salt: bytesToB64(salt) },
-        iv: locked.iv,
-        data: locked.data,
-      },
+      wrappedKey: await wrapWithPassword(password, bytesToB64(pkcs8), iterations),
     };
   }
 
-  // 密碼不對時 AES-GCM 會直接丟錯，呼叫的地方自己決定要顯示什麼
   async function openWrappedKey(password, wrappedKey) {
-    const key = await deriveKey(password, b64ToBytes(wrappedKey.kdf.salt), wrappedKey.kdf.iterations);
-    const pkcs8 = b64ToBytes(await decrypt(key, wrappedKey));
+    const pkcs8 = b64ToBytes(await unwrapWithPassword(password, wrappedKey));
     return crypto.subtle.importKey('pkcs8', pkcs8, ECDH_P256, false, ['deriveBits']);
   }
 
@@ -127,34 +105,11 @@
     return decrypt(await sealKey(privateKey, ephemeral, b64ToBytes(sealed.salt)), sealed);
   }
 
-  // ---- vault 金鑰的加密存法 ----
-  // 金鑰本身是 base64 字串，加密後是 { iv, data }。
-
-  async function wrapWithPassword(password, keyB64, iterations) {
-    const salt = crypto.getRandomValues(new Uint8Array(16));
-    const locked = await encrypt(await deriveKey(password, salt, iterations), keyB64);
-    return { kdf: { name: 'PBKDF2', hash: 'SHA-256', iterations, salt: bytesToB64(salt) }, iv: locked.iv, data: locked.data };
-  }
-
-  // 密碼不對時 AES-GCM 會直接丟錯，呼叫的地方自己決定要顯示什麼
-  async function unwrapWithPassword(password, wrapped) {
-    return decrypt(await deriveKey(password, b64ToBytes(wrapped.kdf.salt), wrapped.kdf.iterations), wrapped);
-  }
-
   // 改了這串，之前用系統驗證加密的金鑰就解不開
   const PRF_INFO = new TextEncoder().encode('pk-vault prf v1');
 
   // WebAuthn PRF 吐出來的秘密值是 32 bytes 的亂數。同一把鑰匙、同一個 salt，每次吐出來都一樣，所以可以拿來當金鑰。
-  async function prfKey(prfBytes) {
-    const base = await crypto.subtle.importKey('raw', prfBytes, 'HKDF', false, ['deriveKey']);
-    return crypto.subtle.deriveKey(
-      { name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(0), info: PRF_INFO },
-      base,
-      { name: 'AES-GCM', length: 256 },
-      false,
-      ['encrypt', 'decrypt']
-    );
-  }
+  const prfKey = (prfBytes) => hkdfKey(prfBytes, new Uint8Array(0), PRF_INFO);
 
   async function wrapWithPrf(prfBytes, keyB64) {
     return encrypt(await prfKey(prfBytes), keyB64);
@@ -163,8 +118,6 @@
   async function unwrapWithPrf(prfBytes, wrapped) {
     return decrypt(await prfKey(prfBytes), wrapped);
   }
-
-  // ---- Windows Hello（WebAuthn）的簽章驗證 ----
 
   // WebAuthn 回的 ECDSA 簽章是 DER 格式（30 len 02 len r 02 len s），WebCrypto 驗章要的是 r、s 各 32 bytes 直接接起來
   function derToRaw(der) {
@@ -208,5 +161,5 @@
     throw new Error(t('bg_unsupported_sig_alg', alg));
   }
 
-  PK.crypto = { bytesToB64, b64ToBytes, bytesToB64url, b64urlToBytes, importKey, deriveKey, encrypt, decrypt, sealKey, createBackupKeyPair, openWrappedKey, sealToPublicKey, openSealed, wrapWithPassword, unwrapWithPassword, prfKey, wrapWithPrf, unwrapWithPrf, derToRaw, verifyWebAuthnSignature };
+  PK.crypto = { importKey, deriveKey, encrypt, decrypt, sealKey, createBackupKeyPair, openWrappedKey, sealToPublicKey, openSealed, wrapWithPassword, unwrapWithPassword, prfKey, wrapWithPrf, unwrapWithPrf, derToRaw, verifyWebAuthnSignature };
 })();

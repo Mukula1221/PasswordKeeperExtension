@@ -3,7 +3,8 @@
 (() => {
   const PK = (globalThis.PK ??= {});
   const { t } = PK.i18n;
-  const { b64urlToBytes, bytesToB64url, verifyWebAuthnSignature } = PK.crypto;
+  const { b64urlToBytes, bytesToB64url } = PK.bytes;
+  const { verifyWebAuthnSignature } = PK.crypto;
 
   // 頁面負責叫 Windows Hello，背景程式負責發亂數、存公鑰、核對回來的簽章。
   // 鑰匙綁在擴充功能的 ID 上（RP ID），資料夾搬家 ID 會變，鑰匙就失效。

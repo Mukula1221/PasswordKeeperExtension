@@ -9,6 +9,29 @@
   const PK = (globalThis.PK ??= {});
   PK.changelog = [
     {
+      version: '1.29.2',
+      date: '2026-12-28',
+      items: {
+        zh_TW: [
+          '存了很多帳號時，在管理頁選帳號、搜尋不會再卡，網頁自動填入時也比較快。',
+          '小管家自己的畫面和背景程式只能連到 GitHub（檢查新版）和 Have I Been Pwned（檢查外洩），其他連線瀏覽器會擋掉。',
+        ],
+        en: [
+          'With many saved accounts, selecting an account and searching on the manager page no longer stutter, and autofill on web pages is faster.',
+          'The extension\'s own pages and background script can now connect only to GitHub (update check) and Have I Been Pwned (breach check). The browser blocks any other connection.',
+        ],
+        ja: [
+          '保存したアカウントが多いとき、管理ページでのアカウントの選択と検索で引っかからなくなり、ウェブページでの自動入力も速くなりました。',
+          '拡張機能自身のページとバックグラウンドの処理が接続できるのは、GitHub（新しいバージョンの確認）と Have I Been Pwned（漏えいの確認）だけになりました。ほかの接続はブラウザーが止めます。',
+        ],
+      },
+      notes: {
+        zh_TW: ['管理頁的「最後使用」時間，5 分鐘內重複用同一個帳號時不會更新。'],
+        en: ['On the manager page, the "Last used" time isn\'t updated when you use the same account again within 5 minutes.'],
+        ja: ['管理ページの「最終使用」の時刻は、同じアカウントを 5 分以内にもう一度使っても更新されません。'],
+      },
+    },
+    {
       version: '1.29.1',
       date: '2026-12-28',
       items: {

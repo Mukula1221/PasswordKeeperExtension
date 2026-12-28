@@ -2,16 +2,18 @@
 //   node test/e2e/run.js                測 Edge
 //   node test/e2e/run.js chrome         測 Chrome，也可以給瀏覽器執行檔的完整路徑
 //   node test/e2e/run.js edge 登出      只跑名稱含「登出」的案例
+//   node test/e2e/run.js edge --shard 2/4  分成 4 批，只跑第 2 批。要同時跑好幾批用 test/e2e/shards.js
 // 結束代碼：0 全過、1 有案例沒過、2 跑不起來。
 const path = require('path');
 const http = require('http');
 const fs = require('fs');
 const { createHash, generateKeyPairSync, randomBytes } = require('crypto');
-const { findBrowser, copyExtension, startServer, launch, findServiceWorker, findWelcome, openPage, attachPage, attachFrame, attachWorker, sleep, until, within, reportFailure, openPages, WAIT_FACTOR, WORK } = require('./lib');
+const { allowTestServer, findBrowser, copyExtension, startServer, launch, findServiceWorker, findWelcome, openPage, attachPage, attachFrame, attachWorker, sleep, until, within, reportFailure, openPages, WAIT_FACTOR, WORK } = require('./lib');
 
-const PORT = 8770;
+// 同時跑好幾份時，每一份要用自己的連接埠
+const PORT = Number(process.env.PK_E2E_PORT || 8770);
 const ORIGIN = 'http://127.0.0.1:' + PORT;
-const AUTH_PORT = 8777;
+const AUTH_PORT = PORT + 7;
 const T = ORIGIN + '/test/';
 const SHOTS = path.join(WORK, 'shots');
 fs.mkdirSync(SHOTS, { recursive: true });
@@ -194,7 +196,7 @@ const pickHint = (page) => shadowWithClass(page, 'pick-hint');
 
 // 等確認卡片出現，而且可以點了才回來。點卡片上任何東西（選項、取消、儲存）之前都要先過這裡。
 // 選好按鈕後，content script 還會攔 300 毫秒的點擊，怕網頁收到放開滑鼠後補發的 click。
-// 卡片出現後 500 毫秒內，content script 不收「儲存」，防點擊劫持：網頁可能趁使用者正要點別的東西時，把卡片叫到滑鼠底下（content.js 的 ARM_MS）。
+// 卡片出現後 500 毫秒內，content script 不收「儲存」，防點擊劫持：網頁可能趁使用者正要點別的東西時，把卡片叫到滑鼠底下（user-meant.js 的 ARM_MS）。
 // 兩個都躲過去，要在卡片出現之後再等 700 毫秒。
 async function pickCard(page) {
   const found = await shadowWithClass(page, 'banner');
@@ -2133,6 +2135,24 @@ test('小視窗：瀏覽器自己的頁面按鈕是灰的', async () => {
   await closePage(popup);
 });
 
+test('管理頁：網頁冒充背景程式說規則變了，不理', async () => {
+  await seedRules([
+    { path: '/a', selector: '#a', text: 'A', when: 'onLoad' },
+    { host: 'b.example', path: '/b', selector: '#b', text: 'B', when: 'onLoad' },
+  ]);
+  const page = await open('chrome-extension://' + extId + '/src/options/options.html#settings', 1500);
+  const opened = () => page.eval("[...document.querySelectorAll('.rule-site')].filter((s) => s.open).length");
+  check((await opened()) === 0, '好幾個網站時都收著');
+  const web = await open(T + 'done.html', 1000);
+  await evalInContentScript(web, "chrome.runtime.sendMessage({ type: 'clickRulesChanged', host: 'b.example' }).then(() => true, () => true)");
+  await sleep(500);
+  check((await opened()) === 0, '網頁送的不能讓那個網站展開');
+  await w.eval("chrome.runtime.sendMessage({ type: 'clickRulesChanged', host: 'b.example' }).then(() => true, () => true)");
+  check(await until(async () => (await opened()) === 1, 3000), '背景程式送的要展開');
+  await closePage(web);
+  await closePage(page);
+});
+
 test('管理頁：列規則、改網址、改時機、關掉、刪除，別的分頁新增會更新', async () => {
   await seedEntry('right');
   await seedRules([
@@ -2156,7 +2176,7 @@ test('管理頁：列規則、改網址、改時機、關掉、刪除，別的�
   // 改網址：貼整個網址只留路徑
   await page.eval(`(() => {
     const i = document.querySelector('.rule-path');
-    i.value = 'http://127.0.0.1:8770/test/click-login.html?x=1';
+    i.value = '${T}click-login.html?x=1';
     i.dispatchEvent(new Event('change', { bubbles: true }));
   })()`);
   await sleep(300);
@@ -5932,6 +5952,25 @@ test('健檢：很多人用的密碼、單字加數字、連續的字、帳號�
   await closePage(page);
 });
 
+// localhost 跟 127.0.0.1 連到同一台假伺服器，但不是放行的網址，被擋的話伺服器收不到
+test('連線限制：背景程式和管理頁只連得到放行的網址，用圖片也連不出去', async () => {
+  const page = await open('chrome-extension://' + extId + '/src/options/options.html#about', 1500);
+  const other = 'http://localhost:' + PORT + '/test/done.html?';
+  hits.length = 0;
+  for (const [name, target] of [['background', w], ['options', page]]) {
+    check(await target.eval(`fetch('${T}done.html?ok-${name}').then((r) => r.ok)`), name + '：放行的要連得到');
+    check((await target.eval(`fetch('${other}fetch-${name}').then(() => 'connected', () => 'blocked')`)) === 'blocked', name + '：沒放行的要擋掉');
+  }
+  const image = await page.eval(`new Promise((resolve) => {
+    const img = new Image();
+    img.onload = img.onerror = () => resolve(true);
+    img.src = '${other}image';
+  })`);
+  check(image, '圖片要有結果');
+  check(hitCount('?ok-') === 2 && hitCount('?fetch-') === 0 && hitCount('?image') === 0, '伺服器只收到放行的：' + JSON.stringify(hits));
+  await closePage(page);
+});
+
 test('外洩檢查：打開管理頁不連，按了才連，只送雜湊值前 5 碼，結果列在健檢裡', async () => {
   await seedEntry('right');
   await w.eval(`useBreachApi(${JSON.stringify(ORIGIN + '/fake-hibp?p=')})`);
@@ -9596,13 +9635,15 @@ async function connectBackground() {
 
 (async () => {
   browserPath = findBrowser(process.argv[2] || 'edge');
-  const only = process.argv[3] || '';
+  const shardAt = process.argv.indexOf('--shard');
+  const [shard, shards] = shardAt < 0 ? [1, 1] : process.argv[shardAt + 1].split('/').map(Number);
+  const only = shardAt === 3 ? '' : process.argv[3] || '';
   extDir = copyExtension();
   // 剪貼簿的權限是選用的，要使用者在瀏覽器的對話框按允許，e2e 按不到，所以測試用的複本直接給
   const manifestFile = path.join(extDir, 'manifest.json');
   const testManifest = JSON.parse(fs.readFileSync(manifestFile, 'utf8'));
   testManifest.permissions = [...testManifest.permissions, ...(testManifest.optional_permissions || [])];
-  fs.writeFileSync(manifestFile, JSON.stringify(testManifest, null, 2));
+  fs.writeFileSync(manifestFile, JSON.stringify(allowTestServer(testManifest, ORIGIN), null, 2));
   const srv = await startServer(PORT, ROUTES);
   hits = srv.hits;
   b = await launch(browserPath, extDir);
@@ -9618,6 +9659,7 @@ async function connectBackground() {
   console.log('版本', await w.eval('chrome.runtime.getManifest().version'), path.basename(browserPath));
   for (const [index, c] of cases.entries()) {
     if (only && !c.name.includes(only)) continue;
+    if (index % shards !== shard - 1) continue;
     openPages.clear();
     currentCaseNo = index + 1;
     await reset();

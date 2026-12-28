@@ -3,7 +3,8 @@
 (() => {
   const PK = (globalThis.PK ??= {});
   const { t } = PK.i18n;
-  const { b64ToBytes, bytesToB64, decrypt, deriveKey, encrypt, openSealed, openWrappedKey, sealToPublicKey } = PK.crypto;
+  const { openSealed, openWrappedKey, sealToPublicKey, unwrapWithPassword, wrapWithPassword } = PK.crypto;
+  const { BACKUP_PASSWORD_MIN } = PK.limits;
 
   // 兩種格式，都要有備份密碼才打得開，跟平常存在瀏覽器裡那份的保護等級不一樣。
   // version 1（手動匯出、挑幾筆匯出）：{ format, version, kdf: { salt, iterations }, iv, data }，金鑰從備份密碼推出來。
@@ -26,7 +27,7 @@
 
   // ids 有給就是「挑幾筆匯出給同事」：只放勾選的那幾筆，設定不帶
   async function exportBackup(password, ids) {
-    if (String(password || '').length < 8) throw new Error(t('bg_backup_password_too_short'));
+    if (String(password || '').length < BACKUP_PASSWORD_MIN) throw new Error(t('bg_backup_password_too_short'));
     const vault = await PK.vault.loadVault();
     let { entries } = vault;
     let extras = {};
@@ -37,17 +38,7 @@
     } else {
       extras = await PK.backupExtras.collectExtras(vault, await PK.settings.getSettings());
     }
-    const salt = crypto.getRandomValues(new Uint8Array(16));
-    const key = await deriveKey(password, salt, BACKUP_ITERATIONS);
-    const body = backupBody(entries, extras);
-    const payload = await encrypt(key, JSON.stringify(body));
-    const file = {
-      format: BACKUP_FORMAT,
-      version: 1,
-      kdf: { name: 'PBKDF2', hash: 'SHA-256', iterations: BACKUP_ITERATIONS, salt: bytesToB64(salt) },
-      iv: payload.iv,
-      data: payload.data,
-    };
+    const file = { format: BACKUP_FORMAT, version: 1, ...(await wrapWithPassword(password, JSON.stringify(backupBody(entries, extras)), BACKUP_ITERATIONS)) };
     return { content: JSON.stringify(file, null, 2), count: entries.length };
   }
 
@@ -79,8 +70,7 @@
 
   async function decryptBackup(password, file) {
     if (file.version === 2) return openSealed(await openWrappedKey(password, file.wrappedKey), file.payload);
-    const key = await deriveKey(password, b64ToBytes(file.kdf.salt), file.kdf.iterations || BACKUP_ITERATIONS);
-    return decrypt(key, { iv: file.iv, data: file.data });
+    return unwrapWithPassword(password, { ...file, kdf: { ...file.kdf, iterations: file.kdf.iterations || BACKUP_ITERATIONS } });
   }
 
   async function importBackup(password, content) {
@@ -125,7 +115,7 @@
     const latestChange = entries.reduce((m, e) => Math.max(m, e.updatedAt || 0, e.createdAt || 0), 0);
     const firstCreated = entries.reduce((m, e) => Math.min(m, e.createdAt || Date.now()), Date.now());
     const baseline = settings.lastBackupAt || firstCreated;
-    const days = Math.floor((Date.now() - baseline) / PK.vault.DAY_MS);
+    const days = Math.floor((Date.now() - baseline) / PK.limits.DAY_MS);
     const due =
       entries.length > 0 &&
       settings.backupReminderDays > 0 &&

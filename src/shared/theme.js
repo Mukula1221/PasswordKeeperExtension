@@ -7,7 +7,7 @@
   const PK = (globalThis.PK ??= {});
   if (PK.theme) return;
 
-  // 要跟 background/display.js 的 THEMES 一樣
+  // 背景程式存色系時也照這份檢查
   const THEMES = ['white', 'dark', 'teal', 'midnight', 'rose', 'amber', 'violet', 'wisteria'];
 
   const darkQuery = () => (typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : null);

@@ -49,7 +49,7 @@
     const theirs = body.settings;
     const values = singleValues(theirs);
     // 天數改短會清掉這台回收桶裡的帳號。在管理頁改的話會先列出來讓人確認，匯入不能跳過那一步
-    const cutoff = Date.now() - values.trashDays * PK.vault.DAY_MS;
+    const cutoff = Date.now() - values.trashDays * PK.limits.DAY_MS;
     if ((await PK.vault.loadVault()).trash.some((x) => (x.deletedAt || 0) <= cutoff)) delete values.trashDays;
     // 剪貼簿的權限要使用者自己在管理頁選的時候才要得到，沒有權限就算打開了也不會清
     const clipboardOff = !!values.clipboardClearSeconds && !(await PK.clipboard.permitted());

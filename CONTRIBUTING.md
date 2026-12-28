@@ -48,12 +48,21 @@ test/                測試頁、單元測試和 e2e 測試
 | --- | --- |
 | `manifest.json` | 擴充功能的設定檔，宣告權限、快捷鍵和要注入哪些網頁。版本號以這裡為準。 |
 | `src/background/background.js` | 背景程式的進入點，只負責照順序載入 `src/background/` 的其他檔。 |
-| `src/background/messages.js` | 收各畫面送來的訊息，檢查是誰送的、鎖住時能不能做，再交給對應的處理函式。 |
+| `src/background/messages.js` | 收各畫面送來的訊息，檢查是誰送的、鎖住時能不能做，再交給對應的處理函式。誰能叫什麼都寫在這一個檔。 |
+| `src/background/handlers/` | 每種訊息怎麼處理，照功能分檔：帳號 `accounts.js`、回收桶 `trash.js`、登入時暫存和詢問 `login.js`、各網站的設定 `sites.js`、自動點選 `click-rules.js`、工具鎖定 `lock.js`、產生密碼和外洩檢查 `passwords.js`、備份 `backup.js`、語言和檢查新版 `app.js`。 |
+| `src/background/queue.js` | 排隊一次做一個，密碼庫、設定、自動備份的寫入都靠它，才不會互相蓋掉。 |
 | `src/background/vault.js` | 讀寫加密的密碼庫，所有寫入都排進同一個佇列。 |
 | `src/background/` 的其他檔 | 背景程式照功能分的檔，例如工具鎖定 `lock.js`、自動備份 `auto-backup.js`、檢查新版 `update.js`。每個檔開頭第一句寫它負責什麼。 |
 | `src/background/entry-form.js` | 帳號記住的登入框：檢查網頁和備份檔給的內容，決定要不要再問一次。 |
 | `src/background/crypto.js` | 加解密的工具函式。 |
-| `src/content/content.js` | 注入到每個網頁的腳本，負責跳儲存提示、自動填入、帳號清單和自動點選。 |
+| `src/content/content.js` | 注入到每個網頁的腳本的核心：找出登入框、自動填入、記住使用者打的帳密、登入後問要不要儲存，和收背景程式的通知。 |
+| `src/content/frame.js` | 目前這個網頁或 iframe 能不能用小管家、是不是別人框進來的，和叫背景程式的函式。 |
+| `src/content/texts.js` | 網頁上顯示的文字，和管理頁選的介面語言、色系。 |
+| `src/content/user-meant.js` | 擋點擊劫持：先確認是真人按的、畫面也看得見，才照做。 |
+| `src/content/save-banner.js` | 「要儲存嗎？」的提示。 |
+| `src/content/dropdown.js` | 點帳號、密碼欄時跳出的帳號清單，和帳號欄右邊的小鎖頭。 |
+| `src/content/auto-click.js` | 自動點選：等使用者選過的按鈕出現就點，按了登出就暫停。 |
+| `src/content/picker.js` | 讓使用者在網頁上選自動點選要按哪一顆。 |
 | `src/content/ui.js` | 網頁上的畫面都畫在一個 closed shadow DOM 裡，這個檔負責建它和建元素的小工具。 |
 | `src/content/fields.js` | 找網頁上的登入欄位和填值，也負責分出遮起來的一次性密碼欄。 |
 | `src/content/click-target.js` | 自動點選時，找到使用者選的那顆按鈕並按下去。 |
@@ -68,14 +77,21 @@ test/                測試頁、單元測試和 e2e 測試
 | `src/popup/` | 工具列圖示點開的小視窗，含搜尋、產生密碼、備份提醒和解鎖。 |
 | `src/unlock/` | 從小視窗按「用 Windows Hello 解鎖」開出來的獨立解鎖視窗。 |
 | `src/welcome/` | 第一次安裝時自動打開的引導頁，分兩步設自動備份和保護方式。什麼時候打開由 `src/background/welcome.js` 決定。 |
-| `src/options/options.html`、`options.js` | 管理頁，含備份和設定。 |
+| `src/options/options.html` | 管理頁的畫面。 |
+| `src/options/options.js` | 管理頁的進入點：讀資料、鎖住時只留驗證畫面、收背景程式的通知。 |
+| `src/options/state.js` | 管理頁各個分頁共用的資料，例如全部的帳號、設定、勾選了哪幾筆。 |
+| `src/options/parts.js`、`dialogs.js`、`tabs.js` | 管理頁共用的小元件、對話框、分頁切換。 |
+| `src/options/` 的其他檔 | 照畫面分：密碼分頁是 `entry-list.js`、`entry-detail.js`、`entry-dialog.js`、`health.js`，備份分頁是 `backup.js`、`backup-log.js`、`import-export.js`、`csv.js`，設定分頁是 `settings.js`、`lock.js`、`sites.js`、`click-rules.js`，其他是 `trash.js`、`help.js`、`versions.js`、`about.js` 和左側欄下面的 `rail-menu.js`。 |
 | `src/options/weak-passwords.js` | 健檢判斷密碼是不是太弱的規則。 |
 | `src/options/common-passwords.js` | 健檢用的常見密碼清單，由 `tools/common-passwords.js` 產生，不要手改。 |
 | `src/options/changelog.js` | 每一版改了什麼，三種語言都寫。管理頁「版本」分頁照它畫，`CHANGELOG.md` 也從它產生。 |
 | `src/shared/platform.js` | 各瀏覽器、作業系統不一樣的地方都集中在這裡，所有畫面和背景程式最先載入它。 |
 | `src/shared/i18n.js` | 所有畫面共用，照瀏覽器的介面語言拿文字。 |
 | `src/shared/domain.js` | 網域和網址比對，背景程式和網頁裡的腳本共用。 |
-| `src/shared/page.js` | 小視窗、管理頁、引導頁共用的小工具：叫背景程式、跳提示、建元素、檢查新密碼、按 Enter 送出、處理中停用按鈕。 |
+| `src/shared/limits.js` | 好幾個地方要一致的數值，例如備份密碼最少幾碼、自動點選的間隔上限。 |
+| `src/shared/bytes.js` | base64 轉換、算雜湊值。 |
+| `src/shared/lock-rules.js` | 工具鎖定的規則：哪幾種保護方式有加密、換成哪一種要再驗一次。 |
+| `src/shared/page.js` | 擴充功能自己的畫面共用的小工具：叫背景程式、跳提示、複製、建元素、檢查新密碼、按 Enter 送出、處理中停用按鈕。 |
 | `src/shared/webauthn-client.js` | 管理頁、小視窗、解鎖視窗共用，負責叫 Windows Hello 這類系統驗證。 |
 | `src/shared/hello-setup.js` | 管理頁和引導頁共用，設定系統驗證加密時跳兩次驗證、中間倒數的步驟。 |
 | `src/shared/account-name.js` | 帳號顯示成什麼。網站把帳號遮起來的只露頭尾，所有顯示帳號的地方都用這個。 |
@@ -93,7 +109,7 @@ test/                測試頁、單元測試和 e2e 測試
 | `tools/common-passwords.js` | 下載四份常見密碼清單，整理成 `src/options/common-passwords.js`，見「更新常見密碼清單」。 |
 | `tools/make-icons.js` | 產生圖示，只有改圖示時才需要。 |
 | `test/` | 開發時用的測試頁，正式版不會帶。 |
-| `test/e2e/` | 把擴充功能裝進真的瀏覽器跑完整流程的測試。 |
+| `test/e2e/` | 把擴充功能裝進真的瀏覽器跑完整流程的測試。`shards.js` 分成幾批同時跑。 |
 | `test/unit/` | 不開瀏覽器的單元測試，把背景程式載進 Node 測訊息規則、檔案怎麼組織和計算用的函式。 |
 | `.github/workflows/` | GitHub Actions：推上去或開 PR 時檢查和打包、推 `v` 開頭的標籤時先檢查、再跑整套 Edge 的 e2e，都過了才建立 Release。也可以手動跑 e2e（Edge、Chrome、Firefox 三種都跑）。每個月檢查一次常見密碼清單的來源，有更新就開 issue。 |
 
@@ -116,10 +132,12 @@ test/                測試頁、單元測試和 e2e 測試
 })();
 ```
 
-- 每個檔包在自己的閉包裡，全域只留一個 `PK`。`tools/check.js` 會擋最外層的 `const`、`let`、`function`，也擋 `window.xxx =` 這種掛到全域的寫法。
-- 共用檔（`platform.js`、`i18n.js`、`domain.js`、`crypto.js`）一定比用它的檔先載入，所以在檔案開頭解構。
-- 背景程式各檔之間會互相呼叫，載入順序沒辦法讓每個檔都排在用它的檔前面，所以呼叫的地方寫完整的 `PK.vault.loadEntries()`，等真的呼叫時才去拿。這樣也一眼看得出用到哪個檔。
-- 會變的狀態不要直接放進 `PK`，放進去的是當下那個值，之後就不會跟著變。要給別的檔用，寫一個函式回傳目前的值，例如 `localeReady()`、`PK.contentUi.host()`。
+- 每個檔包在自己的閉包裡，全域只留一個 `PK`。`tools/check.js` 會擋最外層的 `const`、`let`、`function`，也擋 `window.xxx =` 這種掛到全域的寫法，還有用到別的檔沒有放出來的名稱。
+- 共用檔（`src/shared/` 的檔、`crypto.js`、管理頁的 `parts.js`）一定比用它的檔先載入，所以在檔案開頭解構。
+- 背景程式、管理頁、網頁腳本的各檔之間會互相呼叫，載入順序沒辦法讓每個檔都排在用它的檔前面，所以呼叫的地方寫完整的 `PK.vault.loadEntries()`，等真的呼叫時才去拿。這樣也一眼看得出用到哪個檔。
+- 會變的狀態不要直接放進 `PK`，放進去的是當下那個值，之後就不會跟著變。要給別的檔用，寫一個函式回傳目前的值，例如 `localeReady()`、`PK.contentUi.host()`。管理頁好幾個分頁共用的資料放在 `state.js` 的物件裡，用的時候一律寫 `state.entries`，不要先抄到別的變數。
+- 管理頁一打開就要做的事寫在 `options.js` 最後面，不要寫在各自的檔裡。背景程式回得快時，後面的檔可能還沒載好。
+- `src/content/` 裡會掛事件、畫東西的檔，開頭要寫 `if (!PK.contentFrame.active) return;`，私密視窗、sandbox 頁面這種不能用的地方才會整個停下來。
 - 背景程式的載入順序寫在 `src/background/background.js`，網頁裡的腳本寫在 `manifest.json` 的 `content_scripts`，頁面寫在各自的 HTML。新增檔案時記得加進去，`platform.js` 永遠排第一個。
 - 判斷是哪個瀏覽器、哪個作業系統，或寫到 `chrome-extension://` 這種網址開頭，一律寫在 `src/shared/platform.js`，`tools/check.js` 會擋其他檔。
 - 畫在網頁上的帳號、別的網站的名稱，要用 `ui.js` 的 `unsearchable()` 包起來，要給報讀軟體讀的字放外層的 `aria-label`。網頁讀不到 closed shadow DOM，但用 `window.find()` 找得到裡面的字，一個字一個字試就猜得出來。
@@ -199,14 +217,19 @@ Firefox 可以逐站收回擴充功能的網站權限，Chrome 也能改成「�
 
 小視窗、管理頁、解鎖視窗和網頁裡的 `content.js` 都用 `chrome.runtime.sendMessage` 送 `{ type: 'entries.forHost', ... }` 這種訊息給背景程式。網頁的執行程序被攻破時，攻擊者可以冒充 `content.js` 送任何訊息，所以背景程式要檢查是誰送來的。
 
-- 每種訊息都要在 `src/background/messages.js` 的 `MESSAGE_RULES` 寫一行，沒寫的訊息一律拒絕。
+- 處理函式寫在 `src/background/handlers/`，每種訊息都要在 `src/background/messages.js` 的 `MESSAGE_RULES` 寫一行，沒寫的訊息一律拒絕。
 - `from: 'any'` 是 `content.js` 也能叫，`from: 'extension'` 只收擴充功能自己的頁面。`content.js` 用不到的訊息一律寫 `'extension'`。
 - 鎖住時也要能叫的訊息加 `whenLocked: true`，沒寫就要先解鎖。
 - `content.js` 送來的網站一律用 `callerHost()` 從瀏覽器給的 `sender.url` 算，不信訊息裡帶的 `host`。存帳號、設成永遠不問只能是 `contentSaveSites()` 列的網站。
 - 暫存的帳密只交給最上層的網頁（`pending.get`）。iframe 拿不到，不同來源的網頁拿不到密碼，按「儲存」時 `entries.save` 用背景程式記著的那組。iframe 只能交出剛打的帳密（`pending.set`）、丟掉從自己那一頁或同一個登入框送出的那組（`pending.clear` 帶 `page` 和 `forms`），和登入完請最上層來問（`pending.ready`）。
 - 帳密不主動送進網頁。小視窗和快捷鍵的「填入」只送一次性代號，網頁用 `fill.claim` 來領，背景程式核對 `sender.url` 才給（`pages.js`）。
 - iframe 要通知最上層的網頁，請背景程式轉，不要用 `postMessage`：網頁自己也發得出一樣的訊息，收的那邊分不出來。
-- `test/unit/` 會比對 `MESSAGE_RULES` 和實際的訊息是不是一對一，也會比對 `from: 'any'` 的訊息和 `content.js` 送得出去的訊息是不是同一批。
+- `test/unit/` 會比對 `MESSAGE_RULES` 和實際的訊息是不是一對一，也會比對 `from: 'any'` 的訊息和 `src/content/` 送得出去的訊息是不是同一批。
+- 要改密碼庫的處理函式用 `PK.vault.modifyVault()`。每次寫入都要把整包重新加密，看過之後沒有要改的，叫第二個參數 `unchanged()` 就不寫。
+
+## 連到外面
+
+擴充功能自己的畫面和背景程式只能連 `api.github.com` 和 `api.pwnedpasswords.com`，寫在 `manifest.json` 的 `content_security_policy`，其他的瀏覽器會擋掉。要多連一個地方時，先改 `PRIVACY.md` 和 `SECURITY.md`，再改這裡。`tools/check.js` 會比對程式裡的網址，e2e 測試會多放行本機的假伺服器。
 
 ## 介面文字和多國語系
 
@@ -235,7 +258,7 @@ Firefox 可以逐站收回擴充功能的網站權限，Chrome 也能改成「�
 1. 複製 `_locales/en` 成新的語言代碼資料夾（例如法文 `fr`），把裡面的文字翻掉，`locale_code` 和 `lang_tag` 改成新的語言代碼。
 2. 語言代碼加進 `tools/lib/i18n-check.js` 的 `LOCALES` 和 `src/shared/i18n.js` 的 `i18nLocales()`。`tools/check.js` 會比對這兩份清單和語言選單。
 3. 版本紀錄（`src/options/changelog.js`）和 GitHub Release 說明只寫繁中、英文、日文三種，新語言的介面會顯示英文的版本紀錄，不用加。
-4. 管理頁左側欄的語言選單（`src/options/options.html` 的 `langMenu`）加一個 `data-lang` 的選項，`src/options/options.js` 的 `renderLanguagePicker` 加上那個語言的名稱。每一份翻譯檔都加 `lang_name_<語言代碼>`，內容一律寫那個語言自己的寫法，例如 `Français`。
+4. 管理頁左側欄的語言選單（`src/options/options.html` 的 `langMenu`）加一個 `data-lang` 的選項，`src/options/rail-menu.js` 的 `renderLanguagePicker` 加上那個語言的名稱。每一份翻譯檔都加 `lang_name_<語言代碼>`，內容一律寫那個語言自己的寫法，例如 `Français`。
 5. 字型跟繁中不合的語言（例如日文、韓文、泰文），`src/shared/ui.css` 和 `src/content/ui.js` 的 `FONTS` 加上那個語言的字型。
 6. `test/e2e/run.js` 的多國語系案例（`I18N_CASES`）加上那個語言。
 7. `src/content/login-press.js` 加上那個語言的「登入」「忘記密碼」「取消」「顯示密碼」這些字，不然那個語言的網站，分不出使用者按的是登入還是離開。`src/content/password-limits.js` 也要加上那個語言說明密碼限制的字，例如「最多」「字元」「特殊符號」。`src/content/signup-form.js` 要加上「註冊」「建立帳號」「登入」「新密碼」。
@@ -259,6 +282,7 @@ node test/e2e/run.js
 - `node tools/check.js`：檢查版本號、版本紀錄、打包清單和程式語法。要打包的程式裡出現 `innerHTML`、`eval`、`new Function`、`document.write` 這類會把字串當成 HTML 或程式執行的寫法也會擋下來，畫面一律用 `textContent`、`createElement` 建。另外也擋：檔案第一句不是 `'use strict';`、最外層定義了全域的名稱、在 `platform.js` 以外判斷瀏覽器，見「程式怎麼組織」。
 - `node --test test/unit/*.test.js`：不開瀏覽器，幾秒鐘跑完。把 `background.js` 載進 Node，配一份放在記憶體的假 chrome API，測訊息規則和計算用的函式。CI 每次都會跑。
 - `node test/e2e/run.js`：把擴充功能裝進真的 Edge 跑完整流程，大約 15～20 分鐘（2026-12-04 在開發用的電腦上量的）。看不到視窗，也不會動到平常用的瀏覽器設定。後面加 `chrome` 改測 Chrome，再加一個關鍵字只跑名稱含那個字的案例，例如 `node test/e2e/run.js edge 解鎖視窗`。開瀏覽器時加了 `--disable-renderer-backgrounding`，不然電腦忙的時候背景程式搶不到 CPU，案例會誤報。
+- `node test/e2e/shards.js`：把同一套測試分成 4 批同時跑，大約 9 到 10 分鐘（2026-12-28 在開發用的電腦上量的）。後面可以加瀏覽器和批數，例如 `node test/e2e/shards.js chrome 3`。每一批用自己的連接埠和暫存資料夾，電腦的記憶體不夠時批數改少一點。
 - 模擬慢的電腦：下面這行讓測試只用第 5、6 顆邏輯核心，電腦慢時才會出現的偶發失敗比較容易重現。`0x30` 就是第 5、6 顆，其他電腦要自己挑比較慢的兩顆。
 
   ```powershell

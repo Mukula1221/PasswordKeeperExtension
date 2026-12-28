@@ -2,10 +2,7 @@
 // Edge、Chrome 的背景程式不能碰剪貼簿，由這個看不到的頁面（offscreen document）代為比對和清除，見 background/clipboard.js。
 // 只回答「有沒有清」，不把剪貼簿的內容傳出去。
 (() => {
-  async function sha256(text) {
-    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(text)));
-    return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
-  }
+  const { hashHex } = globalThis.PK.bytes;
 
   // 這個頁面沒有焦點，navigator.clipboard 讀不到，改用 execCommand 貼進輸入框再讀出來
   function readClipboard() {
@@ -39,7 +36,7 @@
 
   chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (!msg || msg.target !== 'offscreen-clipboard' || !fromBackground(sender)) return false;
-    sha256(readClipboard()).then(
+    hashHex('SHA-256', readClipboard()).then(
       (hash) => {
         const ours = hash === msg.hash;
         if (ours) clearClipboard();

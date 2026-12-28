@@ -47,6 +47,11 @@
     return table[capability];
   }
 
+  // 自動清除剪貼簿要的權限。是選用的，使用者在管理頁打開這個功能時瀏覽器才問
+  function clipboardPermissions() {
+    return can('offscreenClipboard') ? ['clipboardRead', 'clipboardWrite', 'offscreen'] : ['clipboardRead', 'clipboardWrite'];
+  }
+
   // 目前這個頁面或網頁裡的腳本是不是在私密視窗。測試頁的假 API 沒有 chrome.extension。
   function inPrivateContext() {
     return !!(chrome.extension && chrome.extension.inIncognitoContext);
@@ -75,5 +80,5 @@
     return 'other';
   }
 
-  PK.platform = { extensionOrigin, engine, isExtensionPage, can, inPrivateContext, privateBlocked, browserInfo, osName };
+  PK.platform = { extensionOrigin, engine, isExtensionPage, can, clipboardPermissions, inPrivateContext, privateBlocked, browserInfo, osName };
 })();

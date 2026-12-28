@@ -5,8 +5,8 @@
   const { t, tn } = PK.i18n;
   const pkWebAuthn = PK.webauthnClient;
 
-  const { $, el, fromBackground, onEnter, whileDisabled } = PK.page;
-  const { send, toast } = PK.page.pageHelpers({ noResponse: () => t('pop_no_response'), toastMs: 2000 });
+  const { $, MASK, el, fromBackground, initialOf, matchesSearch, onEnter, setupEye, whileDisabled } = PK.page;
+  const { copy: copyText, send, sendOrToast, toast } = PK.page.pageHelpers({ noResponse: () => t('pop_no_response'), toastMs: 2000, copyFailed: (reason) => t('pop_copy_failed', reason) });
 
   let tab = null;
   let host = '';
@@ -42,22 +42,7 @@
     return send({ type: 'fill.page', tabId: tab.id, ...what });
   }
 
-  async function copyPassword(entry) {
-    try {
-      await navigator.clipboard.writeText(entry.password);
-      send({ type: 'clipboard.copied', text: entry.password });
-      toast(t('pop_password_copied'));
-    } catch (err) {
-      toast(t('pop_copy_failed', err.message));
-    }
-  }
-
-  // 帳號前面的字首方塊。用 Array.from 拆字，emoji 這種兩個字元的字才不會被切一半
-  function initialOf(name) {
-    const box = el('span', 'initial', Array.from(String(name || '?').trim() || '?')[0]);
-    box.setAttribute('aria-hidden', 'true');
-    return box;
-  }
+  const copyPassword = (entry) => copyText(entry.password, t('pop_password_copied'), { secret: true });
 
   async function render() {
     const res = await send({ type: 'entries.forHost', host, url: tab ? tab.url : '' });
@@ -139,12 +124,7 @@
 
   $('addBtn').addEventListener('click', () => showAddForm(true));
   $('addCancel').addEventListener('click', () => showAddForm(false));
-  $('addEye').addEventListener('click', () => {
-    const p = $('addPass');
-    const show = p.type === 'password';
-    p.type = show ? 'text' : 'password';
-    $('addEye').textContent = show ? t('pop_hide') : t('pop_show');
-  });
+  setupEye($('addEye'), $('addPass'), { show: () => t('pop_show'), hide: () => t('pop_hide') });
   $('addUser').addEventListener('input', resetAsked);
 
   async function saveNew() {
@@ -179,9 +159,8 @@
   $('addForm').addEventListener('keydown', onEnter(saveNew));
 
   $('autoFill').addEventListener('change', async (e) => {
-    const res = await send({ type: 'autoFill.setSite', host, enabled: e.target.checked });
+    const res = await sendOrToast({ type: 'autoFill.setSite', host, enabled: e.target.checked }, (reason) => t('pop_setting_failed', reason));
     if (!res.ok) {
-      toast(t('pop_setting_failed', res.error));
       e.target.checked = !e.target.checked;
       return;
     }
@@ -196,9 +175,8 @@
   });
 
   $('autoSubmit').addEventListener('change', async (e) => {
-    const res = await send({ type: 'autoSubmit.set', host, enabled: e.target.checked });
+    const res = await sendOrToast({ type: 'autoSubmit.set', host, enabled: e.target.checked }, (reason) => t('pop_setting_failed', reason));
     if (!res.ok) {
-      toast(t('pop_setting_failed', res.error));
       e.target.checked = !e.target.checked;
       return;
     }
@@ -253,16 +231,12 @@
 
   async function searchEntries(q) {
     if (!allEntries) {
-      const res = await send({ type: 'entries.all' });
-      if (!res.ok) {
-        toast(res.error);
-        return [];
-      }
+      const res = await sendOrToast({ type: 'entries.all' });
+      if (!res.ok) return [];
       allEntries = res.data;
     }
     q = q.toLowerCase();
-    return allEntries
-      .filter((e) => e.host.includes(q) || e.username.toLowerCase().includes(q) || (e.note || '').toLowerCase().includes(q));
+    return allEntries.filter((e) => matchesSearch(e, q));
   }
 
   // 開新分頁到那個網站。先記一下「最近用過」，頁面載好自動填的才會是這一組。
@@ -352,12 +326,8 @@
   });
 
   $('lockNow').addEventListener('click', async () => {
-    const res = await send({ type: 'lock.now' });
-    if (!res.ok) {
-      toast(res.error);
-      return;
-    }
-    await refreshLockUi();
+    const res = await sendOrToast({ type: 'lock.now' });
+    if (res.ok) await refreshLockUi();
   });
 
   // ---- 產生密碼 ----
@@ -442,25 +412,17 @@
     $('genHistoryCount').textContent = String(res.data.length);
     for (const g of res.data) {
       const row = el('div', 'entry');
-      const pw = el('div', 'gen-pw', '••••••••');
+      const pw = el('div', 'gen-pw', MASK);
       pw.appendChild(el('span', 'when', fmtWhen(g.at) + (g.host ? ' · ' + g.host : '')));
       let shown = false;
       const eye = el('button', 'link small', t('pop_show'));
       eye.addEventListener('click', () => {
         shown = !shown;
-        pw.firstChild.nodeValue = shown ? g.password : '••••••••';
+        pw.firstChild.nodeValue = shown ? g.password : MASK;
         eye.textContent = shown ? t('pop_hide') : t('pop_show');
       });
       const copy = el('button', 'small', t('pop_copy'));
-      copy.addEventListener('click', async () => {
-        try {
-          await navigator.clipboard.writeText(g.password);
-          send({ type: 'clipboard.copied', text: g.password });
-          toast(t('pop_copied'));
-        } catch (err) {
-          toast(t('pop_copy_failed', err.message));
-        }
-      });
+      copy.addEventListener('click', () => copyText(g.password, t('pop_copied'), { secret: true }));
       const del = el('button', 'link small danger', '×');
       del.title = t('pop_gen_history_delete');
       del.setAttribute('aria-label', t('pop_gen_history_delete'));
@@ -481,15 +443,7 @@
   $('genCopy').addEventListener('click', async () => {
     const value = $('genOut').value;
     if (!value) return;
-    try {
-      await navigator.clipboard.writeText(value);
-      send({ type: 'clipboard.copied', text: value });
-      toast(t('pop_copied'));
-    } catch (err) {
-      toast(t('pop_copy_failed', err.message));
-      return;
-    }
-    await noteGenerated(value);
+    if (await copyText(value, t('pop_copied'), { secret: true })) await noteGenerated(value);
   });
   $('genFill').addEventListener('click', async () => {
     const value = $('genOut').value;
