@@ -9935,7 +9935,7 @@ async function connectBackground() {
   const srv = await startServer(PORT, ROUTES);
   hits = srv.hits;
   b = await launch(browserPath, extDir);
-  // 背景程式有語法錯誤之類的問題載不起來時，不能一直卡著什麼都不印，在 GitHub 上只會看到 45 分鐘後逾時
+  // 背景程式有語法錯誤之類的問題載不起來時，不能一直卡著什麼都不印，在 GitHub 上只會看到逾時
   try {
     await within(connectBackground(), BACKGROUND_WAIT);
   } catch (err) {

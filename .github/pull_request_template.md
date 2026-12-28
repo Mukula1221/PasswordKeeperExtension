@@ -5,7 +5,7 @@
 ## 怎麼驗的
 
 - [ ] `node tools/check.js` 通過
-- [ ] `node test/e2e/run.js` 和 `node test/e2e/run.js chrome` 都通過
+- [ ] `node test/e2e/shards.js` 和 `node test/e2e/shards.js chrome` 都通過
 - [ ] 改到畫面的話，附上改前改後的截圖
 
 ## 版本
