@@ -12,6 +12,9 @@
   "background": {
     "service_worker": "src/background/background.js"
   },
+  "content_security_policy": {
+    "extension_pages": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://api.github.com https://api.pwnedpasswords.com; object-src 'none'; base-uri 'none'; form-action 'none'"
+  },
   "content_scripts": [
     {
       "matches": ["http://*/*", "https://*/*"],

@@ -130,6 +130,8 @@
 
   // 右邊顯示的帳號 id
   let currentId = null;
+  // 清單上的每一列：帳號 id → 那一列
+  const rowById = new Map();
   // 視窗窄於 900px 時一次只顯示一邊：true 是顯示詳細資料，false 是顯示清單
   let showDetail = false;
   // 勾選模式：清單每一列前面才出現方框，給「匯出勾選的」用
@@ -172,6 +174,7 @@
     const visible = visibleEntries();
     const box = $('rows');
     box.textContent = '';
+    rowById.clear();
     $('empty').hidden = entries.length > 0;
     $('entryCount').textContent = entries.length ? tn('opt_entry_count', entries.length) : '';
     lastVisible = visible.map((e) => e.id);
@@ -186,8 +189,9 @@
     }
 
     for (const e of visible) {
-      const row = el('div', e.id === currentId ? 'entry-row current' : 'entry-row');
+      const row = el('div', 'entry-row');
       row.setAttribute('role', 'listitem');
+      rowById.set(e.id, row);
       if (selecting) {
         const check = el('input');
         check.type = 'checkbox';
@@ -202,7 +206,6 @@
         row.appendChild(check);
       }
       const open = el('button', 'entry-open');
-      if (e.id === currentId) open.setAttribute('aria-current', 'true');
       open.appendChild(initialOf(e.host));
       const texts = el('span', 'texts');
       texts.appendChild(el('span', 'host', e.host));
@@ -215,9 +218,7 @@
         open.appendChild(tags);
       }
       open.addEventListener('click', () => {
-        currentId = e.id;
-        showDetail = true;
-        renderList();
+        selectEntry(e.id);
         // 窄的視窗整頁換成詳細資料，焦點移到「回到清單」，讀螢幕軟體才知道畫面換了
         if (narrow.matches) {
           const back = $('detailPane').querySelector('.back');
@@ -228,6 +229,26 @@
       box.appendChild(row);
     }
     if (q && !visible.length && entries.length) box.appendChild(el('div', 'empty', t('opt_search_no_match', q)));
+    markCurrent(true);
+    renderDetail();
+  }
+
+  // 清單上標出右邊正在看的那一筆
+  function markCurrent(on) {
+    const row = rowById.get(currentId);
+    if (!row) return;
+    row.classList.toggle('current', on);
+    const open = row.querySelector('.entry-open');
+    if (on) open.setAttribute('aria-current', 'true');
+    else open.removeAttribute('aria-current');
+  }
+
+  // 右邊換成這一筆。只換清單上的標記，帳號幾千筆時重畫整張清單會卡
+  function selectEntry(id) {
+    markCurrent(false);
+    currentId = id;
+    showDetail = true;
+    markCurrent(true);
     renderDetail();
   }
 
@@ -295,7 +316,7 @@
     const back = el('button', 'small back', t('opt_back_to_list'));
     back.addEventListener('click', () => {
       showDetail = false;
-      renderList();
+      renderDetail();
       const row = $('rows').querySelector('.entry-row.current .entry-open');
       if (row) row.focus();
     });
@@ -1696,11 +1717,13 @@
   // 加密的保護方式要整頁重新載入：只換畫面的話，解密過的帳號還留在 entries 和藏起來的畫面裡，開發人員工具讀得到。
   // 停在驗證畫面時在小視窗解鎖了，也直接進去。
   chrome.runtime.onMessage.addListener((msg, sender) => {
-    const lockChanged = !!msg && msg.type === 'lockChanged' && fromBackground(sender);
-    if (lockChanged && msg.locked && msg.encrypted) location.reload();
-    else if (lockChanged && (msg.locked || !$('lockScreen').hidden)) load();
+    if (!msg || !fromBackground(sender)) return;
+    if (msg.type === 'lockChanged') {
+      if (msg.locked && msg.encrypted) location.reload();
+      else if (msg.locked || !$('lockScreen').hidden) load();
+    }
     // 在別的分頁選了新的按鈕，那個網站要展開才看得到新規則
-    if (msg && msg.type === 'clickRulesChanged') {
+    if (msg.type === 'clickRulesChanged') {
       if (msg.host) ruleSiteOpen.set(msg.host, true);
       send({ type: 'settings.get' }).then((res) => {
         if (!res.ok) return;

@@ -163,6 +163,12 @@ function copyExtension() {
   return dest;
 }
 
+// 正式版只能連 GitHub 和 HIBP，測試改用本機假的那兩個，要多放行一個
+function allowTestServer(manifest, origin) {
+  const policy = manifest.content_security_policy.extension_pages.replace('connect-src ', 'connect-src ' + origin + ' ');
+  return { ...manifest, content_security_policy: { extension_pages: policy } };
+}
+
 // 測試頁原本會載假的 chrome API 和整份擴充功能，裝真的擴充功能測的時候要拿掉，不然會有兩份 content.js 一起跑
 function startServer(port, routes = {}) {
   const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css' };
@@ -521,4 +527,4 @@ async function attachWorker(cdp, sw) {
   };
 }
 
-module.exports = { findBrowser, copyExtension, startServer, launch, findServiceWorker, findWelcome, openPage, attachPage, attachFrame, attachWorker, sleep, until, within, reportFailure, removeProfile, cleanOldProfiles, openPages, WAIT_FACTOR, WORK };
+module.exports = { allowTestServer, findBrowser, copyExtension, startServer, launch, findServiceWorker, findWelcome, openPage, attachPage, attachFrame, attachWorker, sleep, until, within, reportFailure, removeProfile, cleanOldProfiles, openPages, WAIT_FACTOR, WORK };

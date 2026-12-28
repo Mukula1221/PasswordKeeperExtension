@@ -156,6 +156,7 @@ chrome.alarms = {
   onAlarm: { addListener(fn) { window.__pkAlarm = fn; } },
 };
 chrome.runtime.onStartup = { addListener() {} };
+chrome.runtime.onInstalled = { addListener() {} };
 window.__pkDownloads = chrome.downloads._items;
 window.__pkAlarms = chrome.alarms._alarms;
 

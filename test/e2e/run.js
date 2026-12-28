@@ -8,7 +8,7 @@ const path = require('path');
 const http = require('http');
 const fs = require('fs');
 const { createHash, generateKeyPairSync, randomBytes } = require('crypto');
-const { findBrowser, copyExtension, startServer, launch, findServiceWorker, findWelcome, openPage, attachPage, attachFrame, attachWorker, sleep, until, within, reportFailure, openPages, WAIT_FACTOR, WORK } = require('./lib');
+const { allowTestServer, findBrowser, copyExtension, startServer, launch, findServiceWorker, findWelcome, openPage, attachPage, attachFrame, attachWorker, sleep, until, within, reportFailure, openPages, WAIT_FACTOR, WORK } = require('./lib');
 
 // 同時跑好幾份時，每一份要用自己的連接埠
 const PORT = Number(process.env.PK_E2E_PORT || 8770);
@@ -2133,6 +2133,24 @@ test('小視窗：瀏覽器自己的頁面按鈕是灰的', async () => {
   await popup.goto('chrome-extension://' + extId + '/src/popup/popup.html', 1000);
   check(await popup.eval(`document.getElementById('pickBtn').disabled`), '不能用的頁面要灰掉');
   await closePage(popup);
+});
+
+test('管理頁：網頁冒充背景程式說規則變了，不理', async () => {
+  await seedRules([
+    { path: '/a', selector: '#a', text: 'A', when: 'onLoad' },
+    { host: 'b.example', path: '/b', selector: '#b', text: 'B', when: 'onLoad' },
+  ]);
+  const page = await open('chrome-extension://' + extId + '/src/options/options.html#settings', 1500);
+  const opened = () => page.eval("[...document.querySelectorAll('.rule-site')].filter((s) => s.open).length");
+  check((await opened()) === 0, '好幾個網站時都收著');
+  const web = await open(T + 'done.html', 1000);
+  await evalInContentScript(web, "chrome.runtime.sendMessage({ type: 'clickRulesChanged', host: 'b.example' }).then(() => true, () => true)");
+  await sleep(500);
+  check((await opened()) === 0, '網頁送的不能讓那個網站展開');
+  await w.eval("chrome.runtime.sendMessage({ type: 'clickRulesChanged', host: 'b.example' }).then(() => true, () => true)");
+  check(await until(async () => (await opened()) === 1, 3000), '背景程式送的要展開');
+  await closePage(web);
+  await closePage(page);
 });
 
 test('管理頁：列規則、改網址、改時機、關掉、刪除，別的分頁新增會更新', async () => {
@@ -5934,6 +5952,25 @@ test('健檢：很多人用的密碼、單字加數字、連續的字、帳號�
   await closePage(page);
 });
 
+// localhost 跟 127.0.0.1 連到同一台假伺服器，但不是放行的網址，被擋的話伺服器收不到
+test('連線限制：背景程式和管理頁只連得到放行的網址，用圖片也連不出去', async () => {
+  const page = await open('chrome-extension://' + extId + '/src/options/options.html#about', 1500);
+  const other = 'http://localhost:' + PORT + '/test/done.html?';
+  hits.length = 0;
+  for (const [name, target] of [['background', w], ['options', page]]) {
+    check(await target.eval(`fetch('${T}done.html?ok-${name}').then((r) => r.ok)`), name + '：放行的要連得到');
+    check((await target.eval(`fetch('${other}fetch-${name}').then(() => 'connected', () => 'blocked')`)) === 'blocked', name + '：沒放行的要擋掉');
+  }
+  const image = await page.eval(`new Promise((resolve) => {
+    const img = new Image();
+    img.onload = img.onerror = () => resolve(true);
+    img.src = '${other}image';
+  })`);
+  check(image, '圖片要有結果');
+  check(hitCount('?ok-') === 2 && hitCount('?fetch-') === 0 && hitCount('?image') === 0, '伺服器只收到放行的：' + JSON.stringify(hits));
+  await closePage(page);
+});
+
 test('外洩檢查：打開管理頁不連，按了才連，只送雜湊值前 5 碼，結果列在健檢裡', async () => {
   await seedEntry('right');
   await w.eval(`useBreachApi(${JSON.stringify(ORIGIN + '/fake-hibp?p=')})`);
@@ -9606,7 +9643,7 @@ async function connectBackground() {
   const manifestFile = path.join(extDir, 'manifest.json');
   const testManifest = JSON.parse(fs.readFileSync(manifestFile, 'utf8'));
   testManifest.permissions = [...testManifest.permissions, ...(testManifest.optional_permissions || [])];
-  fs.writeFileSync(manifestFile, JSON.stringify(testManifest, null, 2));
+  fs.writeFileSync(manifestFile, JSON.stringify(allowTestServer(testManifest, ORIGIN), null, 2));
   const srv = await startServer(PORT, ROUTES);
   hits = srv.hits;
   b = await launch(browserPath, extDir);

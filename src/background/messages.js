@@ -490,8 +490,11 @@
     },
 
     async 'trash.list'() {
-      // 走 modifyVault 是為了順便把過期的清掉
-      return PK.vault.modifyVault((vault) => vault.trash.slice().sort((a, b) => (b.deletedAt || 0) - (a.deletedAt || 0)));
+      // 走 modifyVault 是為了順便把過期的清掉，沒有過期的就不寫
+      return PK.vault.modifyVault((vault, unchanged) => {
+        unchanged();
+        return vault.trash.slice().sort((a, b) => (b.deletedAt || 0) - (a.deletedAt || 0));
+      });
     },
 
     async 'trash.restore'({ id }) {

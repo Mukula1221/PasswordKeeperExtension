@@ -146,6 +146,7 @@
   }
 
   // 兩個分頁同時存密碼時，後寫的會把先寫的蓋掉，所以寫入全部排隊一次一個。
+  // 每次寫入都要把整包重新加密，帳號多時很慢。mutator 看過之後沒有要改的，叫第二個參數 unchanged() 就不寫。
   const writes = PK.queue.createQueue();
 
   function modifyVault(mutator) {
@@ -153,10 +154,17 @@
       const vault = await loadVault();
       // 順便把回收桶裡放超過保留天數的清掉
       const cutoff = Date.now() - (await PK.settings.getSettings()).trashDays * DAY_MS;
-      vault.trash = vault.trash.filter((t) => (t.deletedAt || 0) > cutoff);
-      const result = await mutator(vault);
-      await storeVault(vault);
-      await PK.autoBackup.refreshAutoBackupReady(vault);
+      const kept = vault.trash.filter((t) => (t.deletedAt || 0) > cutoff);
+      let changed = true;
+      const expired = kept.length < vault.trash.length;
+      vault.trash = kept;
+      const result = await mutator(vault, () => {
+        changed = false;
+      });
+      const write = changed || expired;
+      if (write) await storeVault(vault);
+      // 上次可能準備失敗，沒寫入也要檢查
+      await PK.autoBackup.refreshAutoBackupReady(vault, { onlyIfOutdated: !write });
       return result;
     });
   }
@@ -224,10 +232,17 @@
     });
   }
 
+  // 剛用過、又已經排在那個網站最前面的帳號，隔這麼久才再記一次時間
+  const TOUCH_GAP_MS = 5 * 60 * 1000;
+
+  // 記下「上次使用」。每次自動填入都會叫，不能每次都重寫整包
   async function touchEntry(id) {
-    await modifyEntries((entries) => {
-      const e = entries.find((x) => x.id === id);
-      if (e) e.lastUsedAt = Date.now();
+    await modifyVault(({ entries }, unchanged) => {
+      const now = Date.now();
+      const entry = entries.find((e) => e.id === id);
+      const justUsed = !!entry && Math.abs(now - (entry.lastUsedAt || 0)) < TOUCH_GAP_MS && PK.entries.rankEntries(entries, entry.host)[0] === entry;
+      if (!entry || justUsed) unchanged();
+      else entry.lastUsedAt = now;
     });
   }
 

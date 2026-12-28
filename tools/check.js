@@ -233,6 +233,14 @@ function checkRepoUrl() {
   else if (url !== 'https://github.com/' + repo) problems.push('options.js 的 REPO_URL（' + url + '）要是 https://github.com/' + repo);
 }
 
+// 擴充功能自己的畫面和背景程式只能連這幾個地方，要跟程式裡用到的一樣：少了會連不上，多了等於沒擋
+function checkConnectHosts(manifest) {
+  const policy = (manifest.content_security_policy || {}).extension_pages || '';
+  const allowed = (policy.match(/connect-src ([^;]*)/) || ['', ''])[1].split(' ').filter((s) => s && s !== "'self'").sort();
+  const used = ['src/background/update.js', 'src/background/breach.js'].map((file) => new URL(readText(file).match(/const (?:UPDATE|BREACH)_API = '([^']+)'/)[1]).origin).sort();
+  if (allowed.join() !== used.join()) problems.push('manifest.json 的 connect-src 是 ' + allowed.join('、') + '，程式連的是 ' + used.join('、') + '，要一樣');
+}
+
 // 設定分頁的數字欄，HTML 寫的上限要跟程式擋的一樣，見 src/shared/limits.js
 const INPUT_MAX = { lockMinutes: 'IDLE_MINUTES_MAX', clickInterval: 'CLICK_SEC_MAX', logoutPause: 'CLICK_SEC_MAX', reminderDays: 'DAYS_MAX', trashDays: 'DAYS_MAX' };
 
@@ -269,6 +277,7 @@ checkPlatformCode();
 checkThemeScripts();
 checkRepoUrl();
 checkInputLimits();
+checkConnectHosts(manifest);
 const checked = checkSyntax();
 if (problems.length) {
   console.error('檢查沒過：');
