@@ -26,6 +26,8 @@
     'pending.get': { from: 'any', whenLocked: true },
     'pending.clear': { from: 'any', whenLocked: true },
     'pending.ready': { from: 'any', whenLocked: true },
+    // 網頁上的鎖定提示和小視窗的解鎖按鈕。只開解鎖視窗，不給任何資料
+    'lock.openWindow': { from: 'any', whenLocked: true },
     // 登入頁有動作時叫醒背景程式，不給任何資料
     ping: { from: 'any', whenLocked: true },
     'entries.save': { from: 'any' },

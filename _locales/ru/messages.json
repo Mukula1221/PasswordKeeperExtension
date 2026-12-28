@@ -3225,8 +3225,8 @@
     "description": "Same as cs_generate_filled_copied, when copying to the clipboard wasn't allowed."
   },
   "cs_dropdown_locked": {
-    "message": "Заблокировано. Нажмите значок замка на панели инструментов и подтвердите личность, чтобы поля заполнились.",
-    "description": "Shown under a sign-in field while App lock is locked."
+    "message": "Заблокировано. Нажмите здесь и подтвердите личность, чтобы поля заполнились.",
+    "description": "Shown under a sign-in field while App lock is locked. Clicking it opens the unlock window."
   },
   "cs_dropdown_choose_account": {
     "message": "$1 — выберите аккаунт для заполнения",

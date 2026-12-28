@@ -23,6 +23,7 @@ importScripts('entries.js');
 importScripts('clipboard.js');
 importScripts('pages.js');
 importScripts('lock.js');
+importScripts('unlock-window.js');
 importScripts('callers.js');
 importScripts('webauthn.js');
 importScripts('pending.js');

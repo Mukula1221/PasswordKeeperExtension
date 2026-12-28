@@ -368,6 +368,26 @@ test('工具鎖定：自訂密碼加密，鎖上之後打自訂密碼解開', as
   check(all.ok && all.data.some((e) => e.username === 'test-user@example.test' && e.password === 'right'), '解開後要讀得到加密前存的帳號');
 });
 
+test('鎖定提示：點了開解鎖視窗，打自訂密碼解鎖後，網頁自動填好', async () => {
+  await options.eval(`(window.__before = 1, chrome.runtime.sendMessage({ type: 'lock.now' }), true)`);
+  check(await until(() => options.eval(`window.__before === undefined && !document.getElementById('lockScreen').hidden`)), '先鎖上');
+  const page = await openTab(fx.bidi, T + 'harness.html', 1500);
+  try {
+    const unlockUrl = EXT + 'src/unlock/unlock.html';
+    // 鎖著時清單的第一列就是鎖定提示
+    await clickFirstAccount(page);
+    const win = await until(() => findTab(fx.bidi, unlockUrl), 6000);
+    check(win, '要開出解鎖視窗');
+    check(await until(() => win.eval(`document.getElementById('pwForm').checkVisibility()`), 5000), '要問自訂密碼');
+    await win.eval(`(document.getElementById('pw').value = ${JSON.stringify(MASTER)}, document.getElementById('pwSubmit').click(), true)`);
+    const filled = await until(() => page.eval(`document.getElementById('p').value === 'right' && document.getElementById('u').value`), 6000);
+    check(filled === 'test-user@example.test', '解鎖後要自動填好：' + filled);
+    check(await until(async () => !(await findTab(fx.bidi, unlockUrl)), 5000), '解鎖後視窗要自己關掉');
+  } finally {
+    await page.close();
+  }
+});
+
 test('小視窗：打得開，畫面有套上介面文字', async () => {
   const popup = await openTab(fx.bidi, EXT + 'src/popup/popup.html', 1200);
   try {

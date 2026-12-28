@@ -1,5 +1,5 @@
 'use strict';
-// 點帳號、密碼欄時跳出的清單：選帳號、產生強密碼、「填錯了？」，和帳號欄右邊的小鎖頭。
+// 點帳號、密碼欄時跳出的清單：選帳號、產生強密碼、「填錯了？」、鎖定提示，和帳號欄右邊的小鎖頭。
 (() => {
   const PK = (globalThis.PK ??= {});
   if (!PK.contentFrame.active) return;
@@ -98,15 +98,6 @@
     if (r.bottom + 2 + h > window.innerHeight && r.top - h - 2 > 0) dd.style.top = r.top - h - 2 + 'px';
   }
 
-  function showLockedHint(anchor) {
-    closeDropdown();
-    const dd = el('div', 'dropdown');
-    dd.appendChild(el('div', 'head', TEXT.extName));
-    dd.appendChild(el('div', 'item locked', TEXT.dropdownLocked));
-    placeDropdown(dd, anchor);
-    dropdown = { el: dd, anchor, items: [], picks: [], index: -1, shownAt: Date.now() };
-  }
-
   // 畫一個清單。head 是最上面那行字，warn 時是要使用者確認的黃底問句。
   // choices 每一項是 { className, label, hint, onPick }。
   function showList(anchor, head, choices, { warn = false } = {}) {
@@ -147,6 +138,10 @@
     placeDropdown(dd, anchor);
     dropdown = { el: dd, anchor, items, picks, index: -1, shownAt: Date.now(), seen: watchSeen(dd, ARM_MS) };
     watchDropdown();
+  }
+
+  function showLockedHint(anchor, onUnlock) {
+    showList(anchor, TEXT.extName, [{ className: 'locked', label: TEXT.dropdownLocked, onPick: onUnlock }]);
   }
 
   // 填之前要先問的情況：網頁沒加密、帳號卻是在 https 存的；或登入框在別的網站框進來的 iframe 裡。不用問就回空字串。

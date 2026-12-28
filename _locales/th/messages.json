@@ -2827,8 +2827,8 @@
     "description": "Same as cs_generate_filled_copied, when copying to the clipboard wasn't allowed."
   },
   "cs_dropdown_locked": {
-    "message": "ล็อกอยู่ คลิกไอคอนแม่กุญแจบนแถบเครื่องมือแล้วยืนยันตัวตนเพื่อกรอกอัตโนมัติ",
-    "description": "Shown under a sign-in field while App lock is locked."
+    "message": "ล็อกอยู่ คลิกที่นี่แล้วยืนยันตัวตนเพื่อกรอกอัตโนมัติ",
+    "description": "Shown under a sign-in field while App lock is locked. Clicking it opens the unlock window."
   },
   "cs_dropdown_choose_account": {
     "message": "$1 — เลือกบัญชีที่จะกรอก",

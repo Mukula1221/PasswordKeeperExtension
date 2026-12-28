@@ -2827,8 +2827,8 @@
     "description": "Same as cs_generate_filled_copied, when copying to the clipboard wasn't allowed."
   },
   "cs_dropdown_locked": {
-    "message": "Locked. Click the lock icon in the toolbar and verify it's you to autofill.",
-    "description": "Shown under a sign-in field while App lock is locked."
+    "message": "Locked. Click here and verify it's you to autofill.",
+    "description": "Shown under a sign-in field while App lock is locked. Clicking it opens the unlock window."
   },
   "cs_dropdown_choose_account": {
     "message": "$1 — choose an account to fill in",
