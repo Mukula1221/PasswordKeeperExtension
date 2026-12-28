@@ -154,7 +154,7 @@
       const vault = await loadVault();
       // 順便把回收桶裡放超過保留天數的清掉
       const cutoff = Date.now() - (await PK.settings.getSettings()).trashDays * DAY_MS;
-      const kept = vault.trash.filter((t) => (t.deletedAt || 0) > cutoff);
+      const kept = vault.trash.filter((x) => (x.deletedAt || 0) > cutoff);
       let changed = true;
       const expired = kept.length < vault.trash.length;
       vault.trash = kept;

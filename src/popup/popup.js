@@ -5,7 +5,7 @@
   const { t, tn } = PK.i18n;
   const pkWebAuthn = PK.webauthnClient;
 
-  const { $, MASK, el, fromBackground, initialOf, onEnter, setupEye, whileDisabled } = PK.page;
+  const { $, MASK, el, fromBackground, initialOf, matchesSearch, onEnter, setupEye, whileDisabled } = PK.page;
   const { copy: copyText, send, sendOrToast, toast } = PK.page.pageHelpers({ noResponse: () => t('pop_no_response'), toastMs: 2000, copyFailed: (reason) => t('pop_copy_failed', reason) });
 
   let tab = null;
@@ -236,8 +236,7 @@
       allEntries = res.data;
     }
     q = q.toLowerCase();
-    return allEntries
-      .filter((e) => e.host.includes(q) || e.username.toLowerCase().includes(q) || (e.note || '').toLowerCase().includes(q));
+    return allEntries.filter((e) => matchesSearch(e, q));
   }
 
   // 開新分頁到那個網站。先記一下「最近用過」，頁面載好自動填的才會是這一組。

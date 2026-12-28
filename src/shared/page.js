@@ -23,6 +23,9 @@
     return box;
   }
 
+  // 搜尋帳號：看網站、帳號、備註。q 要先轉成小寫
+  const matchesSearch = (entry, q) => entry.host.includes(q) || entry.username.toLowerCase().includes(q) || (entry.note || '').toLowerCase().includes(q);
+
   // 輸入框旁邊的「顯示」「隱藏」
   function setupEye(button, input, { show, hide }) {
     button.addEventListener('click', () => {
@@ -115,5 +118,5 @@
     return { copy, send, sendOrToast, toast };
   }
 
-  PK.page = { $, MASK, callBackground, el, fromBackground, initialOf, newPasswordError, onEnter, pageHelpers, setupEye, whileDisabled };
+  PK.page = { $, MASK, callBackground, el, fromBackground, initialOf, matchesSearch, newPasswordError, onEnter, pageHelpers, setupEye, whileDisabled };
 })();
