@@ -4,11 +4,8 @@
   const PK = (globalThis.PK ??= {});
   const { i18nLocales, t } = PK.i18n;
 
-  // 要跟 shared/theme.js 的 THEMES 一樣
-  const THEMES = ['white', 'dark', 'teal', 'midnight', 'rose', 'amber', 'violet', 'wisteria'];
-
   const isLanguage = (value) => value === 'auto' || i18nLocales().includes(value);
-  const isTheme = (value) => value === 'system' || THEMES.includes(value);
+  const isTheme = (value) => value === 'system' || PK.theme.THEMES.includes(value);
 
   async function store(key, value) {
     if (value == null) await chrome.storage.local.remove(key);

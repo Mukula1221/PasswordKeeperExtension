@@ -3,19 +3,16 @@
 // 看的是遮起來的欄位、順序和打的內容，不看欄位寫什麼。不跟背景程式溝通。
 (() => {
   const PK = (globalThis.PK ??= {});
-  const { attrText, codeKind, isPasswordField, isTextInput, isUsable, usableInputs } = PK.contentFields;
+  const { codeKind, isPasswordField, isSearch, isTextInput, isUsable, usableInputs } = PK.contentFields;
 
-  // 比這個多的是註冊、填資料的表單，不是登入。背景程式 entry-form.js 收的上限一樣
-  const MAX_FIELDS = 8;
   // 一般的登入框是兩欄，照原本的方式處理
-  const MIN_FIELDS = 3;
+  const { FORM_FIELDS_MAX, FORM_FIELDS_MIN } = PK.limits;
 
-  const SEARCH = /search|query|keyword/i;
   const isSecret = (el) => el.type === 'password' || isPasswordField(el);
 
   // 登入框裡看得到、能打字的欄位。清楚寫著驗證碼的每次都不一樣，不算
   function fieldsIn(container) {
-    return usableInputs(container).filter((el) => (isTextInput(el) || isSecret(el)) && isUsable(el) && codeKind(el) !== 'sure' && !SEARCH.test(attrText(el)));
+    return usableInputs(container).filter((el) => (isTextInput(el) || isSecret(el)) && isUsable(el) && codeKind(el) !== 'sure' && !isSearch(el));
   }
 
   // label 只用來顯示給使用者看，不拿來判斷
@@ -33,7 +30,7 @@
   // userIndex 是原本找到的帳號欄，只有一個遮起來的欄位時用。
   function assign(fields, userIndex = -1) {
     const typed = fields.filter((f) => f.value);
-    if (typed.length < MIN_FIELDS || fields.length > MAX_FIELDS) return null;
+    if (typed.length < FORM_FIELDS_MIN || fields.length > FORM_FIELDS_MAX) return null;
     const secrets = typed.filter((f) => f.secret && !f.code);
     if (!secrets.length) return null;
     const pass = secrets[secrets.length - 1];
@@ -83,5 +80,5 @@
   // 對不上，但是認得出其中幾欄，多半是網站改版
   const partly = (form, fields) => !match(form, fields) && find(form, fields).some((i, n) => i >= 0 && form.fields[n].fill !== 'none');
 
-  PK.loginForm = { MAX_FIELDS, MIN_FIELDS, assign, describe, fieldsIn, find, match, partly };
+  PK.loginForm = { assign, describe, fieldsIn, find, match, partly };
 })();

@@ -3,7 +3,9 @@
 (() => {
   const PK = (globalThis.PK ??= {});
   const { t } = PK.i18n;
-  const { b64ToBytes, bytesToB64, decrypt, encrypt, importKey } = PK.crypto;
+  const { b64ToBytes, bytesToB64 } = PK.bytes;
+  const { decrypt, encrypt, importKey } = PK.crypto;
+  const { DAY_MS } = PK.limits;
 
   // vault 的金鑰放在哪，看保護方式：
   // 沒加密（off、screen）：金鑰放 IndexedDB，見 key-store.js。1.22.3 以前放 storage.local 的 keyB64，見 moveOldKey。
@@ -112,8 +114,6 @@
     return PK.keyStore.loadKey();
   }
 
-  const DAY_MS = 24 * 60 * 60 * 1000;
-
   const HISTORY_MAX = 5;
 
   // vault 解密後的樣子：{ entries: [帳號...], trash: [刪掉的帳號...], meta: {} }
@@ -146,10 +146,10 @@
   }
 
   // 兩個分頁同時存密碼時，後寫的會把先寫的蓋掉，所以寫入全部排隊一次一個。
-  let writeQueue = Promise.resolve();
+  const writes = PK.queue.createQueue();
 
   function modifyVault(mutator) {
-    const run = writeQueue.then(async () => {
+    return writes.run(async () => {
       const vault = await loadVault();
       // 順便把回收桶裡放超過保留天數的清掉
       const cutoff = Date.now() - (await PK.settings.getSettings()).trashDays * DAY_MS;
@@ -159,26 +159,16 @@
       await PK.autoBackup.refreshAutoBackupReady(vault);
       return result;
     });
-    writeQueue = run.catch(() => {
-      // 失敗的那次已經往外拋給呼叫者了，這裡只是不要讓佇列卡住。
-    });
-    return run;
   }
 
   // 排在寫入佇列的最後面。失敗的錯誤只拋給呼叫者，不會讓後面排的工作（包括解鎖）跟著失敗。
-  function queueAfterWrites(fn) {
-    const run = writeQueue.then(fn);
-    writeQueue = run.catch(() => {
-      // 失敗的那次已經往外拋給呼叫者了，這裡只是不要讓佇列卡住。
-    });
-    return run;
-  }
+  const queueAfterWrites = (fn) => writes.run(fn);
 
   // 換 vault 金鑰或換金鑰的存法：用 newKeyB64 重新加密 vault，跟 items 一起寫進 storage.local，再刪掉 removeKeys。
   // items 有 vaultKeyLock 就是換成加密的，沒有的話 newKeyB64 放進 IndexedDB。
   // 要排進寫入佇列，不然換到一半有別的寫入，會把用舊金鑰加密的 vault 寫回去。
   function replaceVaultKey(newKeyB64, items, removeKeys) {
-    const run = writeQueue.then(async () => {
+    return writes.run(async () => {
       // 有加密時 loadVault 不會等搬金鑰，搬到一半會把下面剛存的金鑰刪掉
       await oldKeyMoved();
       const vault = await loadVault();
@@ -194,10 +184,6 @@
         await PK.keyStore.removeKey().catch((err) => console.error('[密碼小管家] 刪不掉加密前的舊金鑰，下次啟動再刪', err)); // i18n-ignore：給開發者看的
       }
     });
-    writeQueue = run.catch(() => {
-      // 失敗的那次已經往外拋給呼叫者了，這裡只是不要讓佇列卡住。
-    });
-    return run;
   }
 
   function modifyEntries(mutator) {
@@ -229,17 +215,13 @@
 
   // 忘了自訂密碼、系統驗證壞了：vault 解不開，只能整個清掉，再用備份檔匯入。設定和自動備份的金鑰留著。
   function resetVault() {
-    const run = writeQueue.then(async () => {
+    return writes.run(async () => {
       await chrome.storage.local.remove(['vault', 'vaultKeyLock', 'keyB64', 'webauthn', 'autoBackupReady']);
       await PK.keyStore.removeKey();
       await chrome.storage.session.remove(['vaultKey', 'locked']);
       forgetCachedKey();
       await PK.settings.updateSettings((settings) => ({ lock: { ...settings.lock, mode: 'off', enabled: false } }));
     });
-    writeQueue = run.catch(() => {
-      // 失敗的那次已經往外拋給呼叫者了，這裡只是不要讓佇列卡住。
-    });
-    return run;
   }
 
   async function touchEntry(id) {
@@ -252,5 +234,5 @@
   // 不等第一次讀密碼才搬，金鑰留在 storage.local 的時間越短越好
   oldKeyMoved().catch((err) => console.error('[密碼小管家] 搬金鑰失敗，下次讀密碼時再試', err)); // i18n-ignore：給開發者看的
 
-  PK.vault = { DAY_MS, HISTORY_MAX, applyPassword, currentVaultKeyB64, forgetCachedKey, loadEntries, loadVault, modifyEntries, modifyVault, newEntry, oldKeyMoved, queueAfterWrites, replaceVaultKey, resetVault, touchEntry };
+  PK.vault = { HISTORY_MAX, applyPassword, currentVaultKeyB64, forgetCachedKey, loadEntries, loadVault, modifyEntries, modifyVault, newEntry, oldKeyMoved, queueAfterWrites, replaceVaultKey, resetVault, touchEntry };
 })();

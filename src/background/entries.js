@@ -3,7 +3,7 @@
 (() => {
   const PK = (globalThis.PK ??= {});
   const { t } = PK.i18n;
-  const { hostFromUrl, originFromUrl } = PK.domain;
+  const { hostFromUrl, isHostName, originFromUrl } = PK.domain;
 
   // 找出目前網站的帳號，最近用過的排前面。
   // 只認完整網域相同：jira.example.com 和 gitlab.example.com 是不同系統，帳號不能混用，
@@ -82,7 +82,7 @@
   }
 
   // 「abc def」這種字，Edge、Chrome 照樣解析成 abc%20def。最後的點是合法的寫法
-  const looksLikeSite = (host) => PK.clickRules.CLICK_RULE_HOST.test(host.replace(/\.$/, ''));
+  const looksLikeSite = (host) => isHostName(host.replace(/\.$/, ''));
 
   function upsert(entries, raw, id) {
     const data = normalizeInput(raw);

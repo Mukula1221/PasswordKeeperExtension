@@ -8,8 +8,7 @@
   const { $, newPasswordError } = PK.page;
   const { send } = PK.page.pageHelpers({ noResponse: () => t('opt_no_response') });
 
-  // 跟背景程式 setAutoBackup() 檢查的一樣
-  const BACKUP_PASSWORD_MIN = 8;
+  const { BACKUP_PASSWORD_MIN } = PK.limits;
   const STEPS = ['stepBackup', 'stepLock', 'stepDone'];
 
   // autoBackup.get 和 lock.status 的結果

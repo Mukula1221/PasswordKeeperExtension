@@ -15,13 +15,14 @@
   const { t, uiLocale, useLocale } = PK.i18n;
   const { baseDomain, rulePathMatches } = PK.domain;
   const { el, hiddenFromUser, logoMark, refreshShadowStyle, setTheme, toast, ui, unsearchable, watchSeen } = PK.contentUi;
-  const { attrText, canFill, clearFilled, clearFilledPasswords, detectGroups, fillSecret, formKey, hasEmptyCode, isCodeField, isCodeStep, isPasswordField, isTextInput, isUsable, isVisible, markCodeStep, notePassword, seenByUser, setValue, typeChanged, usableInputs } = PK.contentFields;
+  const { canFill, clearFilled, clearFilledPasswords, detectGroups, fillSecret, formKey, hasEmptyCode, isCodeField, isCodeStep, isPasswordField, isSearch, isTextInput, isUsable, isVisible, markCodeStep, notePassword, seenByUser, setValue, typeChanged, usableInputs } = PK.contentFields;
   const { CLICKABLE, clickableOf, elementText, findClickTarget, fireClick, selectorFor } = PK.clickTarget;
   const { AUTO_SUBMIT_WORDS, pressKind, submitCounts } = PK.loginPress;
   const { forget: forgetPressed, forgetField, forgetValue, remember, valuesFor } = PK.typedLogin;
   const { fieldLimits, limitsFor, shorter } = PK.passwordLimits;
   const { loginButton, marksNew, setsNewPassword, submitKind } = PK.signupForm;
-  const { MAX_FIELDS, MIN_FIELDS, assign, describe, fieldsIn, find, match, partly } = PK.loginForm;
+  const { FORM_FIELDS_MAX, FORM_FIELDS_MIN, PENDING_TTL_MS } = PK.limits;
+  const { assign, describe, fieldsIn, find, match, partly } = PK.loginForm;
   const { extraFilled, fillExtra, forgetExtra, isFillingExtra, readExtra, undoExtra } = PK.extraField;
 
   const HOST = location.hostname.toLowerCase();
@@ -315,7 +316,7 @@
   function withForm(g, forms) {
     if (!g.pass) return null;
     const inputs = fieldsIn(g.container);
-    if (inputs.length < MIN_FIELDS) return null;
+    if (inputs.length < FORM_FIELDS_MIN) return null;
     const fields = inputs.map((el) => describe(el));
     for (const form of forms) {
       const at = match(form, fields);
@@ -332,7 +333,7 @@
 
   // 有三欄以上的登入框，要先問過這個網站記住的，才分得出是登入還是註冊。回傳有沒有問，問過要重找
   async function knowForms(found) {
-    if (savedForms || !found.some((g) => g.pass && fieldsIn(g.container).length >= MIN_FIELDS)) return false;
+    if (savedForms || !found.some((g) => g.pass && fieldsIn(g.container).length >= FORM_FIELDS_MIN)) return false;
     await getEntries();
     return true;
   }
@@ -524,8 +525,8 @@
 
     root.appendChild(box);
     bannerEl = box;
-    // 跟背景程式的 PENDING_TTL_MS 一樣長，橫條消失時暫存的帳密也剛好過期
-    bannerTimer = setTimeout(closeBanner, 2 * 60 * 1000);
+    // 橫條消失時，背景程式暫存的帳密也剛好過期
+    bannerTimer = setTimeout(closeBanner, PENDING_TTL_MS);
   }
 
   // loaded 是網頁剛載好時問的。同一頁裡換畫面時不傳，那時舊的登入框可能只是還沒收掉
@@ -766,7 +767,7 @@
   // 清單最下面的「填錯了？」。三欄以上才有得換，要先看得出是在調整哪個帳號
   function wrongFillChoice(group, entries) {
     const count = group.pass ? fieldsIn(group.container).length : 0;
-    if (count < MIN_FIELDS || count > MAX_FIELDS) return [];
+    if (count < FORM_FIELDS_MIN || count > FORM_FIELDS_MAX) return [];
     const id = filledFrom.get(group.container);
     const entry = entries.find((e) => e.id === id) || (entries.length === 1 ? entries[0] : null);
     return entry ? [{ className: 'more', label: TEXT.wrongFill, onPick: () => openLabels(group, entry) }] : [];
@@ -973,7 +974,7 @@
   // 三欄以上的，每一欄現在的內容。只有兩欄的回傳 null
   function readValues(g) {
     const inputs = g.pass ? fieldsIn(g.container) : [];
-    if (inputs.length < MIN_FIELDS) return null;
+    if (inputs.length < FORM_FIELDS_MIN) return null;
     return new Map(inputs.map((input) => [input, isPasswordField(input) ? input.value : input.value.trim()]));
   }
 
@@ -1575,7 +1576,7 @@
   function hasEmptyField(g, ignore = []) {
     if (hasEmptyCode(g)) return true;
     return usableInputs(g.container).some(
-      (x) => !ignore.includes(x) && (isTextInput(x) || isPasswordField(x)) && isUsable(x) && !x.value && !/search|query|keyword/i.test(attrText(x))
+      (x) => !ignore.includes(x) && (isTextInput(x) || isPasswordField(x)) && isUsable(x) && !x.value && !isSearch(x)
     );
   }
 
@@ -1865,7 +1866,7 @@
     drawPickBox(target);
     ui().appendChild(box);
     bannerEl = box;
-    bannerTimer = setTimeout(closeBanner, 2 * 60 * 1000);
+    bannerTimer = setTimeout(closeBanner, PENDING_TTL_MS);
   }
 
   let scanTimer = null;

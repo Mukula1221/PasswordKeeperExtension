@@ -6,7 +6,12 @@
 importScripts('../shared/platform.js');
 importScripts('../shared/i18n.js');
 importScripts('../shared/domain.js');
+importScripts('../shared/theme.js');
+importScripts('../shared/limits.js');
+importScripts('../shared/bytes.js');
+importScripts('../shared/lock-rules.js');
 importScripts('../shared/page-entry.js');
+importScripts('queue.js');
 importScripts('crypto.js');
 importScripts('locale.js');
 importScripts('display.js');

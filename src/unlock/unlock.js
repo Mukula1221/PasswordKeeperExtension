@@ -7,16 +7,8 @@
   const { t } = PK.i18n;
   const pkWebAuthn = PK.webauthnClient;
 
-  const $ = (id) => document.getElementById(id);
-
-  function send(msg) {
-    return new Promise((resolve) => {
-      chrome.runtime.sendMessage(msg, (res) => {
-        if (chrome.runtime.lastError) return resolve({ ok: false, error: chrome.runtime.lastError.message });
-        resolve(res || { ok: false, error: t('wa_no_response') });
-      });
-    });
-  }
+  const { $ } = PK.page;
+  const { send } = PK.page.pageHelpers({ noResponse: () => t('wa_no_response') });
 
   let attempt = 0;
   let controller = null;

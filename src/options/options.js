@@ -7,8 +7,10 @@
   const { tipIcon } = PK.tip;
   const CHANGELOG = PK.changelog;
 
-  const { $, el, fromBackground, newPasswordError, onEnter, whileDisabled } = PK.page;
-  const { send, toast } = PK.page.pageHelpers({ noResponse: () => t('opt_no_response'), toastMs: 2500 });
+  const { $, MASK, el, fromBackground, initialOf, newPasswordError, onEnter, setupEye, whileDisabled } = PK.page;
+  const { copy, send, sendOrToast, toast } = PK.page.pageHelpers({ noResponse: () => t('opt_no_response'), toastMs: 2500, copyFailed: (reason) => t('opt_copy_failed', reason) });
+  const { isEncryptedMode, needsProof } = PK.lockRules;
+  const { BACKUP_PASSWORD_MIN, CLICK_SEC_MAX, DAY_MS, DAYS_MAX } = PK.limits;
 
   const nameOf = (entry) => PK.accountName.of(entry) || t('opt_no_username');
 
@@ -29,14 +31,9 @@
   let logItems = [];
   let logFilter = 'all';
   let logSelected = new Set();
-  async function copyText(text) {
-    try {
-      await navigator.clipboard.writeText(text);
-      toast(t('opt_copied'));
-    } catch (err) {
-      toast(t('opt_copy_failed', err.message));
-    }
-  }
+
+  const copyText = (text) => copy(text, t('opt_copied'));
+  const copyPassword = (password) => copy(password, t('opt_password_copied'), { secret: true });
 
   // 對話框不在 pageMain 裡面，鎖定時不關的話會蓋在驗證畫面上，按「顯示」還看得到密碼。
   // 問密碼和選擇的對話框有人在等結果，送 cancel 走跟按 Esc 一樣的取消，等的地方才會收到 null。
@@ -142,28 +139,10 @@
   // 每個帳號的健檢問題：id → [{ kind, text, action }]，renderHealth() 算好
   let issuesById = new Map();
 
-  const MASK = '••••••••';
   const narrow = matchMedia('(max-width: 900px)');
 
   function siteUrl(e) {
     return e.origin || 'https://' + e.host;
-  }
-
-  // 帳號前面的字首方塊。用 Array.from 拆字，emoji 這種兩個字元的字才不會被切一半
-  function initialOf(text, big) {
-    const box = el('span', big ? 'initial big' : 'initial', Array.from(String(text || '?').trim() || '?')[0]);
-    box.setAttribute('aria-hidden', 'true');
-    return box;
-  }
-
-  async function copyPassword(password) {
-    try {
-      await navigator.clipboard.writeText(password);
-      send({ type: 'clipboard.copied', text: password });
-      toast(t('opt_password_copied'));
-    } catch (err) {
-      toast(t('opt_copy_failed', err.message));
-    }
   }
 
   function visibleEntries() {
@@ -344,11 +323,8 @@
     del.setAttribute('aria-label', t('opt_move_to_trash'));
     del.addEventListener('click', async () => {
       if (!confirm(t('opt_confirm_delete', e.host, nameOf(e)))) return;
-      const res = await send({ type: 'entries.delete', id: e.id });
-      if (!res.ok) {
-        toast(t('opt_delete_failed', res.error));
-        return;
-      }
+      const res = await sendOrToast({ type: 'entries.delete', id: e.id }, (reason) => t('opt_delete_failed', reason));
+      if (!res.ok) return;
       toast(tn('opt_moved_to_trash', currentTrashDays()));
       await load();
     });
@@ -440,21 +416,15 @@
 
   async function removeField(e, index, label) {
     if (!confirm(t('opt_confirm_remove_field', label))) return;
-    const res = await send({ type: 'entries.removeField', id: e.id, index });
-    if (!res.ok) {
-      toast(t('opt_delete_failed', res.error));
-      return;
-    }
+    const res = await sendOrToast({ type: 'entries.removeField', id: e.id, index }, (reason) => t('opt_delete_failed', reason));
+    if (!res.ok) return;
     await load();
   }
 
   async function removeExtra(e) {
     if (!confirm(t('opt_confirm_remove_menu'))) return;
-    const res = await send({ type: 'entries.removeExtra', id: e.id });
-    if (!res.ok) {
-      toast(t('opt_delete_failed', res.error));
-      return;
-    }
+    const res = await sendOrToast({ type: 'entries.removeExtra', id: e.id }, (reason) => t('opt_delete_failed', reason));
+    if (!res.ok) return;
     await load();
   }
 
@@ -492,11 +462,8 @@
 
   // 網址、帳號、密碼照舊送回去，只換備註。密碼沒變，背景程式不會多記一筆舊密碼
   async function saveNote(e, value) {
-    const res = await send({ type: 'entries.save', id: e.id, entry: { url: siteUrl(e), username: e.username, password: e.password, note: value.trim() } });
-    if (!res.ok) {
-      toast(t('opt_note_failed', res.error));
-      return;
-    }
+    const res = await sendOrToast({ type: 'entries.save', id: e.id, entry: { url: siteUrl(e), username: e.username, password: e.password, note: value.trim() } }, (reason) => t('opt_note_failed', reason));
+    if (!res.ok) return;
     toast(t('opt_note_saved'));
     await load();
   }
@@ -524,11 +491,8 @@
     const n = selected.size;
     if (!n) return;
     if (!confirm(tn('opt_confirm_trash_selected', n, currentTrashDays()))) return;
-    const res = await send({ type: 'entries.deleteMany', ids: [...selected] });
-    if (!res.ok) {
-      toast(t('opt_delete_failed', res.error));
-      return;
-    }
+    const res = await sendOrToast({ type: 'entries.deleteMany', ids: [...selected] }, (reason) => t('opt_delete_failed', reason));
+    if (!res.ok) return;
     selected.clear();
     toast(tn('opt_moved_to_trash', currentTrashDays()));
     await load();
@@ -596,7 +560,7 @@
     }
     const reused = [...byPassword.values()].filter((g) => g.length >= 2);
     const weak = entries.map((e) => [e, PK.weakPasswords.weakReason(e)]).filter(([, reason]) => reason);
-    const yearAgo = Date.now() - 365 * 24 * 60 * 60 * 1000;
+    const yearAgo = Date.now() - 365 * DAY_MS;
     const old = entries.filter((e) => (e.passwordChangedAt || e.createdAt || 0) < yearAgo);
     // 還在用 http 的網址。公司內部設備很多只有 http，按過「忽略」的不列
     const ignored = new Set(settings.healthIgnoreHttp || []);
@@ -657,11 +621,8 @@
   }
 
   async function setHttpIgnored(ids) {
-    const res = await send({ type: 'settings.set', patch: { healthIgnoreHttp: [...new Set(ids)] } });
-    if (!res.ok) {
-      toast(t('opt_setting_failed', res.error));
-      return;
-    }
+    const res = await sendOrToast({ type: 'settings.set', patch: { healthIgnoreHttp: [...new Set(ids)] } }, (reason) => t('opt_setting_failed', reason));
+    if (!res.ok) return;
     settings = res.data;
     renderHealth();
     renderList();
@@ -706,7 +667,7 @@
 
   // 放了幾天，滿 24 小時才算一天。背景程式清回收桶也是這樣算，兩邊的「超過幾天」才對得起來。
   function ageDays(ts) {
-    return Math.floor((Date.now() - (ts || 0)) / (24 * 60 * 60 * 1000));
+    return Math.floor((Date.now() - (ts || 0)) / DAY_MS);
   }
 
   function daysLeft(deletedAt) {
@@ -769,11 +730,8 @@
       texts.appendChild(el('div', 'muted', t('opt_trash_row_info', nameOf(item), when)));
       const restore = el('button', 'small', t('opt_restore'));
       restore.addEventListener('click', async () => {
-        const r = await send({ type: 'trash.restore', id: item.id });
-        if (!r.ok) {
-          toast(r.error);
-          return;
-        }
+        const r = await sendOrToast({ type: 'trash.restore', id: item.id });
+        if (!r.ok) return;
         toast(t('opt_restored'));
         await load();
       });
@@ -783,11 +741,8 @@
       purge.setAttribute('aria-label', t('opt_purge'));
       purge.addEventListener('click', async () => {
         if (!confirm(t('opt_confirm_purge', item.host, nameOf(item)))) return;
-        const r = await send({ type: 'trash.purge', id: item.id });
-        if (!r.ok) {
-          toast(r.error);
-          return;
-        }
+        const r = await sendOrToast({ type: 'trash.purge', id: item.id });
+        if (!r.ok) return;
         await renderTrash();
       });
       row.appendChild(chk);
@@ -817,11 +772,8 @@
 
   $('trashRestoreSel').addEventListener('click', async () => {
     if (!trashSelected.size) return;
-    const r = await send({ type: 'trash.restoreMany', ids: [...trashSelected] });
-    if (!r.ok) {
-      toast(t('opt_restore_failed', r.error));
-      return;
-    }
+    const r = await sendOrToast({ type: 'trash.restoreMany', ids: [...trashSelected] }, (reason) => t('opt_restore_failed', reason));
+    if (!r.ok) return;
     trashSelected.clear();
     await load();
     const { restored, skipped } = r.data;
@@ -841,11 +793,8 @@
     const n = trashSelected.size;
     if (!n) return;
     if (!confirm(tn('opt_confirm_purge_selected', n))) return;
-    const r = await send({ type: 'trash.purgeMany', ids: [...trashSelected] });
-    if (!r.ok) {
-      toast(r.error);
-      return;
-    }
+    const r = await sendOrToast({ type: 'trash.purgeMany', ids: [...trashSelected] });
+    if (!r.ok) return;
     trashSelected.clear();
     toast(tn('opt_purged_n', r.data));
     await renderTrash();
@@ -854,11 +803,8 @@
   $('purgeAll').addEventListener('click', async () => {
     if (!trash.length) return;
     if (!confirm(tn('opt_confirm_purge_all', trash.length))) return;
-    const r = await send({ type: 'trash.purgeAll' });
-    if (!r.ok) {
-      toast(r.error);
-      return;
-    }
+    const r = await sendOrToast({ type: 'trash.purgeAll' });
+    if (!r.ok) return;
     toast(t('opt_trash_emptied'));
     await renderTrash();
   });
@@ -866,13 +812,13 @@
   // 天數要按「套用」才存：數字框的上下箭頭每按一下都算一次修改，改了就存的話一路按下去會連續跳提示
   function updateTrashDaysApply() {
     const n = Number($('trashDays').value);
-    $('trashDaysApply').disabled = !(Number.isInteger(n) && n >= 1 && n <= 365) || n === currentTrashDays();
+    $('trashDaysApply').disabled = !(Number.isInteger(n) && n >= 1 && n <= DAYS_MAX) || n === currentTrashDays();
   }
   $('trashDays').addEventListener('input', updateTrashDaysApply);
 
   $('trashDaysApply').addEventListener('click', async () => {
     const days = Number($('trashDays').value);
-    if (!(Number.isInteger(days) && days >= 1 && days <= 365)) {
+    if (!(Number.isInteger(days) && days >= 1 && days <= DAYS_MAX)) {
       toast(t('opt_trash_days_invalid'));
       return;
     }
@@ -894,11 +840,8 @@
         return;
       }
     }
-    const res = await send({ type: 'trash.setDays', days });
-    if (!res.ok) {
-      toast(t('opt_setting_failed', res.error));
-      return;
-    }
+    const res = await sendOrToast({ type: 'trash.setDays', days }, (reason) => t('opt_setting_failed', reason));
+    if (!res.ok) return;
     settings.trashDays = res.data.days;
     toast(res.data.purged ? tn('opt_trash_days_set_purged', res.data.days, res.data.purged) : tn('opt_trash_days_set', res.data.days));
     await renderTrash();
@@ -916,11 +859,8 @@
       const x = el('button', null, '✕');
       x.title = t('opt_remove');
       x.addEventListener('click', async () => {
-        const res = await send({ type: 'neverSave.remove', host });
-        if (!res.ok) {
-          toast(t('opt_remove_failed', res.error));
-          return;
-        }
+        const res = await sendOrToast({ type: 'neverSave.remove', host }, (reason) => t('opt_remove_failed', reason));
+        if (!res.ok) return;
         settings = res.data;
         renderSettings();
       });
@@ -966,11 +906,8 @@
 
   // 回傳改好的那條規則，失敗回傳 null
   async function updateClickRule(id, patch) {
-    const res = await send({ type: 'clickRules.update', id, patch });
-    if (!res.ok) {
-      toast(t('opt_setting_failed', res.error));
-      return null;
-    }
+    const res = await sendOrToast({ type: 'clickRules.update', id, patch }, (reason) => t('opt_setting_failed', reason));
+    if (!res.ok) return null;
     settings = res.data;
     return settings.clickRules.find((r) => r.id === id) || null;
   }
@@ -994,11 +931,8 @@
     const from = ids.indexOf(rule.id);
     ids.splice(from, 1);
     ids.splice(from + step, 0, rule.id);
-    const res = await send({ type: 'clickRules.reorder', host: rule.host, ids });
-    if (!res.ok) {
-      toast(t('opt_reorder_failed', res.error));
-      return;
-    }
+    const res = await sendOrToast({ type: 'clickRules.reorder', host: rule.host, ids }, (reason) => t('opt_reorder_failed', reason));
+    if (!res.ok) return;
     settings = res.data;
     renderClickRules();
     const card = ruleCardOf(rule.id);
@@ -1037,7 +971,7 @@
     const box = el('input', 'rule-interval');
     box.type = 'number';
     box.min = 1;
-    box.max = 86400;
+    box.max = CLICK_SEC_MAX;
     box.step = 1;
     box.value = value;
     return box;
@@ -1091,11 +1025,8 @@
     const del = el('button', 'small danger rule-delete', t('opt_delete'));
     del.addEventListener('click', async () => {
       if (!confirm(t('opt_confirm_delete_rule', rule.host))) return;
-      const res = await send({ type: 'clickRules.delete', id: rule.id });
-      if (!res.ok) {
-        toast(t('opt_delete_failed', res.error));
-        return;
-      }
+      const res = await sendOrToast({ type: 'clickRules.delete', id: rule.id }, (reason) => t('opt_delete_failed', reason));
+      if (!res.ok) return;
       settings = res.data;
       ruleSelectorDrafts.delete(rule.id);
       renderClickRules();
@@ -1311,8 +1242,8 @@
     } catch {
       return null;
     }
-    // new URL 不會擋空白和 *，會變成 %20、%2A。和 src/background/click-rules.js 的 CLICK_RULE_HOST 一樣。
-    if (!/^(\[[\da-f:.]+\]|[a-z\d_-]+(\.[a-z\d_-]+)*)$/.test(url.hostname)) return null;
+    // new URL 不會擋空白和 *，會變成 %20、%2A
+    if (!PK.domain.isHostName(url.hostname)) return null;
     const route = /^#[/!]/.test(url.hash) ? url.hash.split('?')[0] : '';
     const hasPath = /[/?#]/.test(text.replace(/^https?:\/\//i, ''));
     return { host: url.hostname, path: hasPath ? url.pathname + route : '' };
@@ -1365,7 +1296,7 @@
       host: ruleForm.host.value.trim() ? (site ? '' : t('opt_rule_host_invalid')) : t('opt_rule_host_empty'),
       path: path ? '' : t('opt_rule_path_empty'),
       selector: selectorProblem(selector),
-      interval: !rawInterval || (Number.isInteger(intervalSec) && intervalSec >= 1 && intervalSec <= 86400) ? '' : t('opt_rule_interval_invalid'),
+      interval: !rawInterval || (Number.isInteger(intervalSec) && intervalSec >= 1 && intervalSec <= CLICK_SEC_MAX) ? '' : t('opt_rule_interval_invalid'),
     };
     showRuleFormErrors(errors);
     if (Object.values(errors).some(Boolean)) return;
@@ -1482,11 +1413,8 @@
   $('siteApply').addEventListener('click', async () => {
     const sites = [...siteDraft].map(([host, s]) => ({ host, autoFill: s.fill, autoSubmit: s.submit }));
     if (!sites.length) return;
-    const res = await send({ type: 'autoFill.setSites', sites });
-    if (!res.ok) {
-      toast(t('opt_apply_failed', res.error));
-      return;
-    }
+    const res = await sendOrToast({ type: 'autoFill.setSites', sites }, (reason) => t('opt_apply_failed', reason));
+    if (!res.ok) return;
     settings = res.data;
     siteDraft.clear();
     toast(tn('opt_site_applied', sites.length));
@@ -1514,8 +1442,6 @@
   // screen 只鎖畫面是 1.15.0 以前的設定：舊使用者照常用，但畫面上沒有這個選項，改選別的就回不去。
   // 換方式的規則在背景程式的 setLockMode，這裡負責跳該跳的驗證和對話框。
 
-  const isEncryptedLock = (mode) => mode === 'password' || mode === 'hello';
-
   function lockModeName(mode, name) {
     if (mode === 'screen') return t('opt_lock_mode_screen_with', name);
     if (mode === 'password') return t('opt_lock_mode_password');
@@ -1537,7 +1463,7 @@
     if (st.mode === 'off') title.dataset.tag = t('opt_lock_recommended');
     else delete title.dataset.tag;
     // 加密的是綠色，舊版的只鎖畫面是黃色，請使用者改選
-    $('lockState').className = 'sec-state' + (isEncryptedLock(st.mode) ? ' ok' : st.mode === 'screen' ? ' warn' : '');
+    $('lockState').className = 'sec-state' + (isEncryptedMode(st.mode) ? ' ok' : st.mode === 'screen' ? ' warn' : '');
     $('lockModeHello').textContent = lockModeName('hello', name);
     $('lockHowHello').textContent = t('opt_lock_how_hello', name);
     // 舊的只鎖畫面沒有卡片，三張都不會選到，上面多一行請使用者改選
@@ -1546,7 +1472,7 @@
     // 不支援系統驗證的瀏覽器（例如 Firefox，見 platform.js）不顯示系統驗證加密，只能選關閉和自訂密碼加密
     $('lockCardHello').hidden = !pkWebAuthn.supported();
     $('lockChangePw').hidden = st.mode !== 'password';
-    const encrypted = isEncryptedLock(st.mode);
+    const encrypted = isEncryptedMode(st.mode);
     $('lockMinutes').value = st.idleMinutes;
     // 加密的保護方式，瀏覽器重開後金鑰就不在記憶體，一定要重新解鎖，不給取消
     $('lockOnStartup').checked = encrypted || !!st.onStartup;
@@ -1557,17 +1483,10 @@
     // 沒有 Windows Hello、Touch ID 的電腦，系統驗證加密要靠安全金鑰或手機，就不推薦
     $('lockRecommend').hidden = !(await pkWebAuthn.hasPlatformAuthenticator());
     // 還沒設自動備份密碼的話，加密的兩張卡片直接寫出來，不用點了才知道
-    const ab = isEncryptedLock(st.mode) ? null : await send({ type: 'autoBackup.get' });
+    const ab = isEncryptedMode(st.mode) ? null : await send({ type: 'autoBackup.get' });
     const needsBackup = !!(ab && ab.ok && !ab.data.hasPassword);
     for (const note of document.querySelectorAll('.lock-card-note')) note.hidden = !needsBackup;
     renderAbout();
-  }
-
-  // 跟背景程式的 needsProof 一樣：拿掉加密、關掉鎖定、改自訂密碼要再驗一次
-  function lockNeedsProof(current, target) {
-    if (current === target) return current === 'password';
-    if (target === 'off') return current !== 'off';
-    return false;
   }
 
   // 原本是自訂密碼加密就打自訂密碼，其他跳系統驗證。取消回傳 null。
@@ -1624,8 +1543,8 @@
   // 換保護方式。回傳 cancelled（使用者取消）或 done。
   async function changeLockMode(target) {
     const st = lockSt;
-    if (isEncryptedLock(target) && (await ensureBackupBeforeEncrypt()) === 'cancelled') return 'cancelled';
-    if (isEncryptedLock(st.mode) && !isEncryptedLock(target)) {
+    if (isEncryptedMode(target) && (await ensureBackupBeforeEncrypt()) === 'cancelled') return 'cancelled';
+    if (isEncryptedMode(st.mode) && !isEncryptedMode(target)) {
       const ok = await askChoice({
         title: t('opt_lock_downgrade_title'),
         text: t('opt_lock_downgrade_text'),
@@ -1637,7 +1556,7 @@
       if (!ok) return 'cancelled';
     }
     const msg = { type: 'lock.setMode', mode: target, idleMinutes: $('lockMinutes').value, onStartup: $('lockOnStartup').checked, setup: {} };
-    if (lockNeedsProof(st.mode, target)) {
+    if (needsProof(st.mode, target)) {
       msg.proof = await askLockProof(st.mode);
       if (!msg.proof) return 'cancelled';
     }
@@ -1697,7 +1616,7 @@
     $('helloRow').hidden = passwordOnly || !st.webauthn;
     $('helloUnlock').textContent = t('opt_verify_with', pkWebAuthn.label());
     $('lockPwForm').hidden = !passwordOnly;
-    $('lockForgotRow').hidden = !isEncryptedLock(st.mode);
+    $('lockForgotRow').hidden = !isEncryptedMode(st.mode);
     $('lockError').textContent = (st.mode === 'screen' || st.mode === 'hello') && !st.webauthn ? t('opt_lock_broken') : '';
     if (passwordOnly) $('lockPw').focus();
   }
@@ -1809,12 +1728,7 @@
 
   $('add').addEventListener('click', () => openDialog(null));
   $('fCancel').addEventListener('click', () => $('dialog').close());
-  $('fEye').addEventListener('click', () => {
-    const p = $('fPass');
-    const show = p.type === 'password';
-    p.type = show ? 'text' : 'password';
-    $('fEye').textContent = show ? t('opt_hide') : t('opt_show');
-  });
+  setupEye($('fEye'), $('fPass'), { show: () => t('opt_show'), hide: () => t('opt_hide') });
 
   async function saveEntry() {
     const entry = {
@@ -1994,11 +1908,8 @@
       }
       return row;
     });
-    const res = await send({ type: 'entries.import', rows: data });
-    if (!res.ok) {
-      toast(t('opt_import_failed', res.error));
-      return;
-    }
+    const res = await sendOrToast({ type: 'entries.import', rows: data }, (reason) => t('opt_import_failed', reason));
+    if (!res.ok) return;
     const source = csvSource(rows[0]);
     showImportResult(res.data, source ? tn('opt_import_what_csv_from', data.length, source) : tn('opt_import_what_csv', data.length));
     await load();
@@ -2071,7 +1982,7 @@
   function askPassword({ title, hint, confirm, label, minLength }) {
     return new Promise((resolve) => {
       const dlg = $('pwDialog');
-      const min = minLength == null ? 8 : minLength;
+      const min = minLength == null ? BACKUP_PASSWORD_MIN : minLength;
       $('pwTitle').textContent = title;
       $('pwHint').textContent = hint || '';
       $('pw1Label').textContent = label || t('opt_backup_password');
@@ -2126,11 +2037,8 @@
       confirm: true,
     });
     if (password == null) return;
-    const res = await send({ type: 'backup.export', password });
-    if (!res.ok) {
-      toast(t('opt_export_failed', res.error));
-      return;
-    }
+    const res = await sendOrToast({ type: 'backup.export', password }, (reason) => t('opt_export_failed', reason));
+    if (!res.ok) return;
     await saveExport({
       content: res.data.content,
       filename: t('opt_backup_filename', dateStamp()) + '.pkbak',
@@ -2148,11 +2056,8 @@
       confirm: true,
     });
     if (password == null) return;
-    const res = await send({ type: 'backup.export', password, ids: [...selected] });
-    if (!res.ok) {
-      toast(t('opt_export_failed', res.error));
-      return;
-    }
+    const res = await sendOrToast({ type: 'backup.export', password, ids: [...selected] }, (reason) => t('opt_export_failed', reason));
+    if (!res.ok) return;
     await saveExport({
       content: res.data.content,
       filename: t('opt_share_filename', dateStamp()) + '.pkbak',
@@ -2170,11 +2075,8 @@
     const content = await file.text();
     const password = await askPassword({ title: t('opt_pw_import_title'), hint: t('opt_pw_import_hint'), confirm: false });
     if (password == null) return;
-    const res = await send({ type: 'backup.import', password, content });
-    if (!res.ok) {
-      toast(t('opt_import_failed', res.error));
-      return;
-    }
+    const res = await sendOrToast({ type: 'backup.import', password, content }, (reason) => t('opt_import_failed', reason));
+    if (!res.ok) return;
     if (res.data.settings) {
       await reloadAfterImport(res.data, file.name);
       return;
@@ -2427,11 +2329,8 @@
   $('choiceCopy').addEventListener('click', () => copyText(choiceCopyText));
 
   async function deleteLogs(ids, withFiles) {
-    const res = await send({ type: 'backupLog.delete', ids, deleteFiles: withFiles });
-    if (!res.ok) {
-      toast(t('opt_delete_failed', res.error));
-      return null;
-    }
+    const res = await sendOrToast({ type: 'backupLog.delete', ids, deleteFiles: withFiles }, (reason) => t('opt_delete_failed', reason));
+    if (!res.ok) return null;
     await renderBackup();
     return res.data;
   }
@@ -2459,11 +2358,8 @@
     if (item.kind === 'location') {
       if (!confirm(t('opt_confirm_delete_location_log'))) return;
     } else {
-      const st = await send({ type: 'backupLog.fileStatus', id: item.id });
-      if (!st.ok) {
-        toast(st.error);
-        return;
-      }
+      const st = await sendOrToast({ type: 'backupLog.fileStatus', id: item.id });
+      if (!st.ok) return;
       if (st.data.status === 'deletable') {
         const choice = await askChoice({
           title: t('opt_delete_log'),
@@ -2576,13 +2472,10 @@
   });
 
   $('reminderDays').addEventListener('change', async (e) => {
-    const days = Math.max(0, Math.min(365, parseInt(e.target.value, 10) || 0));
+    const days = Math.max(0, Math.min(DAYS_MAX, parseInt(e.target.value, 10) || 0));
     e.target.value = days;
-    const res = await send({ type: 'settings.set', patch: { backupReminderDays: days } });
-    if (!res.ok) {
-      toast(t('opt_setting_failed', res.error));
-      return;
-    }
+    const res = await sendOrToast({ type: 'settings.set', patch: { backupReminderDays: days } }, (reason) => t('opt_setting_failed', reason));
+    if (!res.ok) return;
     settings = res.data;
     renderBackup();
   });
@@ -2590,11 +2483,8 @@
   // ---- 設定、危險區 ----
 
   $('autoFill').addEventListener('change', async (e) => {
-    const res = await send({ type: 'settings.set', patch: { autoFill: e.target.checked } });
-    if (!res.ok) {
-      toast(t('opt_setting_failed', res.error));
-      return;
-    }
+    const res = await sendOrToast({ type: 'settings.set', patch: { autoFill: e.target.checked } }, (reason) => t('opt_setting_failed', reason));
+    if (!res.ok) return;
     settings = res.data;
     renderSites();
     renderClickRules();
@@ -2605,11 +2495,8 @@
   $('clipClear').addEventListener('change', (e) => {
     const seconds = Number(e.target.value);
     const save = async (value) => {
-      const res = await send({ type: 'settings.set', patch: { clipboardClearSeconds: value } });
-      if (!res.ok) {
-        toast(t('opt_setting_failed', res.error));
-        return;
-      }
+      const res = await sendOrToast({ type: 'settings.set', patch: { clipboardClearSeconds: value } }, (reason) => t('opt_setting_failed', reason));
+      if (!res.ok) return;
       settings = res.data;
       $('clipClear').value = String(settings.clipboardClearSeconds || 0);
     };
@@ -2617,9 +2504,7 @@
       save(0);
       return;
     }
-    // 跟 background/clipboard.js 的 clipboardPermissions() 一樣
-    const permissions = PK.platform.can('offscreenClipboard') ? ['clipboardRead', 'clipboardWrite', 'offscreen'] : ['clipboardRead', 'clipboardWrite'];
-    chrome.permissions.request({ permissions }).then(
+    chrome.permissions.request({ permissions: PK.platform.clipboardPermissions() }).then(
       (granted) => {
         if (granted) return save(seconds);
         toast(t('opt_clip_denied'));
@@ -2638,11 +2523,8 @@
       return;
     }
     if (!confirm(tn('opt_confirm_delete_all', entries.length, currentTrashDays()))) return;
-    const res = await send({ type: 'entries.deleteAll' });
-    if (!res.ok) {
-      toast(t('opt_delete_failed', res.error));
-      return;
-    }
+    const res = await sendOrToast({ type: 'entries.deleteAll' }, (reason) => t('opt_delete_failed', reason));
+    if (!res.ok) return;
     toast(t('opt_all_moved_to_trash'));
     await load();
   });
@@ -2972,8 +2854,8 @@
     }[mode];
     box.appendChild(
       factTile({
-        icon: isEncryptedLock(mode) ? ICON.shieldOk : ICON.shield,
-        kind: isEncryptedLock(mode) ? 'ok' : mode ? 'warn' : '',
+        icon: isEncryptedMode(mode) ? ICON.shieldOk : ICON.shield,
+        kind: isEncryptedMode(mode) ? 'ok' : mode ? 'warn' : '',
         label: t('opt_lock_mode_title'),
         value: mode ? lockModeName(mode, name) : '…',
         lines: lockLine ? [lockLine()] : [],
@@ -3195,11 +3077,8 @@
   let languageNow = 'auto';
 
   async function renderLanguagePicker() {
-    const res = await send({ type: 'language.get' });
-    if (!res.ok) {
-      toast(t('opt_lang_failed', res.error));
-      return;
-    }
+    const res = await sendOrToast({ type: 'language.get' }, (reason) => t('opt_lang_failed', reason));
+    if (!res.ok) return;
     const names = {
       zh_TW: t('lang_name_zh_TW'),
       nan_TW: t('lang_name_nan_TW'),

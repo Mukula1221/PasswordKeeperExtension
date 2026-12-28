@@ -8,10 +8,9 @@ const vm = require('vm');
 const { ROOT } = require('./load-background');
 
 function loadLoginForm() {
-  const file = path.join(ROOT, 'src', 'content', 'login-form.js');
-  const sandbox = { PK: { contentFields: {} } };
-  vm.runInNewContext(fs.readFileSync(file, 'utf8'), sandbox, { filename: file });
-  return sandbox.PK.loginForm;
+  const context = vm.createContext({ PK: { contentFields: {} } });
+  for (const file of ['src/shared/limits.js', 'src/content/login-form.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, file), 'utf8'), context, { filename: file });
+  return context.PK.loginForm;
 }
 const { assign, match, partly } = loadLoginForm();
 const plain = (value) => JSON.parse(JSON.stringify(value ?? null));

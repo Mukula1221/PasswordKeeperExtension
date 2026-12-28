@@ -67,6 +67,10 @@
     }
   }
 
+  // 網站名稱的樣子。content.js 拿 location.hostname 完全比對，寫成 *.example.com 這種永遠對不上
+  const HOST_NAME = /^(\[[\da-f:.]+\]|[a-z\d_-]+(\.[a-z\d_-]+)*)$/;
+  const isHostName = (host) => HOST_NAME.test(host);
+
   // 網頁是 http、帳號卻是在 https 網址存的：網頁沒加密，同一個網路上的人可以竄改網頁把密碼騙走，所以不自動填。
   // 帳號本來就存在 http 網址的不算，公司內部很多設備只有 http。
   function insecureFill(pageUrl, savedOrigin) {
@@ -106,5 +110,5 @@
     return globMatches(pattern, target);
   }
 
-  PK.domain = { baseDomain, hostFromUrl, insecureFill, originFromUrl, rulePathMatches };
+  PK.domain = { baseDomain, hostFromUrl, insecureFill, isHostName, originFromUrl, rulePathMatches };
 })();

@@ -3,7 +3,8 @@
 (() => {
   const PK = (globalThis.PK ??= {});
   const { browserLocale, chosenLocale, t } = PK.i18n;
-  const { baseDomain, hostFromUrl, insecureFill, originFromUrl, rulePathMatches } = PK.domain;
+  const { baseDomain, hostFromUrl, insecureFill, isHostName, originFromUrl, rulePathMatches } = PK.domain;
+  const { DAY_MS, DAYS_MAX } = PK.limits;
 
   // 每種訊息誰可以叫、鎖住時能不能叫。沒列在這裡的訊息一律拒絕，新增訊息時要加一行，test/unit 會檢查。
   // from：'any' 是網頁裡的 content.js 也能叫，'extension' 只收小視窗、管理頁、解鎖視窗。
@@ -235,7 +236,7 @@
     async 'clickRules.add'({ rule }) {
       const raw = rule || {};
       const data = PK.clickRules.normalizeClickRule({ ...raw, text: PK.clickRules.cleanRuleText(raw.text) });
-      if (!PK.clickRules.CLICK_RULE_HOST.test(data.host)) throw new Error(t('bg_site_invalid'));
+      if (!isHostName(data.host)) throw new Error(t('bg_site_invalid'));
       if (raw.intervalSec !== undefined) PK.clickRules.requireClickSeconds(raw.intervalSec, 1, t('bg_label_interval'));
       return PK.clickRules.updateClickRules(({ clickRules }) => {
         if (clickRules.some((r) => PK.clickRules.sameClickRule(r, data))) throw new Error(t('bg_duplicate_click_rule'));
@@ -325,12 +326,7 @@
 
     // 改閒置分鐘數或「重開就鎖」不用再驗，反正已經是解鎖狀態才改得到
     async 'lock.settings'({ idleMinutes, onStartup }) {
-      await PK.settings.updateSettings((settings) => {
-        const next = { ...settings.lock };
-        if (idleMinutes != null) next.idleMinutes = Math.min(Math.max(parseInt(idleMinutes, 10) || 10, 1), 720);
-        if (onStartup != null) next.onStartup = !!onStartup;
-        return { lock: next };
-      });
+      await PK.settings.updateSettings((settings) => ({ lock: PK.lock.withTiming(settings.lock, { idleMinutes, onStartup }) }));
       PK.lock.applyIdleInterval();
       return PK.lock.lockStatus();
     },
@@ -350,7 +346,7 @@
     // 忘了自訂密碼或系統驗證壞了，清掉資料重來。鎖住時也要能叫，沒加密的不用清。
     async 'lock.reset'(_, sender) {
       PK.callers.requireExtensionPage(sender);
-      if (!PK.lock.isEncryptedMode((await PK.settings.getSettings()).lock.mode)) throw new Error(t('bg_lock_reset_not_needed'));
+      if (!PK.lockRules.isEncryptedMode((await PK.settings.getSettings()).lock.mode)) throw new Error(t('bg_lock_reset_not_needed'));
       await PK.vault.resetVault();
       PK.badge.refreshActiveBadges();
       return PK.lock.lockStatus();
@@ -568,8 +564,8 @@
     // 管理頁會先列出會被清掉的讓使用者確認，這裡不再問。
     async 'trash.setDays'({ days }) {
       const n = parseInt(days, 10);
-      if (!(n >= 1 && n <= 365)) throw new Error(t('bg_trash_days_range'));
-      const cutoff = Date.now() - n * PK.vault.DAY_MS;
+      if (!(n >= 1 && n <= DAYS_MAX)) throw new Error(t('bg_trash_days_range'));
+      const cutoff = Date.now() - n * DAY_MS;
       const expired = (await PK.vault.loadVault()).trash.filter((x) => (x.deletedAt || 0) <= cutoff).length;
       await PK.settings.setSettings({ trashDays: n });
       await PK.vault.modifyVault(() => {});

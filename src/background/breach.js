@@ -18,13 +18,6 @@
     breachApi = url || BREACH_API;
   }
 
-  async function sha1Hex(text) {
-    const buf = await crypto.subtle.digest('SHA-1', new TextEncoder().encode(text));
-    return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0'))
-      .join('')
-      .toUpperCase();
-  }
-
   // 回傳這一段所有雜湊值後段和出現次數
   async function fetchRange(prefix) {
     const ctrl = new AbortController();
@@ -67,7 +60,7 @@
     const entries = (await PK.vault.loadEntries()).filter((e) => e.password);
     const byPrefix = new Map();
     for (const e of entries) {
-      const hash = await sha1Hex(e.password);
+      const hash = (await PK.bytes.hashHex('SHA-1', e.password)).toUpperCase();
       const prefix = hash.slice(0, 5);
       if (!byPrefix.has(prefix)) byPrefix.set(prefix, []);
       byPrefix.get(prefix).push({ id: e.id, suffix: hash.slice(5) });

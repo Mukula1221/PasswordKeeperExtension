@@ -3,8 +3,7 @@
 (() => {
   const PK = (globalThis.PK ??= {});
   const { t } = PK.i18n;
-  const { bytesToB64 } = PK.crypto;
-
+  const { bytesToB64 } = PK.bytes;
 
   const LOG_MAX = 100;
 

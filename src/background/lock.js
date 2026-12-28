@@ -3,7 +3,9 @@
 (() => {
   const PK = (globalThis.PK ??= {});
   const { t } = PK.i18n;
-  const { b64urlToBytes, bytesToB64, unwrapWithPassword, unwrapWithPrf, wrapWithPassword, wrapWithPrf } = PK.crypto;
+  const { b64urlToBytes, bytesToB64 } = PK.bytes;
+  const { unwrapWithPassword, unwrapWithPrf, wrapWithPassword, wrapWithPrf } = PK.crypto;
+  const { isEncryptedMode, needsProof } = PK.lockRules;
 
   function lockedError() {
     const err = new Error(t('bg_locked'));
@@ -21,10 +23,6 @@
 
   const MASTER_PASSWORD_MIN = 12;
 
-  function isEncryptedMode(mode) {
-    return mode === 'password' || mode === 'hello';
-  }
-
   // 1.15 以前只有 enabled，沒有 mode。沒加密的兩種（off、screen）照 enabled 決定，加密的兩種照 mode 決定，
   // 這樣舊程式寫的 { ...lock, enabled: false } 也照樣能用。
   function normalizeLock(raw) {
@@ -32,6 +30,14 @@
     if (isEncryptedMode(lock.mode)) lock.enabled = true;
     else lock.mode = lock.enabled ? 'screen' : 'off';
     return lock;
+  }
+
+  // 改閒置幾分鐘鎖上、瀏覽器重開要不要鎖。沒帶到的不動
+  function withTiming(lock, { idleMinutes, onStartup }) {
+    const next = { ...lock };
+    if (idleMinutes != null) next.idleMinutes = Math.min(Math.max(parseInt(idleMinutes, 10) || 10, 1), PK.limits.IDLE_MINUTES_MAX);
+    if (onStartup != null) next.onStartup = !!onStartup;
+    return next;
   }
 
   async function isLocked() {
@@ -177,13 +183,6 @@
     await finishUnlock(keyB64, startCount);
   }
 
-  // 拿掉加密、關掉鎖定算「降低保護」，要再驗一次；改自訂密碼也要打舊的。
-  function needsProof(current, target) {
-    if (current === target) return current === 'password';
-    if (target === 'off') return current !== 'off';
-    return false;
-  }
-
   // 原本是自訂密碼加密就打自訂密碼，其他用系統驗證
   async function checkProof(current, proof) {
     if (current === 'password') {
@@ -249,12 +248,7 @@
       await chrome.storage.session.remove('vaultKey');
     }
 
-    await PK.settings.updateSettings((latest) => {
-      const next = { ...latest.lock, mode, enabled: mode !== 'off' };
-      if (idleMinutes != null) next.idleMinutes = Math.min(Math.max(parseInt(idleMinutes, 10) || 10, 1), 720);
-      if (onStartup != null) next.onStartup = !!onStartup;
-      return { lock: next };
-    });
+    await PK.settings.updateSettings((latest) => ({ lock: withTiming({ ...latest.lock, mode, enabled: mode !== 'off' }, { idleMinutes, onStartup }) }));
     // 換到一半又鎖上就維持鎖著。換成「關閉」之後沒有鎖，一定要寫
     await PK.vault.queueAfterWrites(async () => {
       if (mode === 'off' || lockCount === startCount) await chrome.storage.session.set({ locked: false });
@@ -310,5 +304,5 @@
 
   migrateLock().catch((err) => console.warn('[密碼小管家] 鎖定設定升級失敗', err)); // i18n-ignore：給開發者看的
 
-  PK.lock = { applyIdleInterval, currentLockCount, finishInterruptedLock, handleIdleState, isEncryptedMode, isLocked, lockStatus, lockedError, normalizeLock, setLockMode, setLocked, unlockWithHello, unlockWithPassword };
+  PK.lock = { applyIdleInterval, currentLockCount, finishInterruptedLock, handleIdleState, isLocked, lockStatus, lockedError, normalizeLock, setLockMode, setLocked, unlockWithHello, unlockWithPassword, withTiming };
 })();

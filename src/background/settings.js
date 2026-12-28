@@ -3,8 +3,7 @@
 (() => {
   const PK = (globalThis.PK ??= {});
 
-  // 自動點選的間隔、登出後暫停，最長可以設多少秒
-  const CLICK_SEC_MAX = 86400;
+  const { CLICK_SEC_MAX, DAYS_MAX } = PK.limits;
 
   const DEFAULT_SETTINGS = {
     autoFill: true,
@@ -84,7 +83,7 @@
       autoBackup: { ...DEFAULT_SETTINGS.autoBackup, ...(stored.autoBackup || {}) },
       lock: PK.lock.normalizeLock(stored.lock),
       // 天數壞掉時當預設值。不擋的話回收桶的清除時間會算成 NaN，整個回收桶都被清掉。
-      trashDays: Math.min(Math.max(parseInt(stored.trashDays, 10) || DEFAULT_SETTINGS.trashDays, 1), 365),
+      trashDays: Math.min(Math.max(parseInt(stored.trashDays, 10) || DEFAULT_SETTINGS.trashDays, 1), DAYS_MAX),
       // 秒數壞掉時也當預設值。不擋的話防連點會算成 NaN，等於沒有防連點。
       clickIntervalSec: clickSeconds(stored.clickIntervalSec, 1) || DEFAULT_SETTINGS.clickIntervalSec,
       logoutPauseSec: clickSeconds(stored.logoutPauseSec, 0) === null ? DEFAULT_SETTINGS.logoutPauseSec : stored.logoutPauseSec,
@@ -110,12 +109,12 @@
   ];
 
   // 設定的讀改寫全部排在這條佇列：兩個訊息同時進來時，後寫的不能拿舊設定蓋掉先寫的。
-  let settingsQueue = Promise.resolve();
+  const settingsQueue = PK.queue.createQueue();
 
   // mutator(current) 回傳要改的欄位。回傳 null 或 undefined 代表不改，不寫入。
   // 陷阱：mutator 裡不能 await 帳號資料的寫入佇列（vault 的 writeQueue），也不能再呼叫 setSettings、updateSettings，不然會卡死。
   function updateSettings(mutator) {
-    const run = settingsQueue.then(async () => {
+    return settingsQueue.run(async () => {
       const current = await getSettings();
       const patch = await mutator(current);
       if (patch == null) return current;
@@ -126,10 +125,6 @@
       if (BACKUP_SETTING_KEYS.some((k) => k in patch)) PK.autoBackup.refreshAutoBackupReadyLater();
       return next;
     });
-    settingsQueue = run.catch(() => {
-      // 失敗的那次已經往外拋給呼叫者了，這裡只是不要讓佇列卡住。
-    });
-    return run;
   }
 
   function setSettings(patch) {
@@ -137,9 +132,7 @@
   }
 
   // 等目前排著的寫入都做完。不會 reject。
-  function settingsIdle() {
-    return settingsQueue;
-  }
+  const settingsIdle = () => settingsQueue.idle();
 
   // 秒數要是整數，而且在範圍內。不對就回傳 null，由呼叫的地方決定要報錯還是用預設值。
   function clickSeconds(raw, min) {
@@ -147,7 +140,7 @@
   }
 
   const isBoolean = (v) => typeof v === 'boolean';
-  const isDays = (min) => (v) => Number.isInteger(v) && v >= min && v <= 365;
+  const isDays = (min) => (v) => Number.isInteger(v) && v >= min && v <= DAYS_MAX;
 
   // 這幾項設定收什麼值。管理頁改設定、從備份檔還原都照這裡檢查
   const SETTING_CHECKS = {
@@ -161,5 +154,5 @@
     healthIgnoreHttp: (v) => Array.isArray(v) && v.every((x) => typeof x === 'string'),
   };
 
-  PK.settings = { BACKUP_SETTING_KEYS, CLICK_SEC_MAX, DEFAULT_SETTINGS, SETTING_CHECKS, clickSeconds, getSettings, setSettings, settingsIdle, updateSettings };
+  PK.settings = { BACKUP_SETTING_KEYS, DEFAULT_SETTINGS, SETTING_CHECKS, clickSeconds, getSettings, setSettings, settingsIdle, updateSettings };
 })();

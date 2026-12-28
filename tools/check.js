@@ -2,6 +2,7 @@
 // 發布流程另外加 --tag v1.2.3，確認標籤跟 manifest.json 的版本一樣。
 const fs = require('fs');
 const path = require('path');
+const vm = require('vm');
 const { execFileSync } = require('child_process');
 const FILES = require('./files');
 const { ROOT, CHANGELOG_JS, readManifest, readChangelog, packageFiles, renderChangelogMd } = require('./lib/project');
@@ -232,6 +233,19 @@ function checkRepoUrl() {
   else if (url !== 'https://github.com/' + repo) problems.push('options.js 的 REPO_URL（' + url + '）要是 https://github.com/' + repo);
 }
 
+// 設定分頁的數字欄，HTML 寫的上限要跟程式擋的一樣，見 src/shared/limits.js
+const INPUT_MAX = { lockMinutes: 'IDLE_MINUTES_MAX', clickInterval: 'CLICK_SEC_MAX', logoutPause: 'CLICK_SEC_MAX', reminderDays: 'DAYS_MAX', trashDays: 'DAYS_MAX' };
+
+function checkInputLimits() {
+  const sandbox = {};
+  vm.runInNewContext(readText('src/shared/limits.js'), sandbox);
+  const html = readText('src/options/options.html');
+  for (const [id, name] of Object.entries(INPUT_MAX)) {
+    const max = (html.match(new RegExp('<input id="' + id + '"[^>]*\\bmax="(\\d+)"')) || [])[1];
+    if (Number(max) !== sandbox.PK.limits[name]) problems.push('options.html 的 ' + id + ' 上限是 ' + max + '，要跟 limits.js 的 ' + name + '（' + sandbox.PK.limits[name] + '）一樣');
+  }
+}
+
 function checkSyntax() {
   const files = [...packageFiles().filter((f) => f.endsWith('.js')), ...jsFilesUnder('tools'), ...jsFilesUnder('test')];
   for (const file of files) {
@@ -254,6 +268,7 @@ checkScopes();
 checkPlatformCode();
 checkThemeScripts();
 checkRepoUrl();
+checkInputLimits();
 const checked = checkSyntax();
 if (problems.length) {
   console.error('檢查沒過：');

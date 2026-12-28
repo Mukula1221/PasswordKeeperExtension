@@ -3,7 +3,7 @@
 (() => {
   const PK = (globalThis.PK ??= {});
   const { t } = PK.i18n;
-
+  const { CLICK_SEC_MAX } = PK.limits;
 
   function normalizeRulePath(raw) {
     let path = String(raw == null ? '' : raw).trim();
@@ -22,7 +22,7 @@
 
   function requireClickSeconds(raw, min, label) {
     const sec = PK.settings.clickSeconds(raw, min);
-    if (sec === null) throw new Error(t('bg_seconds_range', label, min, PK.settings.CLICK_SEC_MAX));
+    if (sec === null) throw new Error(t('bg_seconds_range', label, min, CLICK_SEC_MAX));
     return sec;
   }
 
@@ -53,10 +53,6 @@
   function sameClickRule(a, b) {
     return a.host === b.host && a.path === b.path && a.selector === b.selector;
   }
-
-  // content.js 是拿 location.hostname 完全比對，寫成別的樣子（像 *.example.com）的規則永遠不會點。
-  // options.js 的 splitRuleUrl 有一份一樣的，管理頁要先拆好才看得到結果。
-  const CLICK_RULE_HOST = /^(\[[\da-f:.]+\]|[a-z\d_-]+(\.[a-z\d_-]+)*)$/;
 
   // 管理頁改一條規則，沒帶到的欄位不動
   function patchClickRule(rule, patch) {
@@ -133,20 +129,16 @@
   // 記錄放 storage.session，因為頁面重新載入後 content.js 的變數就沒了。樣子：{ 分頁 id: { 代號: 時間 } }。
 
   // 同一個分頁的好幾個 frame 可能同時來問，排隊一次一個，不然會一起通過
-  let clickGuardQueue = Promise.resolve();
+  const clickGuardQueue = PK.queue.createQueue();
 
   function updateClickGuard(mutator) {
-    const run = clickGuardQueue.then(async () => {
+    return clickGuardQueue.run(async () => {
       const { clickGuard } = await chrome.storage.session.get('clickGuard');
       const map = clickGuard || {};
       const result = mutator(map);
       await chrome.storage.session.set({ clickGuard: map });
       return result;
     });
-    clickGuardQueue = run.catch(() => {
-      // 失敗的那次已經往外拋給呼叫者了，這裡只是不要讓佇列卡住。
-    });
-    return run;
   }
 
   // 取出這個分頁的紀錄。存的是點的時間，有沒有過期等要用時照當下的設定算，這樣改短間隔馬上有效。
@@ -155,7 +147,7 @@
     const now = Date.now();
     const guard = map[tabId] || {};
     for (const [key, at] of Object.entries(guard)) {
-      if (now - at >= PK.settings.CLICK_SEC_MAX * 1000) delete guard[key];
+      if (now - at >= CLICK_SEC_MAX * 1000) delete guard[key];
     }
     map[tabId] = guard;
     return guard;
@@ -167,5 +159,5 @@
     });
   }
 
-  PK.clickRules = { CLICK_RULE_HOST, cleanRuleText, clearClickGuard, importClickRules, mergeClickRules, normalizeClickRule, normalizeRulePath, patchClickRule, requireClickSeconds, sameClickRule, tabClickGuard, updateClickGuard, updateClickRules };
+  PK.clickRules = { cleanRuleText, clearClickGuard, importClickRules, mergeClickRules, normalizeClickRule, normalizeRulePath, patchClickRule, requireClickSeconds, sameClickRule, tabClickGuard, updateClickGuard, updateClickRules };
 })();

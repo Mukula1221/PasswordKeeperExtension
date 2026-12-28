@@ -4,30 +4,21 @@
 // 時間到時剪貼簿裡還是那段文字才清，使用者後來自己複製的東西不動。
 (() => {
   const PK = (globalThis.PK ??= {});
+  const { hashHex } = PK.bytes;
 
   const ALARM = 'clipboardClear';
   const SESSION_KEY = 'clipboardCopied';
   const CHOICES = [30, 60, 120];
   const OFFSCREEN_URL = 'src/offscreen/clipboard.html';
 
-  // 剪貼簿的權限是選用的，使用者在管理頁打開這個功能時瀏覽器才問。Edge、Chrome 另外要開 offscreen document 的權限。
-  function clipboardPermissions() {
-    return PK.platform.can('offscreenClipboard') ? ['clipboardRead', 'clipboardWrite', 'offscreen'] : ['clipboardRead', 'clipboardWrite'];
-  }
-
   function clearSeconds(settings) {
     const n = Number(settings.clipboardClearSeconds);
     return CHOICES.includes(n) ? n : 0;
   }
 
-  async function sha256(text) {
-    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(text)));
-    return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
-  }
-
   async function permitted() {
     try {
-      return await chrome.permissions.contains({ permissions: clipboardPermissions() });
+      return await chrome.permissions.contains({ permissions: PK.platform.clipboardPermissions() });
     } catch {
       return false;
     }
@@ -37,7 +28,7 @@
   async function noteCopied(text) {
     const seconds = clearSeconds(await PK.settings.getSettings());
     if (!seconds || !text || !(await permitted())) return false;
-    await chrome.storage.session.set({ [SESSION_KEY]: await sha256(text) });
+    await chrome.storage.session.set({ [SESSION_KEY]: await hashHex('SHA-256', text) });
     await chrome.alarms.create(ALARM, { when: Date.now() + seconds * 1000 });
     return true;
   }
@@ -68,7 +59,7 @@
   // Firefox 的背景程式是一般的頁面，自己就能讀寫剪貼簿
   async function clearInBackgroundPage(hash) {
     const text = await navigator.clipboard.readText();
-    if ((await sha256(text)) !== hash) return false;
+    if ((await hashHex('SHA-256', text)) !== hash) return false;
     await navigator.clipboard.writeText('');
     return true;
   }
@@ -89,5 +80,5 @@
     clearClipboardIfOurs().catch((err) => console.warn('[密碼小管家] 清除剪貼簿失敗', err)); // i18n-ignore：給開發者看的
   });
 
-  PK.clipboard = { CLIPBOARD_CHOICES: CHOICES, clearClipboardIfOurs, clipboardPermissions, noteCopied, permitted };
+  PK.clipboard = { CLIPBOARD_CHOICES: CHOICES, clearClipboardIfOurs, noteCopied, permitted };
 })();

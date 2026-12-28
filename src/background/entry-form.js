@@ -6,8 +6,7 @@
   const PK = (globalThis.PK ??= {});
 
   const FILLS = ['user', 'pass', 'value', 'none'];
-  const MIN_FIELDS = 3;
-  const MAX_FIELDS = 8;
+  const { FORM_FIELDS_MAX, FORM_FIELDS_MIN } = PK.limits;
 
   const isText = (value, max) => typeof value === 'string' && value.length <= max;
 
@@ -24,7 +23,7 @@
   // 有一欄不對就整份不收，只收一半會填錯欄
   function normalizeForm(raw) {
     const list = raw && Array.isArray(raw.fields) ? raw.fields : [];
-    if (list.length < MIN_FIELDS || list.length > MAX_FIELDS) return null;
+    if (list.length < FORM_FIELDS_MIN || list.length > FORM_FIELDS_MAX) return null;
     const fields = list.map(normalizeField);
     const count = (fill) => fields.filter((f) => f.fill === fill).length;
     if (fields.includes(null) || count('pass') !== 1 || count('user') > 1) return null;

@@ -1,5 +1,5 @@
 'use strict';
-// 小視窗、管理頁、引導頁共用的小工具：$ 拿元素、el 建元素、send 叫背景程式、toast 在畫面下方跳提示、fromBackground 認出背景程式送來的訊息、newPasswordError 檢查新密碼、onEnter 按 Enter 送出、whileDisabled 處理中停用按鈕。
+// 擴充功能自己的畫面共用的小工具：拿元素、建元素、叫背景程式、跳提示、複製、檢查新密碼、按 Enter 送出、處理中停用按鈕。
 (() => {
   const PK = (globalThis.PK ??= {});
   if (PK.page) return;
@@ -11,6 +11,25 @@
     if (className) node.className = className;
     if (text != null) node.textContent = text;
     return node;
+  }
+
+  // 密碼遮起來的樣子，看不出有多長
+  const MASK = '••••••••';
+
+  // 帳號前面的字首方塊。用 Array.from 拆字，emoji 這種兩個字元的字才不會被切一半
+  function initialOf(text, big = false) {
+    const box = el('span', big ? 'initial big' : 'initial', Array.from(String(text || '?').trim() || '?')[0]);
+    box.setAttribute('aria-hidden', 'true');
+    return box;
+  }
+
+  // 輸入框旁邊的「顯示」「隱藏」
+  function setupEye(button, input, { show, hide }) {
+    button.addEventListener('click', () => {
+      const reveal = input.type === 'password';
+      input.type = reveal ? 'text' : 'password';
+      button.textContent = reveal ? hide() : show();
+    });
   }
 
   // 新密碼要打兩次的地方用，回傳要顯示的錯誤，沒問題是空字串
@@ -50,16 +69,19 @@
     return !!sender && sender.id === chrome.runtime.id && !sender.tab && String(sender.url || '').startsWith(chrome.runtime.getURL(''));
   }
 
-  // 兩個畫面的提示停留時間、背景程式沒回應時的文字不一樣，用參數帶進來
-  function pageHelpers({ noResponse, toastMs }) {
-    function send(msg) {
-      return new Promise((resolve) => {
-        chrome.runtime.sendMessage(msg, (res) => {
-          if (chrome.runtime.lastError) return resolve({ ok: false, error: chrome.runtime.lastError.message });
-          resolve(res || { ok: false, error: noResponse() });
-        });
+  // 叫背景程式做事，一定會回 { ok: true, data } 或 { ok: false, error }。noResponse 是沒回應時要顯示的文字
+  function callBackground(msg, noResponse) {
+    return new Promise((resolve) => {
+      chrome.runtime.sendMessage(msg, (res) => {
+        if (chrome.runtime.lastError) return resolve({ ok: false, error: chrome.runtime.lastError.message });
+        resolve(res || { ok: false, error: noResponse() });
       });
-    }
+    });
+  }
+
+  // 每個畫面的提示停留時間、文字不一樣，用參數帶進來。copyFailed(原因) 是複製失敗時要顯示的文字
+  function pageHelpers({ noResponse, toastMs, copyFailed }) {
+    const send = (msg) => callBackground(msg, noResponse);
 
     let toastTimer = null;
     function toast(text) {
@@ -70,8 +92,28 @@
       toastTimer = setTimeout(() => box.classList.remove('show'), toastMs);
     }
 
-    return { send, toast };
+    // 跟 send 一樣，失敗時順便跳提示。failText 把原因換成要顯示的整句，沒給就直接顯示原因
+    async function sendOrToast(msg, failText = (reason) => reason) {
+      const res = await send(msg);
+      if (!res.ok) toast(failText(res.error));
+      return res;
+    }
+
+    // 回傳有沒有複製成功。secret 是密碼這類要自動清除的，見 background/clipboard.js
+    async function copy(text, doneText, { secret = false } = {}) {
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch (err) {
+        toast(copyFailed(err.message));
+        return false;
+      }
+      if (secret) send({ type: 'clipboard.copied', text });
+      toast(doneText);
+      return true;
+    }
+
+    return { copy, send, sendOrToast, toast };
   }
 
-  PK.page = { $, el, fromBackground, newPasswordError, onEnter, pageHelpers, whileDisabled };
+  PK.page = { $, MASK, callBackground, el, fromBackground, initialOf, newPasswordError, onEnter, pageHelpers, setupEye, whileDisabled };
 })();
