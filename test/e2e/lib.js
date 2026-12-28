@@ -200,7 +200,14 @@ function startServer(port, routes = {}) {
     res.writeHead(200, { 'Content-Type': types[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
     res.end(body);
   });
-  return new Promise((resolve) => server.listen(port, '127.0.0.1', () => resolve({ server, hits })));
+  return new Promise((resolve, reject) => {
+    // 連接埠被別的程式占住。開好之後的錯誤不能接，不然會被吞掉
+    server.once('error', reject);
+    server.listen(port, '127.0.0.1', () => {
+      server.off('error', reject);
+      resolve({ server, hits });
+    });
+  });
 }
 
 // 用 pipe 連線，訊息是以 NUL 結尾的 JSON。Chrome 正式版不收 --load-extension，只能在 pipe 模式用 Extensions.loadUnpacked 裝擴充功能。
@@ -234,6 +241,7 @@ class Cdp {
     }
   }
   send(method, params = {}, sessionId) {
+    if (this.gone) return Promise.reject(this.gone);
     const id = this.next++;
     const msg = { id, method, params };
     if (sessionId) msg.sessionId = sessionId;
@@ -245,8 +253,9 @@ class Cdp {
   on(fn) {
     this.listeners.push(fn);
   }
-  // 瀏覽器中途結束時，還在等回覆的呼叫要失敗，不然腳本會一直卡著
+  // 瀏覽器中途結束時，還在等回覆的、之後再叫的都要失敗，不然腳本會一直卡著
   failAll(err) {
+    this.gone = err;
     for (const { reject } of this.pending.values()) reject(err);
     this.pending.clear();
   }
@@ -527,4 +536,4 @@ async function attachWorker(cdp, sw) {
   };
 }
 
-module.exports = { allowTestServer, findBrowser, copyExtension, startServer, launch, findServiceWorker, findWelcome, openPage, attachPage, attachFrame, attachWorker, sleep, until, within, reportFailure, removeProfile, cleanOldProfiles, openPages, WAIT_FACTOR, WORK };
+module.exports = { Cdp, allowTestServer, findBrowser, copyExtension, startServer, launch, findServiceWorker, findWelcome, openPage, attachPage, attachFrame, attachWorker, sleep, until, within, reportFailure, removeProfile, cleanOldProfiles, openPages, WAIT_FACTOR, WORK };

@@ -124,18 +124,21 @@ test('兩段式登入：第一頁的帳號還在存，第二頁來要帳號清�
 test('過期的暫存拿不到，刪過期的不會刪到剛存進去的', async () => {
   const bg = await fresh();
   await bg.chrome.storage.session.set({ 'pending:7': { host: 'a.example.com', username: 'old', password: 'Test-Only-old', at: Date.now() - 121 * 1000 } });
-  // 第一次刪的動作慢一點。讀取沒有排隊的話，刪除會落在新的存進去之後
+  // 第一次刪的動作先停住。讀取沒有排隊的話，新的會在停住的時候存進去，放行之後就被刪掉
   const realRemove = bg.chrome.storage.session.remove;
-  let slow = true;
+  let open;
+  let gate = new Promise((r) => (open = r));
   bg.chrome.storage.session.remove = async (keys) => {
-    if (slow) {
-      slow = false;
-      await new Promise((r) => setTimeout(r, 100));
-    }
+    const wait = gate;
+    gate = null;
+    await wait;
     return realRemove.call(bg.chrome.storage.session, keys);
   };
-  const [expired] = await Promise.all([bg.run('getPending(7)'), bg.run(`setPending(7, ${site('a.example.com', { username: 'new', password: 'Test-Only-new' })})`)]);
-  await new Promise((r) => setTimeout(r, 150));
+  const both = Promise.all([bg.run('getPending(7)'), bg.run(`setPending(7, ${site('a.example.com', { username: 'new', password: 'Test-Only-new' })})`)]);
+  await bg.settle();
+  assert.equal(gate, null, '要停在刪過期的那一步，不然這個測試沒測到東西');
+  open();
+  const [expired] = await both;
   assert.equal(expired, null);
   assert.equal(bg.chrome.storage.session.data['pending:7'].username, 'new');
 });

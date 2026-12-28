@@ -34,6 +34,15 @@ test('Safari 的檔案，和認不得的檔案', () => {
   assert.deepEqual([other.source, other.rows[0].password], ['', 'p']);
 });
 
+// Windows 上的瀏覽器用 CRLF 換行，用 Excel 存過的檔案開頭有 BOM
+test('換行的寫法、檔頭的 BOM、結尾有沒有空行，讀出來都一樣', () => {
+  const lines = ['url,username,password,httpRealm', 'https://a.example,u,p,', 'https://b.example,v,q,'];
+  const want = { problem: '', source: 'Firefox', rows: [{ url: 'https://a.example', username: 'u', password: 'p', note: '' }, { url: 'https://b.example', username: 'v', password: 'q', note: '' }] };
+  for (const text of [lines.join('\n'), lines.join('\n') + '\n', lines.join('\r\n') + '\r\n', lines.join('\r\n') + '\r\n\r\n', '\uFEFF' + lines.join('\r\n')]) {
+    assert.deepEqual(read(text), want, JSON.stringify(text));
+  }
+});
+
 test('空的檔案、只有標題、沒有密碼欄', () => {
   assert.equal(read('').problem, 'empty');
   assert.equal(read('name,url,username,password\n').problem, 'empty');

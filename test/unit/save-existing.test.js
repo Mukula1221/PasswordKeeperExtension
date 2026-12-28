@@ -43,6 +43,16 @@ test('按「修改」把備註清空，照樣要清掉；改自己那一筆不�
   assert.equal((await entries(bg))[0].note, '');
 });
 
+test('改成跟另一筆一樣的網站和帳號：不能存，兩筆都不變', async () => {
+  const bg = await seeded();
+  await bg.send({ type: 'entries.save', entry: { ...OLD, username: 'v', password: 'Test-Only-v' } }, OPTIONS);
+  const before = await entries(bg);
+  const { id } = before.find((e) => e.username === 'v');
+  const res = await bg.send({ type: 'entries.save', id, entry: { ...OLD, password: 'Test-Only-v2' } }, OPTIONS);
+  assert.deepEqual([res.ok, res.error], [false, bg.text('bg_duplicate_account')]);
+  assert.deepEqual(await entries(bg), before);
+});
+
 test('不像網站的字不能新增', async () => {
   const bg = await seeded();
   for (const url of ['abc def', 'wifi!', "it's.example", 'https://']) {

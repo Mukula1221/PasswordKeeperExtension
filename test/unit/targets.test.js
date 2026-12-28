@@ -7,7 +7,7 @@ const os = require('os');
 const path = require('path');
 const { build, targetManifest, backgroundScripts, RELEASE_KEY, TARGETS } = require('../../tools/build');
 const { readManifest } = require('../../tools/lib/project');
-const { loadBackground, OPTIONS } = require('./load-background');
+const { loadBackground, OPTIONS, page } = require('./load-background');
 
 test('GitHub 版：加固定公鑰，其他跟原始碼一樣', () => {
   const source = readManifest();
@@ -177,30 +177,28 @@ function privateTab(url) {
   return { url, frameId: 0, tab: { id: 7, url, incognito: true } };
 }
 
-test('Firefox 私密分頁：content.js 送來的訊息一律拒絕，管理頁照常', async () => {
+test('Firefox 私密分頁：content.js 能送的每一種訊息都拒絕，帳密不留下來，管理頁照常', async () => {
   const ff = loadBackground(FIREFOX);
-  const login = 'https://login.example/';
-  for (const msg of [
-    { type: 'entries.forHost', host: 'login.example' },
-    { type: 'pending.set', data: { username: 'u', password: 'p' } },
-    { type: 'entries.save', entry: { host: 'login.example', username: 'u', password: 'p' } },
-  ]) {
-    const res = await ff.send(msg, privateTab(login));
-    assert.equal(res.ok, false, msg.type);
-    assert.equal(res.error, ff.text('bg_private_window_blocked'), msg.type);
+  const rules = ff.run('MESSAGE_RULES');
+  const login = { username: 'u', password: 'p', submitUrl: 'https://login.example/' };
+  for (const type of Object.keys(rules).filter((t) => rules[t].from === 'any')) {
+    const res = await ff.send({ type, ...login, entry: { host: 'login.example', ...login } }, privateTab('https://login.example/'));
+    assert.deepEqual([res.ok, res.error], [false, ff.text('bg_private_window_blocked')], type);
   }
-  const pendingKeys = Object.keys(ff.chrome.storage.session.data).filter((k) => k.startsWith('pending:'));
-  assert.deepEqual(pendingKeys, [], '私密分頁的帳密不能暫存');
+  assert.deepEqual(Object.keys(ff.chrome.storage.session.data), []);
+  assert.deepEqual((await ff.send({ type: 'entries.all' }, ff.OPTIONS)).data, []);
   // 管理頁開在私密視窗也一樣能用，管的是已經存好的帳號
   const privateOptions = { ...ff.OPTIONS, tab: { ...ff.OPTIONS.tab, incognito: true } };
   const status = await ff.send({ type: 'lock.status' }, privateOptions);
   assert.equal(status.ok, true);
 });
 
-test('Edge、Chrome 的私密分頁照常', async () => {
-  const bg = loadBackground();
-  const res = await bg.send({ type: 'entries.forHost', host: 'login.example' }, privateTab('https://login.example/'));
-  assert.equal(res.ok, true, JSON.stringify(res));
+test('Edge、Chrome 的私密分頁、Firefox 的一般分頁照常', async () => {
+  const url = 'https://login.example/';
+  for (const [bg, sender] of [[loadBackground(), privateTab(url)], [loadBackground(FIREFOX), page(url)]]) {
+    const res = await bg.send({ type: 'entries.forHost' }, sender);
+    assert.equal(res.ok, true, JSON.stringify(res));
+  }
 });
 
 test('Firefox 私密分頁：瀏覽器的帳密視窗不回答', async () => {

@@ -51,6 +51,49 @@ test('帳密視窗：別的網站框進來的請求，就算存了帳號也不�
   assert.equal(direct.authCredentials.username, 'admin');
 });
 
+// 直接開 HOST 時瀏覽器來問，回傳有沒有拿到存著的帳密。每次都是新的請求，要模擬同一個請求再問就給 requestId
+let requests = 0;
+async function answers(bg, details = {}) {
+  const [listener] = bg.chrome.webRequest.onAuthRequired.listeners;
+  const asked = { url: 'http://' + HOST + '/', challenger: { host: HOST }, isProxy: false, requestId: String(++requests), type: 'main_frame', method: 'GET', ...details };
+  const reply = await new Promise((resolve) => listener(asked, resolve));
+  return !!reply.authCredentials;
+}
+async function withAccount(url = 'http://' + HOST) {
+  const bg = loadBackground();
+  await bg.settle();
+  const res = await bg.send({ type: 'entries.save', entry: { url, username: 'admin', password: 'Test-Only-nas' } }, OPTIONS);
+  assert.ok(res.ok, res.error);
+  return bg;
+}
+
+test('帳密視窗：proxy 來問的、沒說是哪台主機、沒存帳號的主機，讓視窗照常跳', async () => {
+  const bg = await withAccount();
+  assert.equal(await answers(bg, { isProxy: true }), false, 'proxy');
+  assert.equal(await answers(bg, { challenger: undefined }), false, '沒說是哪台主機');
+  assert.equal(await answers(bg, { challenger: { host: 'other.example.com' } }), false, '沒存帳號');
+  assert.equal(await answers(bg), true, '一般的照常回答，上面三個才有意義');
+});
+
+test('帳密視窗：鎖著時不回答', async () => {
+  const bg = await withAccount();
+  await bg.chrome.storage.local.set({ settings: { lock: { enabled: true, mode: 'screen' } } });
+  await bg.chrome.storage.session.set({ locked: true });
+  assert.equal(await answers(bg), false);
+});
+
+test('帳密視窗：同一個請求又來問，代表帳密不對，不再回答，不然會一直重試', async () => {
+  const bg = await withAccount();
+  const same = { requestId: 'same' };
+  assert.deepEqual([await answers(bg, same), await answers(bg, same), await answers(bg)], [true, false, true]);
+});
+
+test('帳密視窗：主機沒加密、帳號卻是在 https 存的，不回答', async () => {
+  const bg = await withAccount('https://' + HOST);
+  assert.equal(await answers(bg), false);
+  assert.equal(await answers(bg, { url: 'https://' + HOST + '/' }), true);
+});
+
 test('帳密視窗：總開關或這個網站的自動填入關掉，就讓視窗照常跳', async () => {
   for (const [what, msg, answered] of [
     ['都開著', { type: 'settings.set', patch: { autoFill: true } }, true],

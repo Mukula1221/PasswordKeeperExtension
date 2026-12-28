@@ -22,6 +22,14 @@ test('單字表：每個字都只有小寫英文字母', () => {
   assert.deepEqual(odd, []);
 });
 
+// 不洗牌的話，開頭永遠是小寫、大寫、數字、符號各一個
+test('隨機字元：每一種字都可能排在第一個', () => {
+  const { generatePassword } = loadBackground().pk().generator;
+  const kinds = [/[a-z]/, /[A-Z]/, /\d/, /[^A-Za-z\d]/];
+  const firsts = Array.from({ length: 300 }, () => generatePassword().password[0]);
+  assert.deepEqual(kinds.filter((re) => !firsts.some((c) => re.test(c))), []);
+});
+
 test('好記的密碼：照單字數、分隔符號產生，每個字都在單字表裡，只加一個數字', async () => {
   const bg = loadBackground();
   const list = new Set(bg.run('PK.wordlist'));

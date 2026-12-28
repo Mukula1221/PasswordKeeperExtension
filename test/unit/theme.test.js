@@ -24,6 +24,8 @@ function cssPalettes() {
 
 // WCAG 的相對亮度和對比
 function luminance(hex) {
+  // 別的寫法會算出 NaN，跟 4.5 比永遠不會比較小，等於沒檢查
+  assert.match(hex, /^#[0-9a-f]{6}$/i, '顏色要寫成 #RRGGBB 才算得出對比');
   const n = hex.replace('#', '');
   const [r, g, b] = [0, 2, 4].map((i) => parseInt(n.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
