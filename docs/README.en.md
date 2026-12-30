@@ -6,6 +6,8 @@ A browser extension that brings back "save passwords" and "autofill" when the br
 
 Passwords are stored only in this computer's browser and are never uploaded anywhere. The Edge and Chrome versions downloaded from GitHub ask GitHub once a day whether there's a new version. They send no data, and you can turn this off. The Firefox version asks only when you click "Check now". Clicking "Check for breaches" on the manager page checks your passwords against Have I Been Pwned, sending only the first 5 characters of each password's hash. [PRIVACY.md](../PRIVACY.md#privacy-policy) explains what data the extension handles.
 
+![The "Passwords" tab of the manager page, with the account list and health check labels on the left and the selected account on the right](images/en/manage-passwords.webp)
+
 ## Features
 
 - Offers to save your password after you sign in, and fills it in the next time you open the sign-in page.
@@ -34,6 +36,8 @@ Passwords are stored only in this computer's browser and are never uploaded anyw
 5. Click "Load unpacked" and pick the folder you just extracted, the one that contains `manifest.json`.
 6. A blue lock icon appears in the toolbar. Click the puzzle icon in the toolbar to pin it.
 7. The first time you install it, a setup page opens with two steps: turning on auto backup and choosing a protection method. You can skip either one and set it later in the "Backup" and "Settings" tabs on the manager page.
+
+   <img src="images/en/welcome.webp" width="560" alt="The setup page that opens after the first install">
 
 Tabs that were already open before you installed need to be refreshed once before the extension works in them.
 
@@ -83,30 +87,83 @@ Loading the source folder directly gives you a development version. Its ID depen
 
 ## How to use
 
+### Save passwords
+
+<p align="center">
+  <img src="images/en/save-prompt.webp" width="640" align="top" alt="After you sign in, "Save this password?" appears at the top of the page">
+</p>
+
 - **Save**: Sign in to any site once and "Save this password?" appears at the top of the page. Click "Save" to keep it, or "Edit" to change the username or password first. After you click "Never for this site", that site won't ask again. Some sites make you pick from a menu when you sign in, and only then show a field for the answer, such as a forum's security question. Your choice and answer are saved along with the password and filled in next time. If signing in takes three or more fields, such as a company code or a national ID number for online banking, every field is saved and filled in too. You can see or remove these in the account details on the manager page.
-- **Fix wrong fields**: If a sign-in form with three or more fields is filled in wrong, click the username field, then "Wrong fields?" at the bottom of the list. A label next to each field shows what went in. Click a label to change it, then click "Remember" to use your choices from then on.
+
+### Autofill
+
+<p align="center">
+  <img src="images/en/pick-account.webp" width="640" align="top" alt="Clicking the username field lists the accounts saved for this site">
+</p>
+
 - **Autofill**: The next time you open the same site's sign-in page, your username and password are filled in. You can turn this off per site in the "Per-site settings" table on the "Settings" tab of the manager page, or with "Autofill" under "This site" in the popup. The autofill switch on the "Settings" tab is the master switch: when it's off, nothing is filled in on any site.
 - **Choose an account**: If you saved several accounts for the same site, clicking the username or password field shows a list. A small lock at the right of the username field means this site has saved accounts. Use the arrow keys to choose, Enter to fill, and Esc to close. The list closes when you start typing. Pressing the down arrow in a focused field also opens the list. If there are many accounts, you can scroll the list.
 - **Shortcut**: Press `Ctrl+Shift+L` to fill in the most recently used account for the current site. To change the shortcut, go to `edge://extensions/shortcuts` (Chrome: `chrome://extensions/shortcuts`).
+- **Sign in automatically**: Check "Sign in after autofill" in the "Per-site settings" table on the "Settings" tab of the manager page, or under "This site" in the popup. From then on, when you open that site's sign-in page, the extension signs in for you right after autofill. It only clicks when autofill succeeded and the page has exactly one sign-in form. Choosing an account from the list by hand doesn't sign in. If there are several buttons, it clicks the one that says "Sign in", never "Sign up", "Forgot password", or "Cancel".
+- **The browser's own sign-in prompt**: For sign-in prompts that the browser shows itself (Jenkins and network devices, for example), if that site has a saved account here, the prompt is answered automatically and doesn't appear. If the username or password is wrong, the prompt appears as usual the second time. Credentials typed into that prompt can't be saved; save them first with "Add account" in the popup. It isn't answered automatically when the request comes from another website: one that loads the site in a frame, calls it in the background, or sends it a form with POST. Sites with autofill turned off aren't answered either.
+- **Fix wrong fields**: If a sign-in form with three or more fields is filled in wrong, click the username field, then "Wrong fields?" at the bottom of the list. A label next to each field shows what went in. Click a label to change it, then click "Remember" to use your choices from then on.
+
+<p align="center">
+  <img src="images/en/field-labels.webp" width="640" align="top" alt="After you click "Wrong fields?", a label next to each field shows what was filled in">
+</p>
+
+### Generate strong passwords
+
+<p align="center">
+  <img src="images/en/generate.webp" width="640" align="top" alt="Clicking the new password field on a sign-up page offers "Generate a strong password" and "Generate a shorter one"">
+</p>
+
 - **Generate a strong password**: When you sign up or change a password, click the new password field. "Generate a strong password" is at the top of the list. It fills in both the new password and the confirmation field, and copies the password to the clipboard. It also appears on sign-up pages with a single password field, with your saved accounts listed below it. After you submit the form, you're asked whether to save it as usual. Set the length and character types under "Generate password" in the toolbar popup. You can also switch to "Easy to remember" there, which joins English words from the EFF wordlist. You can choose the number of words, the separator, capitalization, and adding a number.
 - **When a site limits passwords**: "Generate a strong password" follows the site's limits on length and characters, and the list shows the longest length allowed. The limits are read from the password field and the text next to it. If a site only complains after you submit, click the password field and generate again, and the new password follows the site's error message. If a site rejects the strong password without explaining its limits, choose "Generate a shorter one" for 12 letters and digits.
 - **Recently generated**: Passwords from "Generate a strong password" on web pages, and ones you copy or fill on the page from the popup, are kept under "Recently generated" in the popup's "Generate password", up to 20. If a site didn't save your new password, you can get it back there. This history is protected by the app lock along with your passwords, and it's included in encrypted backups.
+
+### Toolbar popup
+
+<p align="center">
+  <img src="images/en/popup-site.webp" width="32%" align="top" alt="The "This site" tab of the popup">
+  <img src="images/en/popup-search.webp" width="32%" align="top" alt="Searching the accounts of all sites in the popup">
+  <img src="images/en/popup-generate.webp" width="32%" align="top" alt="The "Generate password" tab of the popup">
+</p>
+
 - **Toolbar icon**: Click the lock to open the popup. It has three tabs at the bottom: "This site", "Generate password", and "Manage all passwords". "This site" shows the accounts saved for the current site, and lets you fill them in, copy passwords, and add accounts. If the account you add is already saved, it asks before updating it. The number on the icon is how many accounts the current site has.
+- **Quick sign-in**: Type part of a site or username in the search box at the top of the popup to list matching accounts. Click "Open" or press Enter to open that site in a new tab; this account is filled in when the page loads.
+
+### Manager page
+
 - **Manager page**: Click the lock, then "Manage all passwords" to search, edit, delete, back up, and turn off autofill. The tabs are in the sidebar. On the "Passwords" tab, the account list is on the left; click an account to see its details on the right. In a narrow window, only one side is shown at a time. To export a few accounts for a colleague or delete several at once, click "Select" first. You can write a note right in the details without opening "Edit". Click a section title on any tab to collapse it. The "About" tab shows the version, where your data is stored, where the extension connects, GitHub links, and every permission it uses.
-- **Theme**: Use "Theme" at the bottom of the manager page's sidebar to choose Match system, or White, Dark, Teal, Midnight, Rose, Amber, Violet, or Wisteria. Match system uses Teal in light mode and Dark in dark mode, and switches when your system does. The popup, manager page, unlock window, and prompts on web pages all switch together.
-- **Display language**: Use "Language" at the bottom of the manager page's sidebar to choose the browser default, 繁體中文, 台語, English, 日本語, 한국어, Deutsch, Русский, or ไทย. The manager page switches right away, the popup and unlock window use the new language the next time they open, and prompts on open web pages switch too. The extension's name and description on the extensions page, the shortcut description, and the toolbar icon tooltip are shown by the browser, so they still follow the browser language.
-- **Clear the clipboard after copying**: In the "Autofill" section of the Settings tab on the manager page, you can have the clipboard cleared 30 seconds, 1 minute, or 2 minutes after you copy a password. It's also cleared when the extension locks. It's cleared only if the clipboard still holds that password. The first time you choose this, the browser asks for clipboard permission.
+- **Share a few with a colleague**: Click "Select" on the "Passwords" tab of the manager page, check the accounts to share, click "Export selected (encrypted)", and set a password. Your colleague imports it with "Import" under Encrypted backup in the Backup tab. Tell them the password separately. The file includes notes, previous passwords, menu answers, and other sign-in fields, but not your settings.
 - **Previous passwords**: For accounts whose password you changed, the details on the right of the manager page have "Previous passwords" that you can expand. Up to 5 are kept. If the site didn't actually accept the change, you can get the old password back here.
 - **Trash**: Deleted accounts go to the trash first, including ones you select and delete together on the "Passwords" tab and "Delete all passwords". They're kept for 30 days by default and can be restored during that time, then removed automatically. Change the number of days on the "Trash" tab (1–365). You can select several to restore or delete permanently at once.
+- **Clear the clipboard after copying**: In the "Autofill" section of the Settings tab on the manager page, you can have the clipboard cleared 30 seconds, 1 minute, or 2 minutes after you copy a password. It's also cleared when the extension locks. It's cleared only if the clipboard still holds that password. The first time you choose this, the browser asks for clipboard permission.
+
+![After you click "Select", check several accounts to export or delete them together](images/en/manage-select.webp)
+
+### Password health check
+
+![Clicking the "Weak" label lists only the accounts with that problem, with the reason on the right](images/en/manage-health.webp)
+
 - **Password health check**: The manager page lists passwords used on several sites, weak passwords, passwords not changed for over a year, addresses still on HTTP, and duplicates whose sites differ only by www and have the same username and password. Tags above the list show how many there are. Click a tag to list only the accounts with that issue, and click it again to show all. Each account's issues are shown at the top of its details on the right. Click "Ignore" for internal devices that only support HTTP, and they won't be listed again.
 - **What counts as weak**: passwords that are too short, use only one kind of character, are used by many people (such as `a1b2c3d4`), are a common word with only digits added (`Taiwan2024`), are mostly sequences or repeats (`Qwer1234`), or are the username or site name with a few characters added. The list of common passwords comes with the extension, so nothing goes over the network.
 - **Breach check**: "Check for breaches" next to the health check looks up your saved passwords in Have I Been Pwned's breach lists and shows how many times each appears. Only the first 5 characters of each password's hash are sent, so the service can't tell which password it is. Results aren't saved, so check again after reopening the manager page. In the Firefox version, the first click shows Firefox's consent prompt.
-- **Share a few with a colleague**: Select the accounts in the manager page table, export the selected ones as an encrypted file, and set a password. Your colleague imports it with "Import" under Encrypted backup in the Backup tab. Tell them the password separately. The file includes notes, previous passwords, menu answers, and other sign-in fields, but not your settings.
-- **Quick sign-in**: Type part of a site or username in the search box at the top of the popup to list matching accounts. Click "Open" or press Enter to open that site in a new tab; this account is filled in when the page loads.
-- **Sign in automatically**: Check "Sign in after autofill" in the "Per-site settings" table on the "Settings" tab of the manager page, or under "This site" in the popup. From then on, when you open that site's sign-in page, the extension signs in for you right after autofill. It only clicks when autofill succeeded and the page has exactly one sign-in form. Choosing an account from the list by hand doesn't sign in. If there are several buttons, it clicks the one that says "Sign in", never "Sign up", "Forgot password", or "Cancel".
+
+### Auto-click
+
+<p align="center">
+  <img src="images/en/pick-button.webp" width="720" align="top" alt="After you pick a button on the page, choose when to click it">
+</p>
+
 - **Auto-click**: Use this when you still have to click a button after your username and password are filled in, or when the page only has a single sign-on button. Open that page, click "Pick a button to auto-click" in the popup, and click the button on the page. This only selects the button and doesn't actually click it. Then choose whether to click after autofill or as soon as the page opens. From then on, the button is clicked automatically when you open that page. You can pick several buttons on the same page; each rule waits until the previous one is done. Rules are in the "Auto-click" section of the "Settings" tab on the manager page, grouped by site, and each site can be collapsed. You can reorder rules with ▲▼, turn them on or off, delete them, or change the button text, URL, selector, when to click, the interval, and what to do if the button never appears. By default a rule only applies to the page you picked it on. `*` matches any characters, so use `*` for the whole site. Changing the selector clears the button text, and an empty button text means only the selector is used.
 - **Add auto-click rules by hand**: In the "Auto-click" section of the "Settings" tab, click "+ Add" and fill in the site, URL, and selector. The button next to the section title adds a rule for a new site. The button inside each site section fills in that site, and the new rule goes to the end of that site. You can paste a full URL into the site field; it's split into the site and the URL automatically, without the query string. You can't add a rule if one with the same site, URL, and selector already exists.
-- **The browser's own sign-in prompt**: For sign-in prompts that the browser shows itself (Jenkins and network devices, for example), if that site has a saved account here, the prompt is answered automatically and doesn't appear. If the username or password is wrong, the prompt appears as usual the second time. Credentials typed into that prompt can't be saved; save them first with "Add account" in the popup. It isn't answered automatically when the request comes from another website: one that loads the site in a frame, calls it in the background, or sends it a form with POST. Sites with autofill turned off aren't answered either.
+
+### App lock
+
+!["App lock" on the "Settings" tab, with three protection methods](images/en/manage-lock.webp)
+
 - **App lock**: A lock for the whole tool. Choose a protection method under "App lock" on the "Settings" tab of the manager page:
   - Off: no lock, and passwords on disk aren't encrypted.
   - Encrypt with custom password: set a custom password of at least 12 characters, and your saved passwords are encrypted with it. After the browser restarts, or after an idle or manual lock, unlock with the custom password. No system verification setup is needed.
@@ -116,13 +173,27 @@ Loading the source folder directly gives you a development version. Its ID depen
 
   If you turned on app lock in 1.15.0 or earlier, it becomes the old "Lock screen only" setting after the update: it still unlocks with system verification, but passwords on disk aren't encrypted. The App lock section asks you to choose another method, and once you switch you can't go back.
 
+<p align="center">
+  <img src="images/en/locked-page.webp" width="48%" align="top" alt="Clicking the username field while locked lets you unlock from there">
+  <img src="images/en/unlock.webp" width="48%" align="top" alt="The separate unlock window, waiting for Windows Hello">
+</p>
+
+### Theme and language
+
+![The eight color themes](images/en/themes.webp)
+
+- **Theme**: Use "Theme" at the bottom of the manager page's sidebar to choose Match system, or White, Dark, Teal, Midnight, Rose, Amber, Violet, or Wisteria. Match system uses Teal in light mode and Dark in dark mode, and switches when your system does. The popup, manager page, unlock window, and prompts on web pages all switch together.
+- **Display language**: Use "Language" at the bottom of the manager page's sidebar to choose the browser default, 繁體中文, 台語, English, 日本語, 한국어, Deutsch, Русский, or ไทย. The manager page switches right away, the popup and unlock window use the new language the next time they open, and prompts on open web pages switch too. The extension's name and description on the extensions page, the shortcut description, and the toolbar icon tooltip are shown by the browser, so they still follow the browser language.
+
 ## Backup
 
 Your passwords exist only in this browser. If you remove the extension, or clear browsing data with extension data included, your passwords are gone. Back up regularly.
 
+![The "Backup" tab of the manager page](images/en/manage-backup.webp)
+
 - **Encrypted backup (recommended)**: In the Backup tab on the manager page, click "Export" under Encrypted backup, set a backup password, and choose where to save the file. It's saved as a `.pkbak` file. The file can't be opened without this password, and a forgotten password can't be recovered. "Import" under Encrypted backup restores it after you pick the file and enter the password. Existing accounts are merged, not duplicated.
 - **What importing restores**: Accounts, settings, auto-click rules, the trash, recently generated passwords, the color theme, and the language. Your settings are replaced with the ones in the file, so importing an old backup takes your settings back to that point. Accounts and rules that exist only on this computer aren't deleted. App lock and auto backup are tied to the computer, so set them up again. Files saved with 1.23.3 or earlier don't contain settings.
-- **Auto backup**: Turn it on in the "Backup" section of the manager page. First set an auto backup password (the extension doesn't keep it, so if you forget it you can't open the backup files), choose daily or weekly and a time, and name a subfolder. At that time, if your passwords or settings changed since the last backup, an encrypted file is saved to that subfolder under the browser's Downloads folder. If the time is missed, the backup runs the next time you open the browser. Extensions can only write under Downloads; that's a browser limitation. "Back up now" next to the "Auto backup" title saves a copy right away and is recorded as manual.
+- **Auto backup**: Turn it on in the "Backup" section of the manager page. First set an auto backup password (the extension doesn't keep it, so if you forget it you can't open the backup files), choose daily or weekly and a time, and name a subfolder. At that time, if your passwords or settings changed since the last backup, an encrypted file is saved to that subfolder under the browser's Downloads folder. If the time is missed, the backup runs the next time you open the browser. Extensions can only write under Downloads; that's a browser limitation. "Back up now" at the top right of the "Backup" tab saves a copy right away and is recorded as manual.
 - **Backup history**: The full path and number of accounts of each backup are recorded in the "Backup history" table on the manager page. You can filter by auto or manual, and up to 100 entries are kept. Changing the auto backup subfolder is also recorded. Older files stay in the old location, so delete them yourself if you want.
 - **Delete backup history**: For one entry, click "Delete" on that row. For several, select them and delete them together. You're asked whether to delete the backup files on the computer too. Files that can't be deleted are listed so you can delete them yourself.
 - **CSV**: "Export" under CSV file saves an unencrypted CSV file with the same columns that Chrome and Edge use (`name,url,username,password,note`, without menu answers or other sign-in fields). Chrome, Edge, and Firefox can import it directly. Keep it somewhere safe. More than 3000 accounts are split into several files, because Chrome and Edge import at most 3000 at a time. "Import" under CSV file reads these files and the password files exported by Chrome, Edge, Firefox, and Safari, including files saved by Excel in Big5.
@@ -164,7 +235,7 @@ Each page only gets the accounts for its own site. The extension decides which s
 - **The password isn't shown when you end up on a different address.** For example, you sign in at sso.example.com and land on app.example.com. You're still asked, and the password you just typed is saved. To change it, save first, then edit it on the manager page.
 - **Two-step sign-in** (username first, password on the next page, like Microsoft's sign-in page) is supported, but every site does it differently. If a site can't be filled in, use "Fill" or "Copy password" in the toolbar popup.
 - **When auto-click doesn't click**: app lock is locked; this tab already clicked the same rule within the interval; this tab clicked sign out and the pause hasn't ended; the button didn't appear within 15 seconds of this rule's turn; or the button text differs from when you picked it. Rules that click after autofill also need the username and password filled in and no empty fields in the form. Pages with a verification code aren't clicked, and empty optional fields count as empty.
-- **Auto-click timing**: The timing settings have a default interval and a pause after sign-out, both 300 seconds by default. Set the pause to 0 to turn it off. Each rule can have its own interval; leave it empty to use the default. "Sign in after autofill" also uses the default interval. The interval only decides how soon the button can be clicked again; it's clicked again only after the page reopens or navigates. For sites where you might mistype a password, don't set the interval too short, or your account might get locked.
+- **Auto-click timing**: The "Auto-click" section has a "Default interval" and a "Pause after sign-out", both 300 seconds by default. Set the pause to 0 to turn it off. Each rule can have its own interval; leave it empty to use the default. "Sign in after autofill" also uses the default interval. The interval only decides how soon the button can be clicked again; it's clicked again only after the page reopens or navigates. For sites where you might mistype a password, don't set the interval too short, or your account might get locked.
 - **Auto-click order**: Each rule waits up to 15 seconds. If the button doesn't appear, a rule set to skip moves on to the next rule, and a rule set to stop doesn't click the later ones; it starts over when the page changes. Rules that click after autofill join the queue only after the username and password are filled in, and on pages without a sign-in form they don't hold up later rules. Iframes in a page keep their own order and don't wait for the outer page.
 - **What auto-click can't do**: If the site checks whether a real person clicked, or the button opens a new window, auto-click does nothing or is blocked by the browser. Buttons inside web components (Shadow DOM) can't be picked. Iframes from other sites aren't clicked.
 

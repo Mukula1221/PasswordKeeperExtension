@@ -38,7 +38,7 @@ src/
   shared/            好幾個畫面共用的程式和樣式
 _locales/            介面文字，一種語言一個資料夾
 icons/               工具列圖示
-docs/                英文、日文版的 README
+docs/                英文、日文版的 README，和三種語言的截圖
 platforms/           各瀏覽器 manifest.json 不一樣的地方
 tools/               檢查、打包、產生版本紀錄的腳本
 test/                測試頁、單元測試和 e2e 測試
@@ -100,7 +100,7 @@ test/                測試頁、單元測試和 e2e 測試
 | `platforms/firefox/manifest.json` | Firefox 版的 manifest 跟共用的不一樣的地方，打包時蓋上去。 |
 | `_locales/` | 介面文字，一種語言一個資料夾：繁體中文 `zh_TW`、台語 `nan_TW`、英文 `en`、日文 `ja`、韓文 `ko`、德文 `de`、俄文 `ru`、泰文 `th`。 |
 | `icons/` | 工具列圖示。 |
-| `docs/` | 英文版（`README.en.md`）、日文版（`README.ja.md`）的說明。 |
+| `docs/` | 英文版（`README.en.md`）、日文版（`README.ja.md`）的說明。README 的截圖在 `docs/images/`，一種語言一個資料夾，由 `test/e2e/readme-shots.js` 拍，不要手動換。 |
 | `tools/files.js` | 正式版 zip 要放哪些檔案。`src/` 整個資料夾都會打包，`src/` 以外多了要打包的檔案才要加在這裡。 |
 | `tools/check.js` | 檢查版本號、版本紀錄、打包清單和程式語法，CI 每次都會跑。 |
 | `tools/build.js` | 打包 zip。GitHub 版放 `dist/`，商店版放 `dist/store/`，見「各瀏覽器的版本」。 |
@@ -109,7 +109,7 @@ test/                測試頁、單元測試和 e2e 測試
 | `tools/common-passwords.js` | 下載四份常見密碼清單，整理成 `src/options/common-passwords.js`，見「更新常見密碼清單」。 |
 | `tools/make-icons.js` | 產生圖示，只有改圖示時才需要。 |
 | `test/` | 開發時用的測試頁，正式版不會帶。 |
-| `test/e2e/` | 把擴充功能裝進真的瀏覽器跑完整流程的測試。案例都在 `run.js`，`shards.js` 在這台電腦同時開好幾個瀏覽器跑，`deal.js` 決定誰跑哪幾個案例。 |
+| `test/e2e/` | 把擴充功能裝進真的瀏覽器跑完整流程的測試。案例都在 `run.js`，`shards.js` 在這台電腦同時開好幾個瀏覽器跑，`deal.js` 決定誰跑哪幾個案例，`readme-shots.js` 拍 README 的截圖。 |
 | `test/unit/` | 不開瀏覽器的單元測試，把背景程式載進 Node 測訊息規則、檔案怎麼組織和計算用的函式。 |
 | `.github/workflows/` | GitHub Actions：推上去或開 PR 時檢查和打包、推 `v` 開頭的標籤時先檢查、再跑整套 Edge 的 e2e，都過了才建立 Release。也可以手動跑 e2e（Edge、Chrome、Firefox 三種都跑）。每個月檢查一次常見密碼清單的來源，有更新就開 issue。 |
 
@@ -296,6 +296,20 @@ node test/e2e/shards.js
 - `node test/e2e/firefox.js`：把 Firefox 版裝進真的 Firefox，跑 Firefox 跟 Edge、Chrome 不一樣、或最容易壞的流程，大約 2 分鐘。一般視窗的最後一個案例會打包 Firefox 版的 zip，用 zip 本身再暫時載入一次，確認放上 Release 的檔案能用、存的資料留著。私密視窗的案例會另外開一個整個都是私密瀏覽的 Firefox（`browser.privatebrowsing.autostart`），並先在設定檔的 `extension-preferences.json` 記好允許擴充功能在私密視窗執行，跟使用者在附加元件管理員打開一樣。Firefox 已經拿掉 CDP，所以改用 WebDriver BiDi 控制，連線的程式在 `test/e2e/bidi.js`。BiDi 預設不准開 `moz-extension://` 的頁面，測試啟動 Firefox 時會設 `MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1`。
 
 `test/*.html` 是配假 chrome API 的測試頁，測不到 content script 隔離環境才有的問題，例如 CSP。要確認行為，以 `test/e2e/` 的結果為準。
+
+## README 的截圖
+
+改了 README 上看得到的畫面時，重拍一次再一起 commit：
+
+```bash
+node test/e2e/readme-shots.js
+```
+
+- 三種語言各 17 張，存到 `docs/images/`，大約 1 到 2 分鐘（2026-12-30 在開發用的電腦上量的）。同時最多開 6 個 Edge，看不到視窗，也不會動到平常用的瀏覽器設定。
+- 只拍一部分：後面加語言和名稱，例如 `node test/e2e/readme-shots.js en popup,themes`。名稱寫在 `readme-shots.js` 的 `GROUPS`。
+- 網站、帳號、密碼都是編的，寫在 `readme-shots.js` 裡。不要用真的帳號拍，repo 是公開的。
+- 圖上有日期和隨機產生的密碼，畫面沒改也會跟上次不一樣，沒改到的圖不用 commit。
+- 三份 README 的段落和圖要一樣，改一份時另外兩份一起改。
 
 ## 版本號
 
